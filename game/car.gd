@@ -5,12 +5,14 @@ var model: Node3D; var cam: Camera3D
 var speed := 0.0            # forward m/s
 var slip := 0.0             # sideways m/s
 var vy := 0.0; var yaw := 0.0; var steer := 0.0; var pitch := 0.0; var roll := 0.0
-var grounded := true; var tar := true; var on_tar := true; var lane_now := -2.1
-var started := false; var finished := false; var auto := false; var lane := -2.1
-var time := 0.0; var s_along := 0.0; var cam_mode := 0; var hits := 0
+var grounded := true; var tar := true; var on_tar := true; var lane_now := -2.6
+var started := false; var finished := false; var auto := false; var lane := 0
+var time := 0.0; var s_along := 0.0; var cam_mode := 0; var hits := 0; var turned := 0.0
 var touch := {"left": false, "right": false, "gas": false, "brake": false}
 var engine: AudioStreamPlayer; var horn: AudioStreamPlayer
 var wheels := []; var cam_yaw := 0.0; var body_n := Vector3.UP
+const LOUD := 12.04   # overall level in dB: 4x the original amplitude
+const LANES := [-2.6, .9, 4.4]   # offset of the three lanes from the middle of the carriageway
 const WB := 1.15; const TW := .75
 
 func _ready() -> void:
@@ -19,27 +21,35 @@ func _ready() -> void:
 	model = main.models.get_node("hatch").duplicate(); model.transform = Transform3D(); add_child(model); main.skin(model)
 	for n in ["fl", "fr", "rl", "rr"]: wheels.append(model.get_node("hatch_w" + n))
 	cam = Camera3D.new(); cam.far = 4500; cam.near = .15; cam.fov = 68; cam.top_level = true; cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(cam); cam.make_current()
-	engine = AudioStreamPlayer.new(); var w: AudioStreamWAV = load("res://assets/engine.wav"); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_end = int(w.get_length() * w.mix_rate); engine.stream = w; engine.volume_db = -20; add_child(engine)
-	horn = AudioStreamPlayer.new(); horn.stream = load("res://assets/horn.wav"); horn.volume_db = -10; add_child(horn)
+	engine = AudioStreamPlayer.new(); var w: AudioStreamWAV = load("res://assets/engine.wav"); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_end = int(w.get_length() * w.mix_rate); engine.stream = w; engine.volume_db = -20 + LOUD; add_child(engine)
+	horn = AudioStreamPlayer.new(); horn.stream = load("res://assets/horn.wav"); horn.volume_db = -10 + LOUD; add_child(horn)
 	restart()
 
 func restart() -> void:
-	time = 0; finished = false; hits = 0; place("south", 60.0)
+	time = 0; finished = false; hits = 0; place("south", main.data.marks.south[0])
 
 func place(k: String, s: float) -> void:
 	var d: Vector3 = main.dir_at(k, int(s / main.step)); yaw = atan2(-d.x, -d.z); cam_yaw = yaw
-	global_position = main.at(k, s, -2.1) + Vector3.UP * .1
-	speed = 0; slip = 0; vy = 0; rotation = Vector3(0, yaw, 0); reset_physics_interpolation()
+	global_position = main.at(k, s, LANES[0]) + Vector3.UP * .1
+	speed = 0; slip = 0; vy = 0; lane = 0; lane_now = LANES[0]; rotation = Vector3(0, yaw, 0); reset_physics_interpolation()
 	if traffic: traffic.clear_near(global_position)
 
+var near_i := {}   # last known sample on each carriageway, so that only a short window is searched
+func along(k: String) -> Array:   # [distance along, distance away squared]
+	var p: PackedVector3Array = main.routes[k]; var g := global_position; var c: int = near_i.get(k, -1); var bd := INF; var bi := 0
+	if c < 0 or p[c].distance_squared_to(g) > 3600:
+		for i in range(0, p.size(), 6):
+			var d := p[i].distance_squared_to(g)
+			if d < bd: bd = d; bi = i
+		c = bi; bd = INF
+	for i in range(maxi(0, c - 7), mini(p.size(), c + 8)):
+		var d := p[i].distance_squared_to(g)
+		if d < bd: bd = d; bi = i
+	near_i[k] = bi; return [bi * main.step, bd]
+
 func nearest() -> Array:   # [route, distance along, distance away]
-	var b := ["south", 0.0, INF]
-	for k in main.routes:
-		var p: PackedVector3Array = main.routes[k]
-		for i in range(0, p.size(), 2):
-			var d := p[i].distance_squared_to(global_position)
-			if d < b[2]: b = [k, i * main.step, d]
-	b[2] = sqrt(b[2]); return b
+	var a := along("south"); var b := along("north")
+	return ["south", a[0], sqrt(a[1])] if a[1] <= b[1] else ["north", b[0], sqrt(b[1])]
 
 func _unhandled_input(e: InputEvent) -> void:
 	if not (e is InputEventKey and e.pressed and not e.echo): return
@@ -56,7 +66,7 @@ func rescue() -> void:
 func ray(p: Vector3) -> float:
 	var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * .8, p - Vector3.UP * 6, 1)
 	var h := get_world_3d().direct_space_state.intersect_ray(q)
-	if h: tar = String(h.collider.get_parent().name).begins_with("hw")
+	if h: tar = String(h.collider.get_parent().name).left(2) in ["hw", "sv", "rp"]
 	return h.position.y if h else -INF
 
 func _physics_process(dt: float) -> void:
@@ -69,15 +79,17 @@ func _physics_process(dt: float) -> void:
 		hb = Input.is_physical_key_pressed(KEY_SPACE)
 		if gas != 0 or st != 0: auto = false
 		if auto:
-			var n := nearest(); var g0: float = traffic.gap_ahead(n[0], n[1], lane); var g1: float = traffic.gap_ahead(n[0], n[1], -lane)
-			if g0 < 32 and g1 > g0 + 25 and traffic.clear_beside(n[0], n[1], -lane): lane = -lane   # overtake
-			elif lane > 0 and g1 > 90 and traffic.clear_beside(n[0], n[1], -lane): lane = -lane
-			lane_now = move_toward(lane_now, lane, 2.2 * dt)
+			var n := nearest(); var g0: float = traffic.gap_ahead(n[0], n[1], LANES[lane])
+			for l in [lane - 1, lane + 1]:   # overtake when held up, drift back to the left when it is free
+				if l < 0 or l > 2 or absf(lane_now - LANES[lane]) > .3: continue
+				var g1: float = traffic.gap_ahead(n[0], n[1], LANES[l])
+				if (g0 < 32 and g1 > g0 + 22 or l < lane and g1 > 90) and traffic.clear_beside(n[0], n[1], LANES[l]): lane = l; break
+			lane_now = move_toward(lane_now, LANES[lane], 2.4 * dt)
 			var tg: Vector3 = main.at(n[0], n[1] + 10 + absf(speed) * .6, lane_now) - global_position
 			st = clampf(wrapf(atan2(-tg.x, -tg.z) - yaw, -PI, PI) * 2.5, -1, 1)
 			var lim := 19.0
 			lim = minf(lim, maxf(0, minf(g0, traffic.gap_ahead(n[0], n[1], lane_now)) - 9) * .7)
-			if n[1] > main.routes[n[0]].size() * main.step - 40: lim = 0
+			if n[1] > main.data.marks[n[0]][1] + 50: lim = 0
 			gas = clampf((lim - speed) * .5, -1, 1)
 			if lim < .5 and speed < .5: gas = 0
 		if not finished: time += dt
@@ -134,13 +146,16 @@ func _physics_process(dt: float) -> void:
 	model.rotation = Vector3(pitch + clampf(-gas, -1, 1) * -.012, 0, roll + clampf(yr * speed * .004, -.05, .05) * -1)
 	for i in 4:
 		wheels[i].rotation = Vector3(wheels[i].rotation.x - speed * dt / .31, ang if i < 2 else 0.0, 0)
-	engine.pitch_scale = clampf(.75 + fmod(absf(speed), 11.5) / 11.5 * .75 + absf(speed) * .018, .5, 3); engine.volume_db = -21 + absf(gas) * 5
+	turned = maxf(0, turned - dt)
+	engine.pitch_scale = clampf(.75 + fmod(absf(speed), 11.5) / 11.5 * .75 + absf(speed) * .018, .5, 3); engine.volume_db = -21 + LOUD + absf(gas) * 5 - (16.0 if horn.playing else 0.0)   # dips under the horn so the sum does not clip
 	if Engine.get_physics_frames() % 10 == 0:
-		var p: PackedVector3Array = main.routes.south; var bd := INF
-		for i in range(0, p.size(), 3):
-			var d := p[i].distance_squared_to(global_position)
-			if d < bd: bd = d; s_along = i * main.step
-		if started and not finished and s_along > p.size() * main.step - 75 and bd < 900: finished = true
+		var a := along("south"); var bd: float = a[1]; s_along = a[0]
+		if started and not finished and s_along > main.data.marks.south[1] and bd < 900: finished = true
+		var e := nearest(); var len_: float = main.routes[e[0]].size() * main.step
+		if e[1] > len_ - 70 or e[1] < 40:   # the modelled road stops here: turn back on the other carriageway
+			var o: String = "north" if e[0] == "south" else "south"
+			if e[1] < 40: place(e[0], 90)
+			else: place(o, 90); turned = 4.0
 
 func _process(dt: float) -> void:
 	var t := get_global_transform_interpolated(); var p := t.origin

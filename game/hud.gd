@@ -1,6 +1,6 @@
 extends CanvasLayer
 var main; var car
-var root: Control; var spd: Label; var info: Label; var msg: Label; var sub: Label; var map: Control; var start: Control
+var root: Control; var spd: Label; var info: Label; var msg: Label; var sub: Label; var map: Control; var start: Control; var hint: Label
 var pts := {}; var btn := {}; var font: Font
 
 func lab(sz: int, pos: Vector2, preset: int, al := HORIZONTAL_ALIGNMENT_LEFT, p: Control = null) -> Label:
@@ -22,6 +22,7 @@ func _ready() -> void:
 	for i in range(0, main.routes.south.size(), 8): pts.l.append(mp(main.routes.south[i]))
 	start = ColorRect.new(); start.color = Color(.02, .07, .05, .45); start.set_anchors_preset(Control.PRESET_FULL_RECT); start.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(start)
 	msg = lab(64, Vector2(0, -120), Control.PRESET_CENTER, HORIZONTAL_ALIGNMENT_CENTER); msg.text = "Full Tank, No Plan"
+	hint = lab(24, Vector2(0, 90), Control.PRESET_CENTER_TOP, HORIZONTAL_ALIGNMENT_CENTER)
 	sub = lab(24, Vector2(0, -20), Control.PRESET_CENTER, HORIZONTAL_ALIGNMENT_CENTER)
 	sub.text = "জালুকবাৰীৰ পৰা গড়চুকলৈ\n\nTap or press Enter to drive\n\nArrows / WASD drive    Space handbrake    C camera\nH horn    R back to road    P autopilot    G graphics"
 	for b in [["left", "◀", 0], ["right", "▶", 1], ["brake", "■", 2], ["gas", "▲", 3]]:
@@ -63,8 +64,9 @@ func _process(_dt: float) -> void:
 	var z := root.size
 	btn.left.position = Vector2(24, z.y - 146); btn.right.position = Vector2(160, z.y - 146); btn.gas.position = Vector2(z.x - 146, z.y - 146); btn.brake.position = Vector2(z.x - 282, z.y - 146)
 	spd.text = "%d km/h" % roundi(absf(car.speed) * 3.6)
-	var left: float = maxf(0, main.routes.south.size() * main.step - 75 - car.s_along) / 1000
+	var left: float = maxf(0, main.data.marks.south[1] - car.s_along) / 1000
 	info.text = "গড়চুক  %.1f km\n%d:%02d%s" % [left, int(car.time) / 60, int(car.time) % 60, ("   autopilot" if car.auto else "") + "   " + main.fx.label()]
+	hint.text = "The road ends here for now, so you have been turned around" if car.turned > 0 else ""
 	map.queue_redraw()
 	if car.finished and msg.text == "": msg.text = "গড়চুক!"; sub.text = "%d:%02d from Jalukbari, %d bumps\nBackspace or tap here to restart. Or turn around and drive back." % [int(car.time) / 60, int(car.time) % 60, car.hits]
 	elif not car.finished and car.started and msg.text != "": msg.text = ""; sub.text = ""

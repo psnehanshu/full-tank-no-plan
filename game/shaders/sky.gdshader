@@ -4,6 +4,6 @@ uniform sampler2D pano : filter_linear, repeat_enable; uniform vec3 sun_dir = ve
 void sky() {
 	float u = atan(EYEDIR.x, -EYEDIR.z) / TAU; vec2 q = vec2(u < 0. ? u + 1. : u, acos(clamp(EYEDIR.y, -1., 1.)) / PI);
 	vec3 e = textureLod(pano, q, 0.).rgb; e *= e; vec3 c = e / max(1. - e, .02) * gain; c = mix(vec3(dot(c, vec3(.3, .6, .1))), c, .84) * 1.12; float m = max(dot(EYEDIR, sun_dir), 0.);
-	if (!AT_CUBEMAP_PASS) c += vec3(1., .86, .62) * (smoothstep(.99985, .99993, m) * 20. + pow(m, 900.) * 1.0 + pow(m, 60.) * .10);
+	if (!AT_CUBEMAP_PASS) c += vec3(1., .86, .62) * (smoothstep(.9996, .9999, m) * 6. + pow(m, 300.) * 1.2 + pow(m, 24.) * .22);
 	COLOR = c;
 }

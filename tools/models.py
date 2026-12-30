@@ -121,6 +121,80 @@ for s in(-1,1):
 box(bm,(0,5.12,2.78),(1.5,.06,.22),3);box(bm,(0,5.12,.6),(2.3,.12,.3),2);box(bm,(0,-5.12,.62),(2.3,.1,.26),2);box(bm,(0,-5.13,1.0),(.5,.02,.12),7);box(bm,(0,0,3.14),(1.6,7,.16),0);lights(bm,.85,5.13,-5.11,.98,3)
 obj('bus_body',bm,['paint','glass','dark','lamp','tail','chrome','stripe','plate'],r,bevel=.03)
 for i,(x,y) in enumerate([(-1,3.3),(1,3.3),(-1,-3.0),(1,-3.0)]):wheel(f'bus_w{i}',r,x*1.06,y,.5,.32)
+# ---- small vehicles seen all over this road
+def tube(bm,a,b,r,mi,seg=8):
+    a,b=Vector(a),Vector(b);d=b-a;g=bmesh.ops.create_cone(bm,cap_ends=True,segments=seg,radius1=r,radius2=r,depth=d.length);q=d.to_track_quat('Z','Y')
+    for v in g['verts']:v.co=q@v.co+(a+b)/2
+    for f in {f for v in g['verts'] for f in v.link_faces}:f.material_index=mi
+def limb(bm,p,r0,r1,mi):
+    for a,b in zip(p,p[1:]):tube(bm,a,b,(r0+r1)/2,mi,7)
+    for q in p:ball(bm,q,(r0,)*3,mi)
+def rider(bm,y,z,hy,hz,pill=False):   # sits at (y, z), hands on (hy, hz).  8 shirt, 9 trousers, 10 skin, 11 helmet
+    loft(bm,[(y-.12,.15,.17,z-.02,z+.30),(y+.10,.15,.16,z-.02,z+.32)],9);bm.verts.ensure_lookup_table()
+    for k,(a,b,dz) in enumerate(((.17,.12,.0),(.20,.13,.18),(.22,.14,.36),(.19,.11,.52))):ball(bm,(0,y+dz*.25,z+.12+dz),(a,b,.14),8)
+    ball(bm,(0,y+.17,z+.80),(.085,.095,.11),10);ball(bm,(0,y+.16,z+.86),(.135,.155,.14),11)
+    for s in(-1,1):
+        limb(bm,[(s*.11,y+.02,z+.04),(s*.17,y+.42,z+.02),(s*.15,y+.26,z-.40)],.075,.055,9);ball(bm,(s*.15,y+.32,z-.44),(.05,.13,.045),5)
+        if not pill:limb(bm,[(s*.20,y+.13,z+.58),(s*.27,y+.30,z+.36),(s*.31,hy,hz)],.052,.042,8);ball(bm,(s*.31,hy,hz),(.045,.05,.045),10)
+        else:limb(bm,[(s*.18,y+.12,z+.56),(s*.23,y+.24,z+.30),(s*.12,y+.36,z+.16)],.05,.042,8)
+BM=['paint','glass','lamp','tail','chrome','dark','rim','plate','shirt','trouser','skin','helmet']
+for nm,two,scoot in(('bike',False,False),('bike2',True,False),('scooter',False,True)):
+    r=empty(nm);bm=bmesh.new()
+    if not scoot:
+        loft(bm,[(-.10,.11,.09,.74,.92),(.15,.16,.13,.72,1.00),(.38,.10,.08,.74,.94)],0);loft(bm,[(-.92,.06,.05,.80,.90),(-.45,.12,.12,.70,.84),(-.05,.13,.12,.72,.84)],5);loft(bm,[(-.98,.05,.04,.70,.84),(-.55,.10,.09,.62,.76)],0)
+        box(bm,(0,.08,.46),(.24,.42,.34),5);tube(bm,(.16,-.05,.32),(.17,-.85,.42),.05,4);tube(bm,(0,.42,.92),(0,.66,.32),.035,4);box(bm,(0,.52,.86),(.18,.14,.18),0);box(bm,(0,.60,.86),(.15,.03,.14),2)
+    else:
+        loft(bm,[(-.88,.10,.08,.56,.82),(-.5,.17,.14,.34,.80),(-.02,.16,.14,.32,.74)],0);loft(bm,[(-.72,.11,.11,.76,.86),(-.02,.14,.13,.72,.82)],5);box(bm,(0,.18,.30),(.30,.44,.06),5);loft(bm,[(.38,.19,.14,.30,.92),(.48,.15,.11,.30,1.0)],0);tube(bm,(0,.46,.95),(0,.66,.28),.04,4);box(bm,(0,.52,.99),(.16,.05,.12),2);loft(bm,[(.42,.07,.06,.46,.52),(.78,.07,.06,.42,.48)],0)
+    tube(bm,(-.33,.36,1.02),(.33,.36,1.02),.016,5);box(bm,(0,-.95 if not scoot else -.89,.80 if not scoot else .74),(.14,.03,.07),3);box(bm,(0,-.93 if not scoot else -.90,.56),(.20,.015,.12),7)
+    rider(bm,-.22,.86 if not scoot else .84,.36,1.05)
+    if two:rider(bm,-.62,.90,0,0,True)
+    obj(nm+'_body',bm,BM,r,angle=60);R=.30 if not scoot else .23;wheel(nm+'_wf',r,.001,.68,R,.10);wheel(nm+'_wr',r,.001,-.64,R,.12)
+r=empty('van');bm=bmesh.new()   # tall passenger van
+loft(bm,[(2.55,.62,.60,.40,.62),(2.50,.82,.80,.32,1.02),(2.05,.86,.80,.28,1.16),(1.5,.88,.74,.28,2.02),(1.2,.88,.76,.28,2.12),(-2.35,.88,.76,.28,2.12),(-2.5,.84,.72,.34,1.98)],0)
+loft(bm,[(2.035,.74,.70,1.12,1.232),(1.51,.72,.64,1.5,2.045)],1);box(bm,(0,-2.46,1.55),(1.25,.05,.60),1)
+for s in(-1,1):
+    for y0,y1 in((1.42,.62),(.52,-.70),(-.80,-2.25)):box(bm,(s*.835,(y0+y1)/2,1.52),(.05,y0-y1,.56),1,0)
+    box(bm,(s*.875,0,.86),(.02,4.7,.10),6);box(bm,(s*1.0,1.62,1.35),(.13,.07,.20),2)
+lights(bm,.62,2.51,-2.50,.78,3);box(bm,(0,2.55,.45),(1.55,.10,.18),2);box(bm,(0,-2.52,.46),(1.6,.08,.16),2);box(bm,(0,-2.51,.70),(.46,.02,.11),7);box(bm,(0,2.61,.47),(.46,.02,.10),7);box(bm,(0,-.4,2.16),(1.2,2.8,.05),2)
+obj('van_body',bm,['paint','glass','dark','lamp','tail','chrome','yellow','plate'],r,bevel=.03)
+for i,(x,y) in enumerate([(-1,1.65),(1,1.65),(-1,-1.55),(1,-1.55)]):wheel(f'van_w{i}',r,x*.76,y,.32,.20)
+r=empty('erick');bm=bmesh.new()   # battery rickshaw
+loft(bm,[(1.38,.18,.14,.40,.86),(1.2,.36,.30,.34,1.02),(1.0,.46,.40,.30,1.08)],0);loft(bm,[(1.02,.40,.38,1.10,1.12),(.86,.40,.40,1.12,1.70)],1);box(bm,(0,-.15,.36),(.98,2.30,.08),5);loft(bm,[(.95,.48,.44,1.70,1.76),(.6,.54,.46,1.72,1.84),(-1.2,.54,.46,1.72,1.84),(-1.34,.50,.42,1.68,1.76)],2)
+for s in(-1,1):
+    for y in(.86,.15,-1.26):box(bm,(s*.49,y,1.08),(.035,.035,1.36),6)
+    box(bm,(s*.50,-.62,.56),(.03,1.32,.34),0);box(bm,(s*.38,-1.33,.60),(.10,.03,.10),4)
+box(bm,(0,-1.30,.62),(1.0,.05,.50),0);box(bm,(0,-.98,.66),(.92,.42,.14),5);box(bm,(0,-1.18,.98),(.92,.08,.46),5);box(bm,(0,.02,.64),(.92,.36,.12),5);box(bm,(0,.52,.62),(.5,.3,.1),5);box(bm,(0,1.36,.84),(.16,.05,.14),3)
+obj('erick_body',bm,['paint','glass','roofw','lamp','tail','dark','chrome'],r,bevel=.015);wheel('erick_wf',r,.001,1.06,.23,.09);wheel('erick_wl',r,-.46,-.88,.23,.09);wheel('erick_wr',r,.46,-.88,.23,.09)
+def cab(bm,y,w=1.2,h=2.8):
+    loft(bm,[(y+.95,w*.93,w*.92,.55,1.5),(y+.86,w,w*.97,.5,h-.1),(y-.75,w,w*.96,.5,h)],0);loft(bm,[(y+1.0,w*.84,w*.80,1.62,h-.42),(y+.75,w*.88,w*.84,1.62,h-.34)],1)
+    for s in(-1,1):box(bm,(s*(w-.01),y+.15,2.05),(.05,.85,.68),1);box(bm,(s*(w+.2),y+.72,2.1),(.1,.08,.5),2)
+    box(bm,(0,y+.98,.72),(w*1.95,.14,.34),5);box(bm,(0,y+.98,1.22),(1.25,.05,.42),2)
+for nm in('tanker','container'):
+    r=empty(nm);bm=bmesh.new();cab(bm,3.3);box(bm,(0,-.9,.98),(.95,6.8,.3),2);lights(bm,.85,4.29,-4.34,1.10,3)
+    if nm=='tanker':
+        c=bmesh.ops.create_cone(bm,cap_ends=False,segments=22,radius1=1.12,radius2=1.12,depth=5.6)
+        for v in c['verts']:v.co=Vector((v.co.x,v.co.z-1.0,v.co.y+2.28))
+        for f in {f for v in c['verts'] for f in v.link_faces}:f.material_index=6
+        for s in(-1,1):
+            ball(bm,(0,-1.0+s*2.8,2.28),(1.12,.42,1.12),6);box(bm,(s*.55,-1,1.2),(.12,5.4,.3),2)
+        for y in(-2.9,-1,.9):
+            c=bmesh.ops.create_cone(bm,cap_ends=False,segments=22,radius1=1.14,radius2=1.14,depth=.10)
+            for v in c['verts']:v.co=Vector((v.co.x,v.co.z+y,v.co.y+2.28))
+            for f in {f for v in c['verts'] for f in v.link_faces}:f.material_index=7
+        box(bm,(0,-1,3.45),(.55,4.4,.10),2)
+    else:
+        box(bm,(0,-1.0,2.55),(2.44,6.5,2.75),0)
+        for i in range(17):
+            for s in(-1,1):box(bm,(s*1.235,2.1-i*.39,2.55),(.05,.16,2.6),0)
+        for s in(-1,1):box(bm,(s*.6,-4.27,2.5),(1.12,.05,2.55),0);box(bm,(s*.25,-4.31,2.5),(.05,.05,2.5),5)
+    box(bm,(0,-4.32,.80),(2.2,.10,.16),2);box(bm,(0,-4.38,.98),(.5,.02,.12),8);obj(nm+'_body',bm,['paint','glass','dark','lamp','tail','chrome','tankw','stripe','plate'],r,bevel=.02)
+    for i,(x,y) in enumerate([(-1,3.1),(1,3.1),(-1,-2.3),(1,-2.3),(-1,-3.45),(1,-3.45)]):wheel(f'{nm}_w{i}',r,x*1.02,y,.5,.34)
+r=empty('pickup');bm=bmesh.new();loft(bm,[(2.35,.72,.70,.42,.80),(2.25,.82,.80,.36,1.02),(1.75,.84,.80,.32,1.14),(1.15,.84,.72,.32,1.86),(.25,.84,.74,.32,1.90)],0);loft(bm,[(1.735,.72,.68,1.06,1.205),(1.18,.70,.63,1.4,1.868)],1)
+for s in(-1,1):box(bm,(s*.80,.72,1.44),(.05,.72,.50),1);box(bm,(s*.94,1.35,1.28),(.13,.07,.19),2);box(bm,(s*.84,-1.05,1.0),(.05,2.45,.42),0)
+box(bm,(0,-1.05,.76),(1.68,2.5,.10),0);box(bm,(0,-2.28,1.0),(1.70,.05,.42),0);box(bm,(0,.12,1.05),(1.68,.05,.5),0);box(bm,(0,-.9,.55),(.8,2.9,.2),2);random.seed(8)
+for i in range(9):box(bm,(random.uniform(-.55,.55),random.uniform(-1.95,-.2),1.12+random.uniform(0,.28)),(random.uniform(.35,.6),random.uniform(.35,.6),random.uniform(.4,.6)),6)
+lights(bm,.62,2.27,-2.31,.76,3);box(bm,(0,2.36,.46),(1.5,.1,.18),2);box(bm,(0,-2.33,.62),(.46,.02,.11),7);obj('pickup_body',bm,['paint','glass','dark','lamp','tail','chrome','sack','plate'],r,bevel=.02)
+for i,(x,y) in enumerate([(-1,1.5),(1,1.5),(-1,-1.4),(1,-1.4)]):wheel(f'pickup_w{i}',r,x*.74,y,.32,.20)
 # ---- vegetation: cards with UVs, outward normals and baked depth shading in vertex colour
 def veg(name,V,F,U,N,C,M,mats):
     me=bpy.data.meshes.new(name);me.from_pydata(V,[],F)
@@ -143,17 +217,21 @@ class G:
     def card(s,c,size,ctr,rad,m):
         nn=Vector([random.gauss(0,1) for _ in range(3)]).normalized();t=nn.orthogonal().normalized();b=nn.cross(t);P=[];N=[];C=[]
         for x,y in((-1,-1),(1,-1),(1,1),(-1,1)):
-            p=Vector(c)+t*x*size/2+b*y*size/2;q=Vector(((p.x-ctr[0])/rad[0],(p.y-ctr[1])/rad[1],(p.z-ctr[2])/rad[2]));P.append(tuple(p));N.append(Vector((q.x,q.y,q.z+.25)));C.append(min(1,max(.28,.28+.62*q.length+.2*q.z)))
+            p=Vector(c)+t*x*size/2+b*y*size/2;q=Vector(((p.x-ctr[0])/rad[0],(p.y-ctr[1])/rad[1],(p.z-ctr[2])/rad[2]));P.append(tuple(p));N.append(Vector((q.x,q.y,q.z+.25)));C.append(min(1,max(.42,.46+.44*q.length+.18*q.z)))
         s.quad(P,[(0,0),(1,0),(1,1),(0,1)],N,C,m)
-def tree(name,n,size):
-    random.seed(9);g=G();g.tube([(0,0,-.3),(.05,0,1.2),(.15,.1,2.6),(.1,.15,4.2)],.24,.11,1)
-    for a in range(4):q=a*1.7;g.tube([(.12,.1,2.3+a*.35),(math.cos(q)*1.0,math.sin(q)*1.0,3.6+a*.3),(math.cos(q)*1.7,math.sin(q)*1.7,4.6+a*.3)],.09,.03,1,5)
-    B=[((0,0,5.6),(2.3,2.2,1.9)),((1.5,.6,4.7),(1.5,1.5,1.2)),((-1.3,-.9,5.0),(1.6,1.5,1.3)),((.3,-1.4,6.3),(1.4,1.4,1.1))]
+def tree(name,n,size,seed,B,trunk,core,limbs=5):   # B: crown masses (centre, radii); cards sit on their surfaces
+    random.seed(seed);g=G();h=trunk;g.tube([(0,0,-.3),(.06,0,h*.35),(.16,.1,h*.7),(.1,.15,h)],.20,.10,1)
+    for c,rd in B[:limbs]:g.tube([(.12,.1,h*.62),((c[0]+.12)*.5,c[1]*.5,(h*.8+c[2])*.5),(c[0]*.9,c[1]*.9,c[2])],.075,.025,1,5)
     for i in range(n):
-        c,rd=B[i%4] if i%7 else B[0];d=Vector([random.gauss(0,1) for _ in range(3)]).normalized()*random.uniform(.55,1.0)
-        g.card((c[0]+d.x*rd[0],c[1]+d.y*rd[1],c[2]+d.z*rd[2]),size*random.uniform(.8,1.25),(0,0,5.0),(3.0,2.9,2.6),0)
+        c,rd=B[i%len(B)];d=Vector([random.gauss(0,1) for _ in range(3)]).normalized()*random.uniform(.45,1.08)
+        g.card((c[0]+d.x*rd[0],c[1]+d.y*rd[1],c[2]+d.z*rd[2]),size*random.uniform(.7,1.3),(0,0,core),(3.6,3.6,2.9),0)
     veg(name,g.V,g.F,g.U,g.N,g.C,g.M,['leaf','bark'])
-tree('tree0',74,1.75);tree('tree0far',15,3.5)
+CR=[[((.1,.2,6.6),(1.7,1.6,1.1)),((2.1,.7,5.3),(1.5,1.3,.9)),((-1.7,-1.3,5.6),(1.6,1.4,.9)),((.5,-2.1,4.8),(1.3,1.3,.8)),((-1.2,1.9,4.9),(1.4,1.2,.8)),((1.2,2.0,6.0),(1.1,1.1,.7)),((-.3,-.5,7.7),(1.0,1.0,.7))],
+ [((0,0,8.2),(1.7,1.7,1.5)),((1.3,-.7,6.4),(1.8,1.6,1.4)),((-1.4,.8,6.7),(1.7,1.7,1.4)),((.2,1.6,5.0),(1.8,1.5,1.3)),((-.8,-1.5,4.6),(1.7,1.5,1.3)),((1.5,1.0,3.2),(1.6,1.5,1.2)),((-1.5,-.2,2.6),(1.6,1.5,1.2)),((.4,-1.2,1.5),(1.8,1.7,1.1))],
+ [((.2,0,5.4),(1.1,1.0,.6)),((1.7,.5,4.6),(1.0,.9,.5)),((-1.5,-.9,4.9),(1.1,.9,.5)),((-.2,-1.7,4.2),(.9,.9,.5)),((-.9,1.5,4.3),(1.0,.9,.5))]]
+tree('tree0',92,1.35,9,CR[0],5.0,5.4);tree('tree0far',22,2.9,9,CR[0],5.0,5.4,2)      # broad roadside tree
+tree('tree3',88,1.75,14,CR[1],7.0,4.4,4);tree('tree3far',20,3.6,14,CR[1],7.0,4.4,1)   # hillside forest, leafy to the ground
+tree('tree4',40,1.10,21,CR[2],3.8,4.2);tree('tree4far',12,2.2,21,CR[2],3.8,4.2,2)     # thin young tree
 def fronds(g,top,n,L,w,droop,m,seg):
     for i in range(n):
         a=i*2.4+random.uniform(-.2,.2);up=random.uniform(.1,.95);pr=None;dx,dy=math.cos(a),math.sin(a)
@@ -173,11 +251,46 @@ g=G()
 for i in range(3):
     a=i*math.pi/3+.2;c,s=math.cos(a)*.55,math.sin(a)*.55;g.quad([(-c,-s,-.04),(c,s,-.04),(c*1.05,s*1.05,.52),(-c*1.05,-s*1.05,.52)],[(0,0),(1,0),(1,1),(0,1)],[Vector((0,0,1))]*4,[.55,.55,1,1],0)
 veg('tuft',g.V,g.F,g.U,g.N,g.C,g.M,['tuft'])
-bm=bmesh.new()
-for x,r in((0,1),):
-    g=bmesh.ops.create_cone(bm,cap_ends=True,segments=10,radius1=.11,radius2=.055,depth=9.2)
-    for v in g['verts']:v.co.z+=4.5
-for s in(-1,1):box(bm,(s*1.0,0,9.15),(2.0,.05,.05),0);box(bm,(s*2.05,0,9.12),(.62,.2,.08),0);box(bm,(s*2.05,0,9.07),(.5,.14,.02),1)
-box(bm,(0,0,.3),(.4,.4,.6),2);obj('lamp',bm,['pole','lamp','concrete2'],bevel=.01)
+def simple(nm,mats,f,bevel=0):bm=bmesh.new();f(bm);return obj(nm,bm,mats,bevel=bevel,angle=40)
+def pole(bm,h,r0,r1,mi=0,x=0,y=0,z0=0):
+    g=bmesh.ops.create_cone(bm,cap_ends=True,segments=8,radius1=r0,radius2=r1,depth=h)
+    for v in g['verts']:v.co+=Vector((x,y,z0+h/2))
+    for f in {f for v in g['verts'] for f in v.link_faces}:f.material_index=mi
+def arm(bm,x,h,L):   # curved outreach with a flat LED head, towards +x / -x
+    s=1 if L>0 else -1;p=[(x,0,h-.5),(x+s*.25,0,h-.12),(x+L*.6,0,h+.05),(x+L,0,h+.10)]
+    for a,b in zip(p,p[1:]):tube(bm,a,b,.035,0,6)
+    box(bm,(x+L+s*.30,0,h+.10),(.70,.24,.09),1);box(bm,(x+L+s*.30,0,h+.05),(.56,.18,.02),2)
+def lamp2(bm):pole(bm,9.4,.11,.06);arm(bm,0,9.4,1.5);arm(bm,0,9.4,-1.5);box(bm,(0,0,.35),(.45,.45,.7),3)
+def lamp1(bm):pole(bm,10.2,.11,.06);arm(bm,0,10.2,-1.6);tube(bm,(0,0,6.2),(.0,.0,6.2),.03,0) if 0 else box(bm,(.45,0,6.6),(.9,.05,.05),0);box(bm,(.95,0,6.6),(.45,.2,.08),1);box(bm,(0,0,.3),(.5,.5,.6),3)
+def lamp1s(bm):pole(bm,8.2,.09,.05);arm(bm,0,8.2,-1.3)
+LM=['pole','lamphead','lamp','concrete2'];bpy.data.objects.remove(bpy.data.objects['lamp']) if 'lamp' in bpy.data.objects else None
+simple('lamp',LM,lamp2);simple('lamp1',LM,lamp1);simple('lamp1s',LM,lamp1s)
+def mast(bm):
+    pole(bm,24,.30,.12);box(bm,(0,0,.4),(1.2,1.2,.8),3);tube(bm,(0,0,23.6),(0,0,23.9),1.05,0,12)
+    for k in range(8):a=k*math.tau/8;box(bm,(math.cos(a)*1.25,math.sin(a)*1.25,23.55),(.5,.5,.28),1);box(bm,(math.cos(a)*1.25,math.sin(a)*1.25,23.40),(.4,.4,.03),2)
+simple('mast',LM,mast)
+def upole(bm):   # power pole: cross arms, insulators, sometimes a small bracket
+    pole(bm,9.4,.15,.10,0)
+    for z,w in((9.0,1.9),(8.2,1.5)):
+        box(bm,(0,.10,z),(w,.08,.10),1)
+        for x in(-w*.46,0,w*.46):pole(bm,.24,.045,.03,2,x,.10,z+.05)
+    pole(bm,.3,.045,.03,2,0,0,9.4)
+simple('pole',['polec','pole','insul'],upole)
+def guard(bm):   # sapling behind green shade net on four sticks
+    R=[[bm.verts.new((math.cos(a*math.tau/8+.4)*r*random.uniform(.86,1.1),math.sin(a*math.tau/8+.4)*r*random.uniform(.86,1.1),z+random.uniform(-.03,.03))) for a in range(8)] for r,z in((.25,.14),(.22,.45),(.24,.80),(.26,1.08))]
+    for p,q in zip(R,R[1:]):
+        for a in range(8):bm.faces.new((p[a],p[(a+1)%8],q[(a+1)%8],q[a])).material_index=0
+    for k in range(3):a=k*math.tau/3;tube(bm,(math.cos(a)*.23,math.sin(a)*.23,-.1),(math.cos(a)*.22,math.sin(a)*.22,1.22),.013,1,5)
+random.seed(5);simple('guard',['net2','stick'],guard)
+g=G()
+for i in range(10):
+    d=Vector((random.gauss(0,1),random.gauss(0,1),random.gauss(0,1))).normalized();g.card((d.x*.28,d.y*.28,.55+d.z*.30),.62,(0,0,.5),(.5,.5,.55),0)
+veg('shrub',g.V,g.F,g.U,g.N,g.C,g.M,['leaf'])
+g=G()
+for i in range(5):
+    d=Vector((random.gauss(0,1),random.gauss(0,1),random.gauss(0,1))).normalized();g.card((d.x*.13,d.y*.13,1.18+d.z*.16),.48,(0,0,1.1),(.3,.3,.35),0)
+veg('sprig',g.V,g.F,g.U,g.N,g.C,g.M,['leaf'])
+simple('stub',['steelp'],lambda bm:pole(bm,.32,.035,.035));simple('wpost',['steelp'],lambda bm:box(bm,(0,0,.42),(.12,.12,.90),0));simple('dpost',['dgreen'],lambda bm:box(bm,(0,0,.27),(.24,.10,.55),0))
+for k in('tan','brown','dark'):simple('fpost_'+k,['f'+k],lambda bm:box(bm,(0,0,.62),(.10,.10,1.24),0))
 bpy.ops.export_scene.gltf(filepath=OUT+'/models.glb',export_format='GLB',export_yup=True,export_vertex_color='ACTIVE')
 print('models ok',{o.name:len(o.data.polygons) for o in bpy.data.objects if o.type=='MESH' and '_w' not in o.name})

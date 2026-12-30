@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://df8wbmmvvrd48"
-path="res://.godot/imported/grass_orm.png-32a8f5fe0740c365d4c2c1d0161e3c75.ctex"
+uid="uid://b7fcb6f8lq4lp"
+path="res://.godot/imported/sign_stop.png-cc13fb0cdc1924396b394df925398cea.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/grass_orm.png"
-dest_files=["res://.godot/imported/grass_orm.png-32a8f5fe0740c365d4c2c1d0161e3c75.ctex"]
+source_file="res://assets/sign_stop.png"
+dest_files=["res://.godot/imported/sign_stop.png-cc13fb0cdc1924396b394df925398cea.ctex"]
 
 [params]
 

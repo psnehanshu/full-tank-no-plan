@@ -19,35 +19,36 @@ def save(name,alb,h,rough,metal=0,strength=2.,q=90,cav=9):
     sv(alb,'');sv(n*.5+.5,'_n');sv(np.dstack([ao,np.broadcast_to(rough,h.shape),np.broadcast_to(metal,h.shape)]),'_orm')
 C=lambda *c:np.array(c,float)
 mix=lambda a,b,t:a*(1-t[...,None])+b*t[...,None]
-# --- asphalt, 1 tile = 9.4 m wide x 12 m long
-n=1024;d,e,i=cells(n,42000);tone=rng.random(42000)[i];big=fbm(n,2.4,1);fine=fbm(n,.8,8)
-h=np.clip(1-d/4,0,1)*.35+fine*.3;a=mix(np.ones((n,n,1))*C(.135,.135,.14),C(.27,.26,.25),np.clip(tone*1.3-.35,0,1)*np.clip(1-d/3.5,0,1))
-a*=(.78+.5*big)[...,None];u=(np.arange(n)+.5)/n;X=np.broadcast_to(u,(n,n));ro=.88-.12*fine
-for c in(.18,.37,.62,.81):w=np.exp(-((X-c)/.035)**2);a*=(1-.20*w)[...,None];ro=ro-.12*w;h=h-.05*w     # tyre polish
-for c in(.275,.715):w=np.exp(-((X-c)/.03)**2)*(.4+fbm(n,2,2));a*=(1-.28*w)[...,None]                 # oil line
-_,e2,_=cells(n,26);wx=map_coordinates(e2,[(np.mgrid[:n,:n][0]+(fbm(n,2,3)-.5)*90)%n,(np.mgrid[:n,:n][1]+(fbm(n,2,3)-.5)*90)%n],order=1,mode='wrap')
-cr=np.clip(1-wx/2.2,0,1)*(fbm(n,2.2,1)>.56);a*=(1-.75*cr)[...,None];h=h-cr*.8
-for x0,y0,w0,h0 in((.42,.55,.17,.2),(.08,.1,.13,.12)):    # repair patches
-    m=np.zeros((n,n));m[int(y0*n):int((y0+h0)*n),int(x0*n):int((x0+w0)*n)]=1;m=gf(m,1.5);a=a*(1-m*.33)[...,None];h=h+m*.12
+# --- asphalt: 3 lanes and shoulders, 1 tile = 13.5 m wide x 12 m long.  u = 0 is the outer (left) edge
+n=1024;RW=13.5;d,e,i=cells(n,60000);tone=rng.random(60000)[i];big=fbm(n,2.4,1);fine=fbm(n,.8,8)
+h=np.clip(1-d/3,0,1)*.35+fine*.3;a=mix(np.ones((n,n,1))*C(.415,.41,.40),C(.52,.51,.49),np.clip(tone*1.3-.35,0,1)*np.clip(1-d/3.,0,1))
+a*=(.94+.13*big)[...,None];u=(np.arange(n)+.5)/n;X=np.broadcast_to(u,(n,n));ro=.93-.08*fine;LN=[2.4+1.75,2.4+5.25,2.4+8.75]
+for c in LN:
+    for o in(-.85,.85):w=np.exp(-((X-(c+o)/RW)/.024)**2);a*=(1-.07*w)[...,None];ro=ro-.06*w;h=h-.04*w   # tyre tracks
+    w=np.exp(-((X-c/RW)/.018)**2)*(.4+fbm(n,2,2));a*=(1-.12*w)[...,None]                                 # drip line
+_,e2,_=cells(n,22);wx=map_coordinates(e2,[(np.mgrid[:n,:n][0]+(fbm(n,2,3)-.5)*90)%n,(np.mgrid[:n,:n][1]+(fbm(n,2,3)-.5)*90)%n],order=1,mode='wrap')
+cr=np.clip(1-wx/1.6,0,1)*(fbm(n,2.2,1)>.60);a*=(1-.42*cr)[...,None];h=h-cr*.6
+for x0,y0,w0,h0 in((.30,.55,.10,.2),(.70,.12,.09,.14)):
+    m=np.zeros((n,n));m[int(y0*n):int((y0+h0)*n),int(x0*n):int((x0+w0)*n)]=1;m=gf(m,1.5);a=a*(1-m*.12)[...,None];h=h+m*.1
 wear=fbm(n,1.6,4)
-def line(x,w,y0=0,y1=1):
+def line(x,w,y0=0,y1=1,k=1.):
     global a,ro,h
-    m=((np.abs(X-x)<w/2)&(np.arange(n)[:,None]/n>=y0)&(np.arange(n)[:,None]/n<y1)).astype(float);m=gf(m,.8)*np.clip((wear-.30)*7,0,1);a=mix(a,C(.70,.69,.64),m*.9);ro=ro-.2*m;h=h+m*.08
-line(.075,.016);line(.955,.016);line(.505,.014,0,.36)
-dust=np.clip(np.maximum(1-X/.06,1-(1-X)/.035),0,1)*(.5+fbm(n,1.8,3));a=mix(a,C(.36,.31,.24),np.clip(dust,0,1)*.85)
-save('road',a,h,ro,strength=2.6)
+    m=((np.abs(X-x/RW)<w/2/RW)&(np.arange(n)[:,None]/n>=y0)&(np.arange(n)[:,None]/n<y1)).astype(float);m=gf(m,.7)*np.clip((wear-.27)*7,0,1)*k;a=mix(a,C(.86,.85,.80),m*.92);ro=ro-.12*m;h=h+m*.08
+line(2.4,.15);line(12.9,.15,k=.85);line(5.9,.14,0,.26);line(9.4,.14,0,.26)
+dust=np.clip(np.maximum((1.9-X*RW)/1.5,(X*RW-12.75)/.6),0,1)*(.45+.9*fbm(n,1.8,3));a=mix(a,C(.60,.53,.42),np.clip(dust,0,1)*.85)
+save('road',a,h,ro,strength=2.0)
 # --- side roads and lanes
 n=512
-for nm,base in(('side',C(.22,.22,.22)),('lane',C(.38,.36,.33))):
-    d,e,i=cells(n,14000);big=fbm(n,2.4,1);X=np.broadcast_to((np.arange(n)+.5)/n,(n,n));a=np.ones((n,n,1))*base*(.65+.7*big)[...,None]*(.8+.4*rng.random(14000)[i])[...,None]
-    ed=np.clip((.09+.08*fbm(n,1.8,3)-np.minimum(X,1-X))/.05,0,1);a=mix(a,C(.36,.32,.23),ed)
+for nm,base in(('side',C(.44,.425,.40)),('lane',C(.50,.46,.40))):
+    d,e,i=cells(n,14000);big=fbm(n,2.4,1);X=np.broadcast_to((np.arange(n)+.5)/n,(n,n));a=np.ones((n,n,1))*base*(.86+.28*big)[...,None]*(.90+.2*rng.random(14000)[i])[...,None]
+    ed=np.clip((.09+.08*fbm(n,1.8,3)-np.minimum(X,1-X))/.05,0,1);a=mix(a,C(.55,.48,.37),ed)
     if nm=='side':
         m=((np.abs(X-.5)<.012)&(np.arange(n)[:,None]<n*.45))*np.clip((fbm(n,1.4,5)-.36)*6,0,1);a=mix(a,C(.62,.61,.57),gf(m,.7))
     save(nm,a,np.clip(1-d/3,0,1)*.4+fbm(n,1,6)*.4,.9-.1*big,strength=2)
 # --- grass and soil
 n=1024;f1=fbm(n,2,2);f2=fbm(n,.9,10);bl=gf(rng.normal(size=(n,n)),(2.6,.7),mode='wrap');bl2=gf(rng.normal(size=(n,n)),(.7,2.6),mode='wrap');s=np.maximum(bl/bl.std(),bl2/bl2.std());s=np.clip(.45+s*.22,0,1)
-a=mix(np.ones((n,n,1))*C(.065,.105,.025),C(.25,.33,.09),s);a=mix(a,C(.36,.33,.16),np.clip((f1-.5)*2.2,0,.6)*s);save('grass',a,s*.8+f2*.3,.95,strength=2.2)
-d,e,i=cells(n,9000);st=np.clip(1-d/5,0,1)*(rng.random(9000)[i]>.72);a=np.ones((n,n,1))*C(.40,.32,.22)*(.65+.6*f1+.25*(f2-.5))[...,None];a=mix(a,C(.46,.42,.37),st);save('dirt',a,f2*.5+f1*.6+st*.5,.95,strength=2.4)
+a=mix(np.ones((n,n,1))*C(.12,.145,.055),C(.31,.36,.15),s);a=mix(a,C(.55,.47,.28),np.clip((f1-.42)*2.4,0,.75)*s);save('grass',a,s*.8+f2*.3,.95,strength=2.2)
+d,e,i=cells(n,9000);st=np.clip(1-d/5,0,1)*(rng.random(9000)[i]>.72);a=np.ones((n,n,1))*C(.56,.47,.35)*(.70+.5*f1+.25*(f2-.5))[...,None];a=mix(a,C(.62,.57,.50),st);save('dirt',a,f2*.5+f1*.6+st*.5,.95,strength=2.4)
 # --- plaster facades: 4x4 windows on 12.8 m
 class Pt:
     def __init__(s,w,h,al,ro=.9):s.a=np.ones((h,w,3))*al;s.h=np.full((h,w),.5);s.r=np.full((h,w),ro);s.w=w;s.H=h
@@ -117,7 +118,7 @@ im=Image.new('RGBA',(1024,1024),(0,0,0,0));dr=ImageDraw.Draw(im)
 for k in range(9):
     a=rng.uniform(0,6.28);dr.line([(512,512),(512+400*np.cos(a),512+400*np.sin(a))],fill=(70,55,38,255),width=7)
 for k in range(330):
-    r=420*np.sqrt(rng.random());a=rng.uniform(0,6.28);sh=.45+.55*k/330;leaf(dr,512+r*np.cos(a),512+r*np.sin(a),rng.uniform(62,100),rng.uniform(13,20),a+rng.normal(0,.7),C(74,104,34)*sh*rng.uniform(.8,1.2)+C(rng.uniform(0,16),0,0))
+    r=420*np.sqrt(rng.random());a=rng.uniform(0,6.28);sh=.45+.55*k/330;leaf(dr,512+r*np.cos(a),512+r*np.sin(a),rng.uniform(46,84),rng.uniform(10,16),a+rng.normal(0,.9),C(88,116,58)*sh*rng.uniform(.8,1.2)+C(rng.uniform(0,16),0,0))
 fin(im,'leaf',(48,68,22),512)
 im=Image.new('RGBA',(512,1024),(0,0,0,0));dr=ImageDraw.Draw(im)
 for s in(-1,1):
@@ -131,7 +132,47 @@ for k in range(16):v=rng.integers(120,960);s=rng.choice([-1,1]);dr.polygon([(256
 dr.line([(256,1024),(256,10)],fill=(176,190,96,255),width=13);fin(im,'banana',(100,138,44),256)
 im=Image.new('RGBA',(1024,512),(0,0,0,0));dr=ImageDraw.Draw(im)
 for k in range(230):
-    x=rng.uniform(60,964);H=rng.uniform(150,470)*(1-.45*abs(x-512)/512);b=rng.normal(0,70);w=rng.uniform(4,8);c=C(86,116,44)*rng.uniform(.6,1.15)+C(rng.uniform(0,34),rng.uniform(0,14),0)
+    x=rng.uniform(60,964);H=rng.uniform(150,470)*(1-.45*abs(x-512)/512);b=rng.normal(0,70);w=rng.uniform(4,8);c=C(112,112,60)*rng.uniform(.6,1.15)+C(rng.uniform(0,40),rng.uniform(0,18),0)
     dr.polygon([(x-w,512),(x+w,512),(x+b*.4+w*.6,512-H*.6),(x+b,512-H),(x+b*.4-w*.6,512-H*.6)],fill=tuple(int(v) for v in c)+(255,))
 fin(im,'tuft',(84,100,38),512)
+# --- highway furniture. image x = up the profile, image y = along the road
+def stripes(w,h_,L,seg,k0,k1,dirt):
+    y=np.arange(h_)[:,None]/h_*L;x=np.arange(w)[None]/w;s=np.broadcast_to((np.floor(y/seg)%2),(h_,w));s=gf(s,(1.,0),mode='wrap');b=fbm(w,2,2,h_);f=fbm(w,.9,6,h_);wr=np.clip((b-.60)*6,0,1)
+    a=mix(np.ones((h_,w,1))*C(*k0),C(*k1),s);a=mix(a,C(.55,.53,.49),wr*.7);st=gf(rng.normal(size=(h_,w)),(1.6,w*.12),mode='wrap');st=np.clip(st/st.std()*.5,0,1);a*=(1-.30*st)[...,None];low=np.clip(1-np.minimum(x,1-x)/.13,0,1);a=mix(a,C(.52,.45,.35),np.broadcast_to(low,(h_,w))*(.35+dirt*f));return a*(.90+.2*f)[...,None],f*.3
+a,h=stripes(256,1024,4.,.5,(.10,.10,.10),(.85,.84,.80),.6);save('jersey',a,h,.85,strength=1.2)
+a,h=stripes(128,512,4.,.5,(.12,.12,.12),(.84,.83,.78),.9);save('kerb',a,h,.9,strength=1.2)
+def alpha(nm,a,al):Image.fromarray((np.clip(np.dstack([a,al]),0,1)*255+.5).astype('u1'),'RGBA').save(f'{O}/{nm}.png')
+w=128;hh=512;x=np.arange(w)[None]/w;y=np.arange(hh)[:,None];al=np.broadcast_to(((y%(hh/16))<9),(hh,w))|np.broadcast_to((np.abs(x-.08)<.035)|(np.abs(x-.80)<.035),(hh,w));alpha('fence',np.ones((hh,w,3))*(.75+.3*fbm(w,2,2,hh))[...,None],al*1.)
+w=256;hh=512;x=np.arange(w)[None]/w;y=np.arange(hh)[:,None]/hh;fr=(np.minimum(y%.5,.5-y%.5)<.012)|(np.abs(x-.03)<.03)|(np.abs(x-.985)<.02);b=fbm(w,2.2,1,hh);st=np.clip(gf(rng.normal(size=(hh,w)),(3,40),mode='wrap')*18+.4,0,1)
+tn=np.where(y<.5,1.,.93);a=np.ones((hh,w,1))*C(.36,.60,.47)*(tn*(.82+.3*b)*(1-.18*st))[...,None];a=mix(a,C(.62,.70,.62),np.clip(.35-np.broadcast_to(x,(hh,w)),0,.35));a=mix(a,C(.70,.70,.66),np.broadcast_to(fr,(hh,w))*1.);save('panel',a,np.broadcast_to(fr,(hh,w))*.5+b*.05,np.where(fr,.5,.30),strength=1.5)
+# --- curtain wall and bare brick
+p=Pt(512,512,C(.55,.62,.66),.10)
+for r in range(4):
+    for c in range(8):g=np.linspace(1,.72,128)[:,None,None];p.a[r*128:(r+1)*128,c*64:(c+1)*64]=C(.60,.70,.74)*rng.uniform(.62,1.12)*g
+    p.R(0,r*128,512,20,C(.42,.46,.48),.6,.35);p.R(0,r*128+20,512,4,C(.72,.73,.73),.8,.4)
+for c in range(8):p.R(c*64,0,5,512,C(.72,.73,.73),.8,.4)
+p.a*=(.88+.24*fbm(512,2,2))[...,None];save('glassw',p.a,p.h,p.r,.0,strength=2)
+n=512;y,x=np.mgrid[:n,:n];ro_=(y//16);xx=(x+(ro_%2)*16)%32;mo=(y%16<2)|(xx<2);k=rng.random((32,17))[ro_%32,((x+(ro_%2)*16)//32)%17];a=np.ones((n,n,1))*C(.56,.28,.19)*(.7+.45*k)[...,None];a=mix(a,C(.62,.59,.54),mo*1.);a*=(.8+.4*fbm(n,2,2))[...,None];save('brick',a,(~mo)*.5+fbm(n,1,8)*.2,.93,strength=2.)
+# --- worn road paint (alpha)
+def paint(nm,im,cols,k=.24):
+    A=np.asarray(im).astype(float)/255;w=fbm(A.shape[1],1.5,4,A.shape[0]);al=np.zeros(A.shape[:2]);a=np.ones(A.shape[:2]+(3,))*C(*cols[0])
+    for q,c in enumerate(cols):m=A[...,q];a=mix(a,C(*c),m);al=np.maximum(al,m)
+    alpha(nm,a*(.85+.3*w)[...,None],al*np.clip((w-k)*7,0,.92))
+from PIL import ImageFont
+def txt(rows):   # letters are stretched along the road, as painted ones are
+    im=Image.new('RGB',(1024,1024),(255,0,0));F=ImageFont.load_default(150)
+    for j,r in enumerate(rows):
+        for c in range(3):
+            l=Image.new('L',(400,170),0);ImageDraw.Draw(l).text((200,85),r,fill=255,font=F,anchor='mm',stroke_width=5);l=l.crop(l.getbbox()).resize((230 if len(r)>2 else 150,int(760/len(rows))),Image.LANCZOS);x=170+c*340-l.width//2;y=int(1024*(j+.5)/len(rows)-l.height/2);im.paste(Image.composite(Image.new('RGB',l.size,(0,255,0)),im.crop((x,y,x+l.width,y+l.height)),l),(x,y))
+    return im.resize((512,512),Image.LANCZOS)
+paint('slow1',txt(['GO']),[(.68,.17,.18),(.80,.77,.73)]);paint('slow',txt(['GO','SLOW']),[(.68,.17,.18),(.80,.77,.73)])
+im=Image.new('RGB',(256,256));ImageDraw.Draw(im).rectangle((0,0,255,26),fill=(255,0,0));paint('bars',im,[(.86,.62,.16)],.2)
+im=Image.new('RGB',(512,512));dr=ImageDraw.Draw(im)
+for k in range(-2,4):dr.line([(0,k*256),(512,k*256+512)],fill=(255,0,0),width=20);dr.line([(512,k*256),(0,k*256+512)],fill=(255,0,0),width=20)
+paint('hatch',im,[(.84,.72,.50)],.22);im=Image.new('RGB',(512,512));dr=ImageDraw.Draw(im)
+for k in range(-2,3):dr.line([(20,k*256+230),(256,k*256),(492,k*256+230)],fill=(255,0,0),width=44)
+for x in(8,503):dr.line([(x,0),(x,512)],fill=(255,0,0),width=16)
+paint('gore',im,[(.86,.85,.80)],.2)
+# --- green shade net
+n=256;b=fbm(n,2.2,1);f=gf(rng.normal(size=(n,n)),(14,1.2),mode='wrap');f=f/f.std();alpha('net',np.ones((n,n,1))*C(.05,.23,.18)*(.7+.5*b+.12*f)[...,None],np.where((fbm(n,.4,30)>.27),1.,0.))
 print('pbr textures ok')

@@ -28,7 +28,7 @@ func set_q(n: int) -> void:
 	for k in ["road", "side", "lane"]: main.mats[k].set_shader_parameter("refl_on", 1.0 if q == 2 else 0.0)
 	post.visible = q > 0; main.env.ssao_enabled = q == 2; main.env.glow_enabled = q > 0; motes.visible = q > 0
 	# with the post pass off, plain distance fog stands in for the haze
-	main.env.fog_enabled = q == 0; main.env.fog_light_color = Color(.62, .62, .60); main.env.fog_density = .0006; main.env.fog_sky_affect = 0.0
+	main.env.fog_enabled = q == 0; main.env.fog_light_color = Color(.82, .85, .88); main.env.fog_density = .0009; main.env.fog_sky_affect = 0.0
 	main.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if q == 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS; main.sun.directional_shadow_max_distance = [70, 110, 170][q]
 	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 4096][q], true); RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][q])
 	get_viewport().scaling_3d_scale = [.75, .9, 1.0][q]; get_viewport().msaa_3d = Viewport.MSAA_DISABLED if q == 0 else Viewport.MSAA_2X
