@@ -127,29 +127,8 @@ def tube(bm,a,b,r,mi,seg=8):
     a,b=Vector(a),Vector(b);d=b-a;g=bmesh.ops.create_cone(bm,cap_ends=True,segments=seg,radius1=r,radius2=r,depth=d.length);q=d.to_track_quat('Z','Y')
     for v in g['verts']:v.co=q@v.co+(a+b)/2
     for f in {f for v in g['verts'] for f in v.link_faces}:f.material_index=mi
-def limb(bm,p,r0,r1,mi):
-    for a,b in zip(p,p[1:]):tube(bm,a,b,(r0+r1)/2,mi,7)
-    for q in p:ball(bm,q,(r0,)*3,mi)
-def rider(bm,y,z,hy,hz,pill=False):   # sits at (y, z), hands on (hy, hz).  8 shirt, 9 trousers, 10 skin, 11 helmet
-    loft(bm,[(y-.12,.15,.17,z-.02,z+.30),(y+.10,.15,.16,z-.02,z+.32)],9);bm.verts.ensure_lookup_table()
-    for k,(a,b,dz) in enumerate(((.17,.12,.0),(.20,.13,.18),(.22,.14,.36),(.19,.11,.52))):ball(bm,(0,y+dz*.25,z+.12+dz),(a,b,.14),8)
-    ball(bm,(0,y+.17,z+.80),(.085,.095,.11),10);ball(bm,(0,y+.16,z+.86),(.135,.155,.14),11)
-    for s in(-1,1):
-        limb(bm,[(s*.11,y+.02,z+.04),(s*.17,y+.42,z+.02),(s*.15,y+.26,z-.40)],.075,.055,9);ball(bm,(s*.15,y+.32,z-.44),(.05,.13,.045),5)
-        if not pill:limb(bm,[(s*.20,y+.13,z+.58),(s*.27,y+.30,z+.36),(s*.31,hy,hz)],.052,.042,8);ball(bm,(s*.31,hy,hz),(.045,.05,.045),10)
-        else:limb(bm,[(s*.18,y+.12,z+.56),(s*.23,y+.24,z+.30),(s*.12,y+.36,z+.16)],.05,.042,8)
-BM=['paint','glass','lamp','tail','chrome','dark','rim','plate','shirt','trouser','skin','helmet']
-for nm,two,scoot in(('bike',False,False),('bike2',True,False),('scooter',False,True)):
-    r=empty(nm);bm=bmesh.new()
-    if not scoot:
-        loft(bm,[(-.10,.11,.09,.74,.92),(.15,.16,.13,.72,1.00),(.38,.10,.08,.74,.94)],0);loft(bm,[(-.92,.06,.05,.80,.90),(-.45,.12,.12,.70,.84),(-.05,.13,.12,.72,.84)],5);loft(bm,[(-.98,.05,.04,.70,.84),(-.55,.10,.09,.62,.76)],0)
-        box(bm,(0,.08,.46),(.24,.42,.34),5);tube(bm,(.16,-.05,.32),(.17,-.85,.42),.05,4);tube(bm,(0,.42,.92),(0,.66,.32),.035,4);box(bm,(0,.52,.86),(.18,.14,.18),0);box(bm,(0,.60,.86),(.15,.03,.14),2)
-    else:
-        loft(bm,[(-.88,.10,.08,.56,.82),(-.5,.17,.14,.34,.80),(-.02,.16,.14,.32,.74)],0);loft(bm,[(-.72,.11,.11,.76,.86),(-.02,.14,.13,.72,.82)],5);box(bm,(0,.18,.30),(.30,.44,.06),5);loft(bm,[(.38,.19,.14,.30,.92),(.48,.15,.11,.30,1.0)],0);tube(bm,(0,.46,.95),(0,.66,.28),.04,4);box(bm,(0,.52,.99),(.16,.05,.12),2);loft(bm,[(.42,.07,.06,.46,.52),(.78,.07,.06,.42,.48)],0)
-    tube(bm,(-.33,.36,1.02),(.33,.36,1.02),.016,5);box(bm,(0,-.95 if not scoot else -.89,.80 if not scoot else .74),(.14,.03,.07),3);box(bm,(0,-.93 if not scoot else -.90,.56),(.20,.015,.12),7)
-    rider(bm,-.22,.86 if not scoot else .84,.36,1.05)
-    if two:rider(bm,-.62,.90,0,0,True)
-    obj(nm+'_body',bm,BM,r,angle=60);R=.30 if not scoot else .23;wheel(nm+'_wf',r,.001,.68,R,.10);wheel(nm+'_wr',r,.001,-.64,R,.12)
+from mathutils import Matrix
+import twowheel;twowheel.build(globals())
 r=empty('van');bm=bmesh.new()   # tall passenger van
 loft(bm,[(2.55,.62,.60,.40,.62),(2.50,.82,.80,.32,1.02),(2.05,.86,.80,.28,1.16),(1.5,.88,.74,.28,2.02),(1.2,.88,.76,.28,2.12),(-2.35,.88,.76,.28,2.12),(-2.5,.84,.72,.34,1.98)],0)
 loft(bm,[(2.035,.74,.70,1.12,1.232),(1.51,.72,.64,1.5,2.045)],1);box(bm,(0,-2.46,1.55),(1.25,.05,.60),1)

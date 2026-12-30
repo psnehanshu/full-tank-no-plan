@@ -5,6 +5,7 @@ var routes := {}          # "south"/"north" -> PackedVector3Array, one point eve
 var lifts := {}; var lanes := {}   # deck height above ground; three lane offsets per point
 var step := 4.0
 var models: Node
+var people: Node          # the riders, see tools/people.py
 var car: Node3D
 var fx: Node3D
 var stream: Node3D
@@ -23,6 +24,7 @@ func _ready() -> void:
 		routes[k] = p; lifts[k] = l; lanes[k] = w
 	data.marks = {"south": [s_of("south", START), s_of("south", FINISH)], "north": [s_of("north", FINISH), s_of("north", FAR_END)]}
 	models = load("res://assets/models.glb").instantiate()
+	people = load("res://assets/people.glb").instantiate()
 	_materials(); _sky(); var w: Node = load("res://assets/base.glb").instantiate(); add_child(w); dress(w)
 	car = preload("res://car.gd").new(); car.main = self; add_child(car)
 	stream = preload("res://stream.gd").new(); stream.main = self; stream.car = car; add_child(stream)
@@ -94,6 +96,9 @@ func cutm(t: String, p := {}) -> ShaderMaterial:
 	for k in p: m.set_shader_parameter(k, p[k])
 	return m
 
+func folk(shift: Vector3) -> StandardMaterial3D:   # everybody shares one picture; the shift picks other shirts
+	var m := mat(Color.WHITE, .82, "people"); m.normal_enabled = true; m.normal_texture = tex("people_n"); m.uv1_offset = shift; return m
+
 func car_paint(c: Color) -> StandardMaterial3D:
 	var m := mat(c, .34, "", false, .15); m.clearcoat_enabled = true; m.clearcoat = 1.0; m.clearcoat_roughness = .04; return m
 
@@ -119,7 +124,7 @@ func _materials() -> void:
 		"autogreen": car_paint(Color(.02, .22, .08)), "autotop": mat(Color(.80, .52, .03), .75), "truckwood": mat(Color(.52, .20, .05), .8),
 		"tarp": mat(Color(.09, .16, .27), .85), "stripe": mat(Color(.85, .85, .82), .5), "concrete2": mat(Color(.5, .49, .46)),
 		"leaf": leafy("leaf", {"sway": .05}), "palm": leafy("palm", {"sway": .09}), "banana": leafy("banana", {"sway": .10, "through": Color(.7, .85, .15)}), "tuft": leafy("tuft", {"sway": .5, "cut": .35}),
-		"shirt": mat(Color(.25, .30, .42), .85), "trouser": mat(Color(.07, .08, .11), .85), "skin": mat(Color(.36, .22, .14), .6), "helmet": mat(Color(.03, .03, .035), .25), "yellow": mat(Color(.85, .55, .04), .5), "roofw": mat(Color(.72, .72, .70), .7), "tankw": mat(Color(.80, .80, .78), .3, "", false, .1), "sack": mat(Color(.62, .55, .42), .9),
+		"people": folk(Vector3.ZERO), "people2": folk(Vector3(.5, .5, 0)), "people3": folk(Vector3(.25, .5, 0)), "engine": mat(Color(.30, .30, .31), .42, "", false, .75), "seat": mat(Color(.022, .022, .024), .55), "helmet": mat(Color(.03, .03, .035), .25), "yellow": mat(Color(.85, .55, .04), .5), "roofw": mat(Color(.72, .72, .70), .7), "tankw": mat(Color(.80, .80, .78), .3, "", false, .1), "sack": mat(Color(.62, .55, .42), .9),
 		"lamphead": mat(Color(.30, .31, .32), .5), "polec": mat(Color(.40, .38, .35), .9), "insul": mat(Color(.35, .16, .10), .3), "stick": mat(Color(.40, .28, .16), .9), "steelp": mat(Color(.48, .49, .49), .5, "", false, .3), "dgreen": mat(Color(.03, .16, .08), .6),
 		"ftan": mat(Color(.23, .14, .075), .6), "fbrown": mat(Color(.10, .055, .035), .6), "fdark": mat(Color(.018, .023, .018), .6),
 		"bark": mat(Color(.8, .8, .8), .95, "bark"), "bananastem": mat(Color(.25, .29, .12), .9), "pole": mat(Color(.46, .48, .49), .45, "", false, .7),
@@ -214,13 +219,14 @@ func baked(n: String) -> ArrayMesh:   # a whole vehicle as one mesh, one surface
 	for k in by: by[k].set_material(pt if k == "paint" else mats.get(k)); out = by[k].commit(out)
 	meshes["car " + n] = out; return out
 
-const PARK := [["hatch", Vector3(1.75, 1.5, 3.9)], ["bike", Vector3(.7, 1.1, 1.9)], ["sedan", Vector3(1.8, 1.5, 4.4)], ["van", Vector3(1.75, 2.1, 5.0)], ["auto", Vector3(1.35, 1.8, 2.6)], ["erick", Vector3(1.05, 1.8, 2.7)], ["pickup", Vector3(1.7, 1.9, 4.6)], ["truck", Vector3(2.5, 3.0, 8.6)], ["bus", Vector3(2.5, 3.1, 10.2)], ["container", Vector3(2.5, 3.9, 8.8)]]
+const PARK := [["hatch", Vector3(1.75, 1.5, 3.9)], ["bikep", Vector3(.7, 1.1, 1.9)], ["sedan", Vector3(1.8, 1.5, 4.4)], ["van", Vector3(1.75, 2.1, 5.0)], ["auto", Vector3(1.35, 1.8, 2.6)], ["erick", Vector3(1.05, 1.8, 2.7)], ["pickup", Vector3(1.7, 1.9, 4.6)], ["truck", Vector3(2.5, 3.0, 8.6)], ["bus", Vector3(2.5, 3.1, 10.2)], ["container", Vector3(2.5, 3.9, 8.8)]]
 
 func parked(to: Node3D, list: Array) -> void:   # each: x, y, z, yaw, kind, colour
 	if list.is_empty(): return
 	var g := {}; var body := StaticBody3D.new(); body.collision_layer = 4; body.collision_mask = 0; to.add_child(body)
 	for a in list:
-		var x := Transform3D(Basis(Vector3.UP, a[3]), Vector3(a[0], a[1], a[2])); var k := int(a[4]); var z: Vector3 = PARK[k][1]
+		var k := int(a[4]); var x := Transform3D(Basis(Vector3.UP, a[3]) * (Basis(Vector3.BACK, .13) if k == 1 else Basis()), Vector3(a[0], a[1], a[2]));   # bikes lean on the stand
+		var z: Vector3 = PARK[k][1]
 		if not g.has(k): g[k] = []
 		g[k].append(x); var c := CollisionShape3D.new(); c.shape = BoxShape3D.new(); c.shape.size = z; c.transform = x; c.position.y += z.y / 2; body.add_child(c)
 	for k in g:

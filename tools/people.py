@@ -1,0 +1,164 @@
+"""The people on the two-wheelers, made from Microsoft's Rocketbox avatars (MIT licence, see game/assets/people-LICENSE.txt):
+seated, hands on the grips, with helmets, and a small skeleton so they can fall off.
+usage: people.py <Microsoft-Rocketbox/Assets/Avatars/Adults> <out dir>   -> people.glb, people.png, people_n.png
+Written with y forward, x right, z up."""
+import bpy,bmesh,sys,math,colorsys,numpy as np
+from mathutils import Vector
+from PIL import Image,ImageFilter
+from scipy.ndimage import distance_transform_edt
+SRC,OUT=sys.argv[1:3]
+AV={'m014':'Male_Adult_08','m017':'Male_Adult_09','m012':'Male_Adult_14','m019':'Male_Adult_16','f005':'Female_Adult_05','f008':'Female_Adult_08'};CELL=list(AV)
+TONE={'m014':(.70,.62,.56),'m017':(.74,.67,.60),'m012':(.55,.50,.48),'m019':(.66,.58,.52),'f005':(.80,.73,.67),'f008':(.76,.69,.63)}
+# ---- one picture for everybody: 4 x 2 cells, each a 512 body over a 256 head; the last two cells are other shirts
+def hsv(a):
+    mx,mn=a.max(-1),a.min(-1);d=np.maximum(mx-mn,1e-6);r,g,b=a[...,0],a[...,1],a[...,2]
+    h=np.where(mx==r,((g-b)/d)%6,np.where(mx==g,(b-r)/d+2,(r-g)/d+4))*60;return h,(mx-mn)/np.maximum(mx,1e-6),mx
+def soft(m,r=1.2):return np.asarray(Image.fromarray((np.clip(m,0,1)*255).astype('uint8')).filter(ImageFilter.GaussianBlur(r)),float)[...,None]/255
+def load(c,k,n):return np.asarray(Image.open(f'{SRC}/{AV[c]}/Textures/{c}_{k}.tga').convert('RGB').resize((n,n),Image.LANCZOS),float)/255
+def fill(a,ref):   # no black gaps between the pieces, they would bleed in at a distance
+    i=distance_transform_edt(ref.max(-1)<.03,return_distances=False,return_indices=True);return a[i[0],i[1]]
+C=np.zeros((1536,2048,3));N=np.zeros((1536,2048,3));N[:]=(.5,.5,1)
+def cell(i,c,shirt=None):
+    x,y=i%4*512,i//4*768;b=load(c,'body_color',512);raw=b.copy();h,s,v=hsv(b);sk=soft(np.clip((h-7)/4,0,1)*np.clip((31-h)/4,0,1)*np.clip((s-.20)/.08,0,1)*np.clip((v-.30)/.1,0,1));b=b*(1-sk)+b*np.array(TONE[c])*sk
+    if shirt is not None:
+        m=soft((h>185)&(h<235)&(s>.10)&(v>.36)) if c=='m014' else soft((s<.26)&(v>.16)&(sk[...,0]<.3));l=b.mean(-1,keepdims=True);b=b*(1-m)+np.clip(l*np.array(shirt),0,1)*m
+    C[y:y+512,x:x+512]=fill(b,raw);N[y:y+512,x:x+512]=load(c,'body_normal',512);d=load(c,'head_color',256);C[y+512:y+768,x:x+256]=fill(d*np.array(TONE[c]),d);N[y+512:y+768,x:x+256]=load(c,'head_normal',256)
+for i,c in enumerate(CELL):cell(i,c)
+cell(6,'m014',(1.22,1.19,1.12));cell(7,'m012',(1.05,.40,.38))
+for a,n in((C,'people'),(N,'people_n')):Image.fromarray((np.clip(a,0,1)*255).astype('uint8')).save(f'{OUT}/{n}.png')
+# ---- posing
+A=lambda *v:np.array(v,float);nz=lambda v:v/np.linalg.norm(v)
+def rx(t):c,s=math.cos(t),math.sin(t);return np.array([[1,0,0],[0,c,-s],[0,s,c]])
+def rz(t):c,s=math.cos(t),math.sin(t);return np.array([[c,-s,0],[s,c,0],[0,0,1]])
+def about(u,t):u=nz(u);K=np.array([[0,-u[2],u[1]],[u[2],0,-u[0]],[-u[1],u[0],0]]);return np.eye(3)+math.sin(t)*K+(1-math.cos(t))*K@K
+def swing(a,b):
+    a,b=nz(a),nz(b);v=np.cross(a,b);c=a@b
+    return np.eye(3) if np.linalg.norm(v)<1e-8 else about(v,math.atan2(np.linalg.norm(v),c))
+def ik(a,t,l1,l2,hint):   # where the knee or elbow goes
+    d=t-a;L=min(np.linalg.norm(d),(l1+l2)*.997);d=nz(d);x=(l1*l1-l2*l2+L*L)/(2*L);h=hint-d*(hint@d);return a+d*x+nz(h)*math.sqrt(max(0,l1*l1-x*x)),a+d*L
+r=math.radians
+POSE={'bike':dict(seat=(-.24,.845),lean=(r(-16),r(2),r(10),r(17),r(6),r(2)),hand=(.325,.285,1.045),hd=(-.10,.90,-.42),foot=(.165,.03,.40),toe=r(4),kn=.10),
+      'scoot':dict(seat=(-.30,.795),lean=(r(-14),r(0),r(7),r(13),r(5),r(2)),hand=(.305,.285,1.03),hd=(-.10,.92,-.38),foot=(.115,.17,.385),toe=r(0),kn=.12),
+      'pill':dict(seat=(-.60,.875),lean=(r(-12),r(2),r(9),r(14),r(6),r(3)),hand=None,foot=(.185,-.40,.485),toe=r(6),kn=.30)}
+JO=['pelvis','chest','head','uaL','faL','uaR','faR','thL','caL','thR','caR'];EX=['top','haL','haR','foL','foR']
+def joint(n):   # which of the eleven joints follows which of the avatar's eighty bones
+    n=n.replace('Bip01 ','');s=n[0] if n[:2] in('L ','R ') else '';q=n[2:] if s else n
+    if n=='Pelvis':return {'pelvis':1}
+    if n=='Spine':return {'pelvis':.55,'chest':.45}
+    if n=='Spine1':return {'pelvis':.2,'chest':.8}
+    if n=='Spine2' or q=='Clavicle':return {'chest':1}
+    if n=='Neck':return {'chest':.5,'head':.5}
+    if s and q.startswith(('UpperArm','UpArm')):return {'ua'+s:1}
+    if s and q.startswith(('Fore','Hand','Finger')):return {'fa'+s:1}
+    if s and q.startswith('Thigh'):return {'th'+s:1}
+    if s and q.startswith(('Calf','Foot','Toe')):return {'ca'+s:1}
+    return {'head':1}
+def avatar(c):
+    bpy.ops.wm.fbx_import(filepath=f'{SRC}/{AV[c]}/Export/{AV[c]}.fbx');new=list(bpy.context.selected_objects);arm=next(o for o in bpy.data.objects if o.type=='ARMATURE' and o.name.startswith('Bip01') and not o.get('done'));o=next(x for x in arm.children if x.type=='MESH')
+    F=np.diag([-1,-1,1]);T=lambda v,m:F@np.array(m@v);h={b.name:T(b.head_local,arm.matrix_world) for b in arm.data.bones};par={b.name:b.parent and b.parent.name for b in arm.data.bones}
+    e=(h['Bip01 LEye']+h['Bip01 REye'])/2;hc=e+A(0,-.082,.022)
+    bm=bmesh.new();bm.from_mesh(o.data);bm.transform(o.matrix_world);bm.transform(__import__('mathutils').Matrix.Rotation(math.pi,4,'Z'))
+    names=[m.name.split('.')[0][5:] for m in o.data.materials];kill=[f for f in bm.faces if names[f.material_index]=='opacity']
+    bmesh.ops.delete(bm,geom=kill,context='FACES');me=bpy.data.meshes.new(c);bm.to_mesh(me);bm.free();p=bpy.data.objects.new(c,me);bpy.context.scene.collection.objects.link(p)
+    for m in o.data.materials:me.materials.append(m)
+    for g in o.vertex_groups:p.vertex_groups.new(name=g.name)
+    m=p.modifiers.new('d','DECIMATE');m.ratio=.62;m2=bpy.data.meshes.new_from_object(p.evaluated_get(bpy.context.evaluated_depsgraph_get()));p.modifiers.clear();p.data=m2
+    G=[g.name for g in p.vertex_groups];W=np.zeros((len(m2.vertices),len(G)))
+    for v in m2.vertices:
+        for g in v.groups:W[v.index,g.group]=g.weight
+    W/=np.maximum(W.sum(1,keepdims=True),1e-9);V=np.array([v.co[:] for v in m2.vertices]);FA=[tuple(f.vertices) for f in m2.polygons];mi=np.array([names[f.material_index]=='head' for f in m2.polygons]);uv=m2.uv_layers[0].data;UV=[[tuple(uv[l].uv) for l in f.loop_indices] for f in m2.polygons]
+    for x in {o,arm,p,*new}:bpy.data.objects.remove(x)
+    return dict(c=c,h=h,par=par,G=G,W=W,V=V,F=FA,head=mi,UV=UV,hc=hc)
+def pose(a,P,more=0):   # more: leans further forward until the hands reach the grips
+    h,par=a['h'],a['par'];R={};H={};B=lambda n:'Bip01 '+n;l0,l1,l2,l3,l4,l5=P['lean'];sy,sz=P['seat'];l0,l1,l2,l3,sy=l0+more*.3,l1+more*.25,l2+more*.25,l3+more*.2,sy+more*.10
+    def fk(n,Rn):
+        q=par[n];R[n]=Rn;H[n]=H[q]+R[q]@(h[n]-h[q])
+    R[B('Pelvis')]=rx(-l0);H[B('Pelvis')]=A(0,sy,sz+.105)
+    for n,t in(('Spine',l1),('Spine1',l2),('Spine2',l3),('Neck',l4),('Head',l5)):fk(B(n),rx(-t))
+    for s,S in(('L',-1),('R',1)):
+        b=lambda n:B(f'{s} {n}')
+        fk(b('Clavicle'),rz(S*r(7))@R[B('Spine2')]);sh=H[b('Clavicle')]+R[b('Clavicle')]@(h[b('UpperArm')]-h[b('Clavicle')])
+        i,p,m,w=(h[b(k)] for k in('Finger1','Finger4','Finger2','Hand'));d0=nz(m-w);n0=nz(np.cross(i-p,d0))*(-S)   # out of the back of the hand
+        if n0@A(0,0,1)<-.2:n0=-n0
+        if P['hand']:d=nz(A(S*P['hd'][0],*P['hd'][1:]));up=nz(A(0,.42,.90));wr=A(S*P['hand'][0],*P['hand'][1:])-d*.078+up*.026;hint=A(S*.55,-.25,-.8);curl=(r(52),r(62),r(38))
+        else:d=nz(A(-S*.22,.93,-.12));up=nz(A(S*.25,.12,1));wr=A(S*.150,sy+.20,sz+.200);hint=A(S*.8,-.55,-.35);curl=(r(14),r(16),r(10))
+        up=nz(up-d*(up@d));F0=np.array([d0,nz(n0-d0*(n0@d0)),np.cross(d0,nz(n0-d0*(n0@d0)))]).T;F1=np.array([d,up,np.cross(d,up)]).T;RH=F1@F0.T
+        if P['hand'] and more<r(30) and np.linalg.norm(wr-sh)>.975*(np.linalg.norm(h[b('Forearm')]-h[b('UpperArm')])+np.linalg.norm(w-h[b('Forearm')])):return pose(a,P,more+r(2))
+        el,wr=ik(sh,wr,np.linalg.norm(h[b('Forearm')]-h[b('UpperArm')]),np.linalg.norm(w-h[b('Forearm')]),hint);Rc=R[b('Clavicle')]
+        R[b('UpperArm')]=swing(Rc@(h[b('Forearm')]-h[b('UpperArm')]),el-sh)@Rc;H[b('UpperArm')]=sh;R[b('Forearm')]=swing(R[b('UpperArm')]@(w-h[b('Forearm')]),wr-el)@R[b('UpperArm')];H[b('Forearm')]=el;R[b('Hand')]=RH;H[b('Hand')]=wr
+        ax=nz(np.cross(d,up))   # bending towards the palm turns the finger from d towards -up
+        if (about(ax,.1)@d)@up>0:ax=-ax
+        for f in range(5):
+            t=0
+            for k,(j,q) in enumerate(zip((f'Finger{f}',f'Finger{f}1',f'Finger{f}2'),curl)):
+                if b(j) in h:t+=q*(.35 if f==0 else 1);fk(b(j),about(ax,t)@RH)
+        hp=H[B('Pelvis')]+R[B('Pelvis')]@(h[b('Thigh')]-h[B('Pelvis')]);fo=A(S*P['foot'][0],*P['foot'][1:]);kn,fo=ik(hp,fo,np.linalg.norm(h[b('Calf')]-h[b('Thigh')]),np.linalg.norm(h[b('Foot')]-h[b('Calf')]),A(S*P['kn'],1,.35))
+        Rp=R[B('Pelvis')];R[b('Thigh')]=swing(Rp@(h[b('Calf')]-h[b('Thigh')]),kn-hp)@Rp;H[b('Thigh')]=hp;R[b('Calf')]=swing(R[b('Thigh')]@(h[b('Foot')]-h[b('Calf')]),fo-kn)@R[b('Thigh')];H[b('Calf')]=kn;R[b('Foot')]=rz(-S*r(9))@rx(-P['toe']);H[b('Foot')]=fo
+    todo=[n for n in h if n not in R]
+    while todo:
+        for n in todo[:]:
+            if par[n] in R:fk(n,R[par[n]]);todo.remove(n)
+    V=np.zeros_like(a['V'])
+    for k,n in enumerate(a['G']):
+        if n in R:V+=a['W'][:,k:k+1]*((a['V']-h[n])@R[n].T+H[n])
+    hd=B('Head');return V,(lambda p:R[hd]@(p-h[hd])+H[hd]),R[hd],{k:H[B(n)] for k,n in dict(pelvis='Pelvis',chest='Spine2',head='Head',uaL='L UpperArm',faL='L Forearm',uaR='R UpperArm',faR='R Forearm',thL='L Thigh',caL='L Calf',thR='R Thigh',caR='R Calf',haL='L Finger2',haR='R Finger2',foL='L Foot',foR='R Foot').items()}
+# ---- helmets, round the head as it stands in the avatar
+def shell(full):
+    V=[];F=[];M=[];az=32;E=np.r_[np.linspace(-50,60,19),70,80] if full else np.r_[np.linspace(-34,60,17),70,80]
+    def pt(a,e,k=0):
+        ca,sa,ce,se=math.cos(a),math.sin(a),math.cos(e),math.sin(e);x,y,z=sa*ce,ca*ce,se;n=2.35;q=(abs(x/.128)**n+abs(y/(.158 if y>0 else .150))**n+abs(z/(.137 if z>0 else .165))**n)**(-1/n)+k;p=A(x*q,y*q,z*q)
+        if full and e<0:p[1]+=.030*max(0,ca)**2*min(1,-e/.45);p[0]*=1-.10*min(1,-e/.8)*max(0,ca)   # chin bar
+        return p
+    def add(ks,m):F.append(ks);M.append(m)
+    def grid(rows,cols,k,m,flip=False):
+        o=len(V);V.extend(pt(a,e,k) for e in rows for a in cols);n=len(cols)
+        for i in range(len(rows)-1):
+            for j in range(n-1):q=(o+i*n+j,o+i*n+j+1,o+i*n+n+j+1,o+i*n+n+j);add(q[::-1] if flip else q,m if not callable(m) else m(i,j))
+        return o
+    ring=[i*math.tau/az for i in range(az+1)];Er=[r(e) for e in E]
+    if full:
+        vis=lambda a,e:abs((a+math.pi)%math.tau-math.pi)<r(64) and r(-17)<e<r(25)
+        grid(Er,ring,0,lambda i,j:'glass' if vis((ring[j]+ring[j+1])/2,(Er[i]+Er[i+1])/2) else 'dark' if i==0 else 'helmet');grid([Er[-1],r(89.9)],ring,0,'helmet');grid([Er[0],Er[0]-.02],ring,-.03,'dark')
+        grid([r(-19),r(27)],[r(-66),r(-64)],.003,'dark');grid([r(-19),r(27)],[r(64),r(66)],.003,'dark');grid([r(25),r(28)],[r(q) for q in range(-66,67,12)],.0035,'dark');grid([r(-20),r(-17)],[r(q) for q in range(-66,67,12)],.0035,'dark')
+        for s in(-1,1):grid([r(-2),r(8)],[r(s*72-5),r(s*72),r(s*72+5)],.006,'dark')   # hinge
+    else:
+        op=lambda a,e:abs((a+math.pi)%math.tau-math.pi)<r(72) and e<r(24)
+        for k,m,fl in((0,'helmet',False),(-.014,'dark',True)):
+            o=len(V);V.extend(pt(a,e,k) for e in Er for a in ring);n=az+1
+            for i in range(len(Er)-1):
+                for j in range(az):
+                    if not op((ring[j]+ring[j+1])/2,(Er[i]+Er[i+1])/2):q=(o+i*n+j,o+i*n+j+1,o+i*n+n+j+1,o+i*n+n+j);add(q[::-1] if fl else q,m)
+        grid([Er[-1],r(89.9)],ring,0,'helmet');co=[r(q) for q in range(-60,61,10)]
+        for k0,k1,e0,e1,m in((.001,.052,24,17,'dark'),(.001,.052,22.5,15.5,'dark')):   # peak
+            o=len(V);V.extend(pt(a,r(e0),k0) for a in co);V.extend(pt(a,r(e1),k0+(k1-k0)*max(.05,math.cos(a*1.35))) for a in co);n=len(co)
+            for j in range(n-1):q=(o+j,o+j+1,o+n+j+1,o+n+j);add(q if e0<24 else q[::-1],m)
+        st=[(-.118,.012,-.055),(-.100,.030,-.105),(-.05,.050,-.142),(0,.058,-.150),(.05,.050,-.142),(.100,.030,-.105),(.118,.012,-.055)];o=len(V)
+        for p in st:V.extend((A(*p)+A(0,.010,0),A(*p)-A(0,.010,0)))
+        for j in range(len(st)-1):q=(o+2*j,o+2*j+1,o+2*j+3,o+2*j+2);add(q,'dark');add(q[::-1],'dark')
+    return np.array(V),F,M
+bpy.ops.wm.read_factory_settings(use_empty=True);SC=bpy.context.scene.collection;MT={n:bpy.data.materials.new(n) for n in('people','helmet','glass','dark')};LIST=list(MT)
+AVS={c:avatar(c) for c in CELL};SH={True:shell(True),False:shell(False)}
+for kind,cs in(('bike',(('m014',False),('m017',True),('m012',False),('m019',True))),('scoot',(('m012',False),('f008',False),('m014',True))),('pill',(('f005',False),('m017',False),('f008',True)))):
+    for c,full in cs:
+        a=AVS[c];V,hd,RH,J=pose(a,POSE[kind]);hc=a['hc'];i0=CELL.index(c);cx,cy=i0%4*512,i0//4*768;keep=[]
+        d=(a['V']-hc);el=np.degrees(np.arctan2(d[:,2],np.hypot(d[:,0],d[:,1])));az=np.degrees(np.arctan2(d[:,0],d[:,1]));near=np.linalg.norm(d,axis=1)<.21
+        inside=near&((el>-30) if full else ((el>-24)&((np.abs(az)>62)|(el>16))))   # what the helmet hides
+        for k,f in enumerate(a['F']):
+            if not all(inside[v] for v in f):keep.append(k)
+        use=sorted({v for k in keep for v in a['F'][k]});ix={v:i for i,v in enumerate(use)};HV,HF,HM=SH[full];n=len(use);verts=np.vstack([V[use],np.array([hd(p+hc) for p in HV])]);faces=[tuple(ix[v] for v in a['F'][k]) for k in keep]+[tuple(n+v for v in f) for f in HF]
+        me=bpy.data.meshes.new(f'{kind}_{c}');me.from_pydata(verts.tolist(),[],faces);[me.materials.append(MT[m]) for m in LIST];me.polygons.foreach_set('material_index',[0]*len(keep)+[LIST.index(m) for m in HM]);uv=me.uv_layers.new(name='UVMap')
+        for p,k in zip(me.polygons,keep):
+            z=256 if a['head'][k] else 512;oy=cy+(512 if a['head'][k] else 0)
+            for l,(u,v) in zip(p.loop_indices,a['UV'][k]):u,v=min(max(u%1.00001,.004),.996),min(max(v%1.00001,.004),.996);uv.data[l].uv=((cx+u*z)/2048,1-(oy+(1-v)*z)/1536)
+        me.validate();me.shade_smooth();me.set_sharp_from_angle(angle=r(70));o=bpy.data.objects.new(f'{kind}_{c}_mesh',me);SC.objects.link(o)
+        W=np.zeros((len(use),len(JO)))
+        for k,g in enumerate(a['G']):
+            for j,q in joint(g).items():W[:,JO.index(j)]+=a['W'][use,k]*q
+        for k,j in enumerate(JO):
+            g=o.vertex_groups.new(name=j)
+            for v in np.nonzero(W[:,k]>.01)[0]:g.add([int(v)],float(W[v,k]),'REPLACE')
+        o.vertex_groups['head'].add(list(range(n,len(verts))),1.0,'REPLACE');J['top']=hd(hc+A(0,0,.02))
+        ar=bpy.data.armatures.new(f'{kind}_{c}_a');q=bpy.data.objects.new(f'{kind}_{c}',ar);SC.objects.link(q);bpy.context.view_layer.objects.active=q;bpy.ops.object.mode_set(mode='EDIT')
+        for j in JO+EX:b=ar.edit_bones.new(j);b.head=J[j];b.tail=J[j]+A(0,.08,0)
+        bpy.ops.object.mode_set(mode='OBJECT');o.parent=q;m=o.modifiers.new('a','ARMATURE');m.object=q;print(kind,c,'triangles',sum(len(f)-2 for f in faces),'hand',np.round(J['haR'],2),'knee',np.round(J['caR'],2))
+bpy.ops.export_scene.gltf(filepath=f'{OUT}/people.glb',export_format='GLB',export_animations=False,export_skins=True,export_def_bones=False,export_yup=True,export_image_format='NONE')

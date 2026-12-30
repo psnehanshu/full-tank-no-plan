@@ -167,11 +167,13 @@ func _physics_process(dt: float) -> void:
 		var nn := c.get_normal(); nn.y = 0
 		if nn.length() < .3: break
 		nn = nn.normalized(); var v := f * speed + r * slip; var into := -v.dot(nn)
+		if into > 0 and c.get_collider().has_meta("veh") and c.get_collider().get_meta("veh").rd:   # a two-wheeler is knocked over, the car goes on
+			traffic.bump(c.get_collider(), 0, v); hits += 1; _crash(into + 2.5); speed *= .84; slip *= .84; mv = c.get_remainder(); continue
 		if into > 0:
 			v += nn * into * 1.15; v *= .985; speed = v.dot(f); slip = v.dot(r)
 			if into > 3: hits += 1
 			_crash(into)
-			if c.get_collider().has_meta("veh"): traffic.bump(c.get_collider(), 2.5)
+			if c.get_collider().has_meta("veh"): traffic.bump(c.get_collider(), 2.5, v)
 		mv = c.get_remainder().slide(nn)
 	# vertical
 	var y := global_position.y
