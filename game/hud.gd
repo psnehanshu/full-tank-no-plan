@@ -137,12 +137,13 @@ func _process(dt: float) -> void:
 	idle = idle + dt if absf(car.speed) < 1 else 0.0
 	if car.started: _announce(dt)
 	if OS.has_feature("web") and Engine.get_process_frames() % 4 == 0:
-		JavaScriptBridge.eval("window.gd={s:%f,v:%f,x:%f,y:%f,z:%f,f:%d,fin:%s,hits:%d,g:%s,t:%s,yaw:%f,w:%d,h:%d,horn:%s,honks:%d,crashes:%d,plate:'%s',held:%s,todo:%d,sec:%d,way:'%s',st:%f,menu:%s,warm:%s,down:%d,passed:%d,toots:%d,spits:%d}" % [car.s_along, car.speed, car.global_position.x, car.global_position.y, car.global_position.z, Engine.get_frames_per_second(), car.finished, car.hits, car.grounded, JSON.stringify(car.touch), car.yaw, root.size.x, root.size.y, car.horn.playing, car.honks, car.crashes, car.plate, car.held, main.stream.left(), main.stream.here, car.near_route, main.sta_of("south", car.s_along), start.visible, main.warm != null, car.traffic.v.filter(func(r): return not r.f.is_empty()).size(), car.traffic.passed, car.traffic.toots, main.paan.spits])
+		JavaScriptBridge.eval("window.gd={s:%f,v:%f,x:%f,y:%f,z:%f,f:%d,fin:%s,hits:%d,g:%s,t:%s,yaw:%f,w:%d,h:%d,horn:%s,honks:%d,crashes:%d,plate:'%s',held:%s,todo:%d,sec:%d,way:'%s',st:%f,menu:%s,warm:%s,down:%d,passed:%d,toots:%d,spits:%d,amb:%.1f}" % [car.s_along, car.speed, car.global_position.x, car.global_position.y, car.global_position.z, Engine.get_frames_per_second(), car.finished, car.hits, car.grounded, JSON.stringify(car.touch), car.yaw, root.size.x, root.size.y, car.horn.playing, car.honks, car.crashes, car.plate, car.held, main.stream.left(), main.stream.here, car.near_route, main.sta_of("south", car.s_along), start.visible, main.warm != null, car.traffic.v.filter(func(r): return not r.f.is_empty()).size(), car.traffic.passed, car.traffic.toots, main.paan.spits, car.traffic.amb.b.global_position.distance_to(car.global_position) if car.traffic.amb.k != "" else -1.0 - car.traffic.amb_in])
 		var q = JavaScriptBridge.eval("var q=window.gq;window.gq=null;q")
 		if q != null: main.fx.locked = true; main.fx.set_q(int(q))
 		var tp = JavaScriptBridge.eval("var t=window.tp;window.tp=null;t")   # debug: jump to a distance along the route
 		if tp != null: car.place("south" if float(tp) >= 0 else "north", main.s_of("north", main.sta_of("south", -float(tp))) if float(tp) < 0 else float(tp))   # negative: the way back
 		if JavaScriptBridge.eval("var t=window.tf;window.tf=null;t"): car.traffic.trip()   # tests: the nearest two-wheeler falls over
+		if JavaScriptBridge.eval("var t=window.ta;window.ta=null;t"): car.traffic.amb_in = 0.0   # tests: an ambulance, please
 		var ts = JavaScriptBridge.eval("var t=window.tps;window.tps=null;t")   # the same by survey station, for the way out
 		if ts != null: car.place("south", main.s_of("south", float(ts)))
 		var cv = JavaScriptBridge.eval("var t=window.cv;window.cv=null;t?t.join(','):null")   # debug: look at the world from a fixed point

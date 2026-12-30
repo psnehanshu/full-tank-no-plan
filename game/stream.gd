@@ -83,6 +83,10 @@ func group(n: Node3D, m: Array, b: PackedFloat32Array) -> void:   # m: name, fir
 		var r := MultiMeshInstance3D.new(); r.multimesh = f.multimesh; r.layers = 128; r.visibility_range_end = 240; r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(r)   # the rear-view mirror makes do with the simple ones
 		return
 	var o := multi(n, nm, buf, int(m[2]), main.VIS.get(nm, 300))
+	if nm.begins_with("ppl"):   # they can be run into, see walkers.gd
+		var at := PackedVector3Array(); var mid := Vector3.ZERO
+		for i in o.multimesh.instance_count: at.append(o.multimesh.get_instance_transform(i).origin); mid += at[i] / o.multimesh.instance_count
+		var q := {"mm": o.multimesh, "at": at, "mid": mid}; main.walkers.crowd.append(q); n.tree_exiting.connect(func(): main.walkers.crowd.erase(q))
 	if nm in ["stub", "wpost", "sprig", "shrub", "tuft"]: o.layers = 2
 	if nm in ["stub", "sprig", "tuft", "tstub"]: o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 

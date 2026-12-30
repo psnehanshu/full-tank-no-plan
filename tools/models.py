@@ -123,6 +123,7 @@ def tube(bm,a,b,r,mi,seg=8):
 from mathutils import Matrix
 import twowheel;twowheel.build(globals())
 import threewheel;threewheel.build(globals())
+import citybus;citybus.build(globals())
 r=empty('van');bm=bmesh.new()   # tall passenger van
 loft(bm,[(2.55,.62,.60,.40,.62),(2.50,.82,.80,.32,1.02),(2.05,.86,.80,.28,1.16),(1.5,.88,.74,.28,2.02),(1.2,.88,.76,.28,2.12),(-2.35,.88,.76,.28,2.12),(-2.5,.84,.72,.34,1.98)],0)
 loft(bm,[(2.035,.74,.70,1.12,1.232),(1.51,.72,.64,1.5,2.045)],1);box(bm,(0,-2.46,1.55),(1.25,.05,.60),1)
@@ -132,6 +133,24 @@ for s in(-1,1):
 lights(bm,.62,2.51,-2.50,.78,3);box(bm,(0,2.55,.45),(1.55,.10,.18),2);box(bm,(0,-2.52,.46),(1.6,.08,.16),2);box(bm,(0,-2.51,.70),(.46,.02,.11),7);box(bm,(0,2.61,.47),(.46,.02,.10),7);box(bm,(0,-.4,2.16),(1.2,2.8,.05),2)
 obj('van_body',bm,['paint','glass','dark','lamp','tail','chrome','yellow','plate'],r,bevel=.03)
 for i,(x,y) in enumerate([(-1,1.65),(1,1.65),(-1,-1.55),(1,-1.55)]):wheel(f'van_w{i}',r,x*.76,y,.32,.20)
+r=empty('amb');bm=bmesh.new()   # ambulance: the tall van with frosted rear windows, red band and a light bar
+loft(bm,[(2.62,.66,.64,.40,.66),(2.57,.88,.86,.32,1.08),(2.10,.93,.88,.28,1.24),(1.52,.95,.82,.28,2.16),(1.2,.95,.84,.28,2.30),(-2.5,.95,.84,.28,2.32),(-2.62,.91,.80,.34,2.16)],0)
+loft(bm,[(2.085,.80,.76,1.20,1.312),(1.53,.78,.70,1.6,2.185)],1);box(bm,(0,-2.60,1.62),(1.25,.05,.55),7)
+for s in(-1,1):
+    box(bm,(s*.905,1.02,1.62),(.05,.80,.58),1,0);box(bm,(s*.905,-.35,1.72),(.05,1.45,.40),7,0);box(bm,(s*.905,-1.75,1.72),(.05,1.05,.40),7,0);box(bm,(s*.948,-.1,1.14),(.02,4.7,.17),6);box(bm,(s*1.07,1.66,1.45),(.13,.07,.22),2)
+    for y in(.55,-1.15):box(bm,(s*.945,y,1.2),(.012,.02,1.7),2)
+lights(bm,.66,2.58,-2.62,.82,3);box(bm,(0,2.62,.45),(1.65,.10,.18),2);box(bm,(0,-2.64,.46),(1.7,.08,.16),2);box(bm,(0,-2.63,.72),(.46,.02,.11),8);box(bm,(0,2.68,.47),(.46,.02,.10),8);box(bm,(0,-2.625,1.14),(1.70,.02,.17),6)
+box(bm,(0,1.02,2.345),(1.50,.30,.07),2);box(bm,(-.40,1.02,2.44),(.62,.26,.13),9);box(bm,(.40,1.02,2.44),(.62,.26,.13),10);box(bm,(0,1.02,2.44),(.16,.26,.13),7)
+for s,m_ in((-1,9),(1,10)):box(bm,(s*.62,-2.60,2.20),(.24,.06,.09),m_)
+obj('amb_body',bm,['paint','glass','dark','lamp','tail','chrome','ambred','frost','plate','sirenr','sirenb'],r,bevel=.03)
+def word(text,size,place,back=False):
+    cu=bpy.data.curves.new('t','FONT');cu.body=text;cu.size=size;cu.extrude=.003;cu.offset=.012*size/.3;cu.align_x='CENTER';cu.resolution_u=2;t=bpy.data.objects.new('t',cu);SC.objects.link(t);bpy.context.view_layer.update();me=bpy.data.meshes.new_from_object(t.evaluated_get(bpy.context.evaluated_depsgraph_get()));bpy.data.objects.remove(t);b=bmesh.new();b.from_mesh(me);bpy.data.meshes.remove(me)
+    for v in b.verts:v.co=Vector(place(*v.co))
+    if back:bmesh.ops.reverse_faces(b,faces=b.faces)
+    return b
+# the word on the nose is written the wrong way round, to be read in the mirror of the car in front
+for i,(sz,pl) in enumerate(((.235,lambda x,y,z:(x,2.585-y*.10+z,.955+y)),(.32,lambda x,y,z:(-.958-z,-.72-x,.70+y)),(.32,lambda x,y,z:(.958+z,-.72+x,.70+y)),(.215,lambda x,y,z:(x,-2.632-z,1.945+y)))):obj(f'amb_text{i}',word('AMBULANCE',sz,pl,i==0),['ambred'],r,bevel=None)
+for i,(x,y) in enumerate([(-1,1.72),(1,1.72),(-1,-1.65),(1,-1.65)]):wheel(f'amb_w{i}',r,x*.82,y,.35,.21)
 def cab(bm,y,w=1.2,h=2.8):
     loft(bm,[(y+.95,w*.93,w*.92,.55,1.5),(y+.86,w,w*.97,.5,h-.1),(y-.75,w,w*.96,.5,h)],0);loft(bm,[(y+1.0,w*.84,w*.80,1.62,h-.42),(y+.75,w*.88,w*.84,1.62,h-.34)],1)
     for s in(-1,1):box(bm,(s*(w-.01),y+.15,2.05),(.05,.85,.68),1);box(bm,(s*(w+.2),y+.72,2.1),(.1,.08,.5),2)
@@ -274,6 +293,7 @@ def stall(bm):   # tea stall under a tarpaulin
     box(bm,(0,.75,.36),(1.7,.3,.06),1)
     for x in(-.7,.7):box(bm,(x,.75,.17),(.06,.26,.34),1)
 simple('stall',['stallc','stick','roofw','yellow'],stall)
+import hawkers;hawkers.build(globals())
 def boat(bm):   # country boat with a bamboo hood
     S_=[(-5.2,.12,.35,.62,1.15),(-4.2,.40,.72,.10,.82),(-2.,.62,1.02,-.12,.62),(1.5,.62,1.02,-.12,.62),(4.,.36,.70,.10,.86),(5.4,.08,.26,.72,1.30)];loft(bm,S_,0);n=8;R=[]
     for y in(-2.2,.4):R.append([bm.verts.new((math.cos(math.pi*k/n)*.98,y,.60+math.sin(math.pi*k/n)*1.05)) for k in range(n+1)])
@@ -282,8 +302,8 @@ def boat(bm):   # country boat with a bamboo hood
     box(bm,(0,2.6,.60),(1.3,1.8,.05),1)
 simple('boat',['boatw','bamb','dark'],boat)
 # every vehicle once more for the distance: one light piece with fewer materials
-SAME={'seat':'dark','engine':'dark','tyre':'dark','dgreen':'dark','clear':'glass','rim':'chrome','amber':'tail','plate':'stripe','lamp':'stripe'}
-for n,want in dict(hatch=1500,sedan=1500,van=1300,pickup=1400,auto=1300,gogo=1400,erick=1400,truck=1700,bus=1600,container=1500,tanker=1500,bike=1100,scooter=1000,bikep=900).items():
+SAME={'gsc':'stripe','bustext':'dark','busled':'dark','seat':'dark','engine':'dark','tyre':'dark','dgreen':'dark','clear':'glass','rim':'chrome','amber':'tail','plate':'stripe','lamp':'stripe'}
+for n,want in dict(hatch=1500,sedan=1500,van=1300,pickup=1400,auto=1300,bauto=1300,cbus=1900,amb=1700,gogo=1400,erick=1400,truck=1700,bus=1600,container=1500,tanker=1500,bike=1100,scooter=1000,bikep=900).items():
     r=bpy.data.objects[n];bpy.context.view_layer.update();J=bmesh.new();names=[]
     for o in r.children_recursive:
         if o.type!='MESH':continue

@@ -8,18 +8,22 @@ So far: National Highway 27 in Guwahati, 21 km each way, from the Saraighat brid
 - Test drive: `godot --headless --fixed-fps 60 --path game -- --drive-test`, or one part of it with `--drive-test=south:0-0.5`
 
 ## How the world is made
-- `tools/nh27.py` describes the road station by station, every 50 m: flyovers, medians, barriers, railings, verges, billboards, gantries, standing water. It was written by looking at street-level photos. No photos are stored here or used as textures, and all signs and hoardings in the game are invented.
+- `tools/nh27.py` describes the road station by station, every 50 m: flyovers, medians, barriers, railings, verges, billboards, gantries, standing water. It was written by looking at street-level photos. No photos are stored here or used as textures, and apart from place names and the smart city panel on the buses, the signs and hoardings in the game are invented.
 - `tools/corridor.json` (made by `tools/corridor.py`) holds the centre line, service roads and landmark buildings
 - `tools/world.py` builds the road, ramps, railway, river, buildings, terrain and planting from those, plus Overture roads and buildings and open elevation tiles. It writes one set of files per 400 m of road (`game/assets/sec/`) and one for the river and far hills (`base.glb`)
 - `tools/landmarks.py` builds the places that need more than the general rules: both Saraighat bridges, the Jalukbari interchange, ISBT and Khanapara
 - `tools/places.py` adds the places people look for: Rongmon (the rhino mascot, sculpted by `tools/rhino.py`, needs `scikit-image`) with the National Games Village, the hospitals along the road, Royal Global University and the BJP state office; their name boards are listed in `tools/names.json`
+- `tools/temple.py` is the Purva Tirupati Balaji temple beside ISBT (closed to cars), `tools/hubs.py` the veterinary playground and the mini ISBT at Khanapara plus the bays at Khanapara and Jalukbari where buses wait for passengers
+- `tools/junctions.py` lays out every road junction from the map, also the ones below the flyovers, and fills the space under the flyovers with parked vehicles, dust, rubbish (`tools/litter.py`) and street vendors (`tools/hawkers.py`)
 - `tools/fetch_map.py` and `tools/fetch_terrain.sh` download the open map data
 - `game/warm.gd` draws one of everything behind the loading page, so the browser builds all shaders before the drive instead of freezing during it. Settings that would change shaders (fog, shadow splits and filter) stay the same on every quality level for the same reason
 - `game/stream.gd` loads the road ahead and drops what is behind; `tools/pack.gd` makes the map packs
 - `tools/people.py` seats the riders with their helmets, the drivers and the passengers, starting from Microsoft Rocketbox avatars; `tools/twowheel.py` models their motorbike and scooter; `game/tumble.gd` makes them fall off when bumped
 - `tools/indigo.py` models the player's car, a Tata Indigo sedan, from curves and outlines measured on photos of the real one
-- `tools/threewheel.py` models the green auto, the electric Bajaj GoGo (from its published size, the details are a guess) and the e-rickshaw, with seats inside
-- `game/traffic.gd` is the chaos: everyone looks for the best gap, squeezes through, overtakes you and honks (`tools/horns.py` makes the horns)
+- `tools/citybus.py` models the green electric city bus with the Guwahati Smart City panel redrawn on its side
+- `tools/threewheel.py` models the black petrol auto, the few green CNG ones, the electric Bajaj GoGo (from its published size, the details are a guess) and the e-rickshaw, with seats inside
+- `game/traffic.gd` is the chaos: everyone looks for the best gap, squeezes through, overtakes you and honks (`tools/horns.py` makes the horns and the siren). Every minute or two an ambulance comes through and most of them move over a bit
+- `game/service.gd` keeps slow two-way traffic going on the service roads, `game/walkers.gd` sends people across the highway: they wait for a gap, stop at the median, hurry when something comes, and can be knocked over
 - `game/paan.gd` lays paan stains on roads, kerbs and barriers (`tools/paan.py` paints them) and lets the auto and e-rickshaw drivers add new ones
 - `game/mirror.gd` is the rear-view mirror, a second small camera without shadows
 - `game/roadside.gd` parks vehicles along the left edge, slightly haphazardly and more of them near junctions; `tools/kerbs.py` measures where the kerbs are, so they stay on the road (run it after building the world)

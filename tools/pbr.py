@@ -195,3 +195,34 @@ for r in range(4):
             if rng.random()<.35:p.a[a_:a_+int(rng.integers(26,90)),x+40+k*61:x+95+k*61]=C(.52,.52,.50)*rng.uniform(.5,.9)   # blinds
         if rng.random()<.3:p.R(x+92,y+204,52,34,C(.80,.80,.78),1.,.5);p.R(x+99,y+209,26,24,C(.25,.25,.25),.8,.6)
 p.a*=(1.-.12*np.clip(fbm(1024,2.2,2)-.45,0,1))[...,None];save('office',p.a,p.h,p.r,strength=2.6)
+# --- one storey of a white South Indian temple tower, 3.2 m wide: mouldings, pilasters, niches with figures, eave, a row of small shrines
+H_,W_t=768,1024;y,x=np.mgrid[:H_,:W_t];v=1-y/H_;h=np.full((H_,W_t),.30);px=x/W_t*8
+def arch(cx,y0,w,hh,z,ring=0.):   # horseshoe shape standing on height y0 (0..1), centre cx in bays
+    global h
+    d=np.abs((px-cx+4)%8-4)/w;u=(v-y0)/hh;q=np.where(u<.45,d<1-.12*np.cos(u*7),(d**2+((u-.45)/.55)**2)<1)&(u>0);
+    if ring:q2=np.where(u<.42,d<1-ring,(d**2+((u-.42)/.5)**2)<(1-ring)**2)&(u>0);h=np.where(q&~q2,z,h);return q2
+    h=np.where(q,z,h);return q
+for a,b,z in((0,.045,.62),(.045,.07,.38),(.07,.105,.56),(.105,.12,.36)):h=np.where((v>=a)&(v<b),z*(.85+.15*np.sin((v-a)/(b-a)*np.pi)),h)
+for c in range(8):   # pilasters with capitals
+    d=np.abs((px-c+4)%8-4);b_=(v>.12)&(v<.60);h=np.where(b_&(d<.085),.52+.05*np.cos(d/.085*1.5),h);h=np.where((v>.52)&(v<.60)&(d<.085+(v-.52)*1.2),.60,h);h=np.where((v>.30)&(v<.33)&(d<.11),.58,h)
+for c in range(8):   # niches: figures in every other bay, plain slabs and pots in between
+    m=c+.5
+    if c%2==0:
+        arch(m,.14,.27,.44,.50);i_=arch(m,.15,.27,.42,.50,.24);h=np.where(i_,.14,h)
+        for cx,cy,rx,ry,z in((0,.25,.075,.10,.46),(0,.36,.055,.035,.50),(0,.40,.036,.036,.44),(-.085,.31,.03,.07,.40),(.085,.31,.03,.07,.40),(-.035,.19,.03,.06,.42),(.035,.19,.03,.06,.42)):
+            e=((px-m-cx)/rx)**2+((v-cy)/ry)**2;h=np.maximum(h,np.where(e<1,z*np.sqrt(np.clip(1-e*.6,0,1)),0))
+    else:
+        d=np.abs(px-m);h=np.where((d<.20)&(v>.17)&(v<.50),.40,h);h=np.where((d<.14)&(v>.20)&(v<.47),.33,h);e=(d/.09)**2+((v-.32)/.07)**2;h=np.maximum(h,np.where(e<1,.46*np.sqrt(np.clip(1-e*.5,0,1)),0))
+e=np.clip((v-.60)/.13,0,1);k=(v>=.60)&(v<.73);h=np.where(k,.98-.42*e**1.6,h);h=np.where((v>=.585)&(v<.60),.16,h)   # the drooping eave
+for c in range(16):
+    d=np.abs((px-c/2-.25+4)%8-4);r_=np.hypot(d/.11,(v-.655)/.045);h=np.where(k&(r_<1),1.02-.25*(r_<.55),h)
+h=np.where((v>=.73)&(v<.765),.50,h);h=np.where(v>=.765,.10,h)
+for c in range(8):   # little shrines along the top
+    if c%2:arch(c+.5,.765,.30,.215,.56);i_=arch(c+.5,.775,.28,.18,.60,.30);h=np.where(i_,.34,h);e=((px-c-.5)/.07)**2+((v-.835)/.045)**2;h=np.maximum(h,np.where(e<1,.52,0))
+    else:
+        d=np.abs(px-c-.5);h=np.where((d<.24)&(v>.765)&(v<.86),.52,h);h=np.where((d<.10)&(v>.775)&(v<.85),.26,h);h=np.where((d<.30)&(v>=.855)&(v<.875),.66,h);r_=np.hypot(d/.23,(v-.875)/.085);h=np.where((v>=.875)&(r_<1),.60*np.sqrt(np.clip(1.15-r_,0,1)),h);h=np.where((v>.95)&(d<.03),.5,h)
+h=gf(h,1.1,mode=('nearest','wrap'))+.02*fbm(1024,1.,8)[:H_,:W_t];ca=np.clip(gf(h,14,mode=('nearest','wrap'))-h,0,1);dr=gf(rng.normal(size=(H_,W_t)),(40,2.),mode='wrap');dr=np.clip(dr/dr.std()*.5,0,1)
+a=np.ones((H_,W_t,1))*C(.955,.95,.925)*(1-.55*np.clip(ca*3.2,0,1)-.09*dr)[...,None];a=mix(a,C(.52,.53,.50),np.clip(ca*2.0-.05,0,.55));save('carved',a,h,.82,strength=5.,cav=8)
+# --- lime-washed plaster, 1 tile = 4 m: nearly white, soft patches, faint streaks below the edges
+n=512;a_,b_=fbm(n,2.2,2),fbm(n,1.2,10);dr=gf(rng.normal(size=(n,n)),(60,2.2),mode='wrap');dr=np.clip(dr/dr.std()*.5-.1,0,1);k=np.clip((a_-.52)*3,0,1)
+save('plaster',np.ones((n,n,1))*C(.94,.935,.915)*(.93+.10*b_-.10*k*(.4+.6*dr)-.05*dr)[...,None],.5+.10*a_+.05*b_,.88,strength=1.2)

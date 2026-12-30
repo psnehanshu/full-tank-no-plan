@@ -4,9 +4,9 @@ Shapes were read off street-level photos; names of businesses are left out or in
 import math,sys,numpy as np,shapely
 from types import SimpleNamespace as NSp
 from nh27 import K,TRUSS,SPAN_L,SPAN_R
-import places
+import places,temple,hubs
 box=lambda a,b,o,p:[(a,o),(b,o),(b,p),(a,p)]
-CLEAR=[box(K+24.3,K+30.4,23,128),box(K+30.7,K+35.6,23,78),box(K+34.6,K+36.2,-60,-24),box(4.,6.2,-70,-28)]+places.CLEAR   # no generic buildings or trees here
+CLEAR=[box(K+24.3,K+30.4,23,128),box(K+30.7,K+35.6,23,78),box(K+34.6,K+36.2,-60,-24),box(4.,6.2,-70,-28)]+places.CLEAR+temple.CLEAR+hubs.CLEAR   # no generic buildings or trees here
 NOWALL=[(K+24,K+35.6,1),(K+34.6,K+36,-1),(K+219.5,K+223,1),(K+216,K+223,-1),(309,310.6,-1),(316.4,319,1)]
 GR=(.72,.73,.72);RUST=(.44,.17,.11);CON=(.74,.73,.69);OLD=(.60,.57,.51)
 def P(g,s,o):i=int(np.clip(np.searchsorted(g.sta,s),0,g.H.n-1));return g.H.X[i]+g.H.L[i]*o,i
@@ -121,9 +121,9 @@ def pave(g,a,b,o,p,mt='side',h=.07,c=(1,1,1),st=7.,sd=0):   # draped yard; edges
     n=len(Q);f=[[i*n+j+1,i*n+j,(i+1)*n+j,(i+1)*n+j+1] for i in range(len(S)-1) for j in range(n-1)];g.get('sv',k,mt).add(v,g.tri(f),uv,c)
 class Site:   # local frame: x along the road (towards Khanapara), y away from it, z up
     def __init__(s,g,a,o,yaw=0.,ob='lm',z=None):
-        s.g=g;p,i=P(g,a,o);s.i=i;s.k=min(i//g.CH,g.NS-1);t=g.H.T[i];ca,sa=math.cos(yaw),math.sin(yaw);s.t=np.array([t[0]*ca-t[1]*sa,t[0]*sa+t[1]*ca]);s.n=np.array([-s.t[1],s.t[0]])*(1 if o>0 else -1);s.o=p;s.z=g.samp(g.ter,*p) if z is None else z;s.ob=ob;s.yaw=math.atan2(s.t[1],s.t[0])
+        s.g=g;p,i=P(g,a,o);s.i=i;s.k=min(i//g.CH,g.NS-1);t=g.H.T[i];ca,sa=math.cos(yaw),math.sin(yaw);s.t=np.array([t[0]*ca-t[1]*sa,t[0]*sa+t[1]*ca]);s.n=np.array([-s.t[1],s.t[0]])*(1 if o>0 else -1);s.o=p;s.z=g.samp(g.ter,*p) if z is None else z;s.ob=ob;s.mt='slab';s.yaw=math.atan2(s.t[1],s.t[0])
     def w(s,x,y):return s.o+s.t*x+s.n*y
-    def box(s,x,y,z,a,b,c,mt='slab',col=(1,1,1),ob=None):s.g.boxm(s.g.get(ob or s.ob,s.k,mt),[*s.w(x,y),s.z+z+c/2],(a,b,c),s.yaw,col)
+    def box(s,x,y,z,a,b,c,mt=None,col=(1,1,1),ob=None):s.g.boxm(s.g.get(ob or s.ob,s.k,mt or s.mt),[*s.w(x,y),s.z+z+c/2],(a,b,c),s.yaw,col)
     def quad(s,q,mt,uv=((0,0),(1,0),(1,1),(0,1)),col=(1,1,1),ob=None):   # corners (x, y, z) anticlockwise as seen from the road
         v=[[*s.w(x,y),s.z+z] for x,y,z in q];v=v if np.dot(np.cross([*s.t,0],[*s.n,0]),[0,0,1])<0 else v[::-1];uv=uv if v[0][0]==s.w(*q[0][:2])[0] and v[0][2]==s.z+q[0][2] else uv[::-1];s.g.get(ob or s.ob,s.k,mt).add(v,[[0,1,2],[0,2,3]],uv,col)
     def sign(s,x,y,z,w,h,mt):   # readable from the road
@@ -132,6 +132,7 @@ class Site:   # local frame: x along the road (towards Khanapara), y away from i
         for a,b in(((x0,y0),(x1,y0)),((x1,y0),(x1,y1)),((x1,y1),(x0,y1)),((x0,y1),(x0,y0))):
             n=max(1,round(math.dist(a,b)/bay))/4;s.quad([(*a,z0),(*b,z0),(*b,z1),(*a,z1)],mt,((0,0),(n,0),(n,(z1-z0)/fh),(0,(z1-z0)/fh)),col,ob='lw')
     def park(s,x,y,a,kind,col=None):p=s.w(x,y);s.g.park(p,s.g.samp(s.g.ter,*p)+.06,s.yaw-math.pi/2+a,kind,col)
+def copy_site(s,x,y):import copy;q=copy.copy(s);q.o=s.w(x,y);q.z=float(s.g.samp(s.g.ter,*q.o));return q
 def vault(s,x0,x1,y0,y1,z,rise,mt='tin',col=(.30,.46,.66),n=10):   # barrel roof along x
     a=np.linspace(0,math.pi,n+1);ym,hw=(y0+y1)/2,(y1-y0)/2;Q=[(ym-hw*math.cos(q),z+rise*math.sin(q)) for q in a];l=(x1-x0)/2.4;m=s.g.get(s.ob,s.k,mt)
     for (ya,za),(yb,zb) in zip(Q,Q[1:]):
@@ -172,7 +173,7 @@ def jalukbari(g):
 # ---------- the bus terminal and the flyover beside it
 def isbt(g):
     r=np.random.default_rng(12);pave(g,K+24.5,K+30.3,24.6,62,'side',.05,(.96,.93,.88));pave(g,K+24.6,K+30.2,62,124,'side',.06,(.92,.90,.86))
-    for a,b,o,p,n in((28.35,30.45,25.5,37,34),(24.4,25.3,27,60,12),(28.9,30.3,40,122,46),(24.4,30.4,126,150,70),(25.6,28.2,54,61,9),(32.6,34.3,70,84,18),(33.95,35.5,25.5,33,14),(34.2,35.6,58,76,22),(35.0,36.3,26,40,10)):   # big shade trees round the terminal
+    for a,b,o,p,n in((28.35,30.45,25.5,37,34),(24.4,25.3,27,60,12),(28.9,30.3,40,122,46),(24.4,30.4,126,150,70),(25.6,28.2,54,61,9),(32.6,34.3,70,84,18),(35.75,36.3,26,40,7)):   # big shade trees round the terminal
         for _ in range(n):
             c,i=P(g,K+r.uniform(a,b),r.uniform(o,p));g.prop('tree%d'%r.choice([0,3,0,1]),c,g.samp(g.ter,*c)-.1,r.uniform(0,6.3),r.uniform(1.,1.6),k=min(i//g.CH,g.NS-1))
     s=Site(g,K+27.3,72);w=(.93,.92,.88)   # main hall: two storeys, arcade, long blue vault
@@ -210,17 +211,10 @@ def isbt(g):
     s.wall(-13,13,15,23,0,3.8,'shop',(1,1,1),4.,4.);s.box(0,19,3.8,27,9.4,.5,col=(.92,.91,.88));s.box(24,-9,0,.5,.5,8.,col=(.6,.6,.6));s.box(24,-9,4.4,2.6,.4,3.8,'plain',(.92,.92,.9));s.box(24,-9.22,6.6,2.4,.06,1.3,'plain',(.80,.12,.07))
     for x,y,a,k in((-14,-3,0,0),(-1,2.2,0,2),(13,-3.4,0,7),(7,4.6,math.pi,1),(-22,6,1.2,4),(18,9,.4,3)):s.park(x+2.2,y,a,k)
     # truck park
-    pave(g,K+32.5,K+33.9,24.6,74,'path',.05,(.92,.82,.68));s=Site(g,K+33.2,45)
+    pave(g,K+32.0,K+33.3,24.6,74,'path',.05,(.92,.82,.68));s=Site(g,K+32.6,45)
     for y in(-9,3,15):
-        for x in np.arange(-30,31,4.4):
+        for x in np.arange(-27,29,4.4):
             if r.random()<.8:s.park(x,y+r.uniform(-1,1),math.pi/2*(1 if r.random()<.5 else -1)+r.normal(0,.05),int(r.choice([7,7,7,9,6])))
-    # white temple towers among trees
-    s=Site(g,K+34.65,46);m=g.get('lm',s.k,'slab');wh=(.95,.94,.90)
-    for x,y,b,h,n in((0,0,7.5,11.,6),(13,9,6.,16.,8),(-9,8,3.4,7.,5)):
-        s.box(x,y,0,b,b,h*.30,col=wh)
-        for q in range(n):k=1-.78*(q+1)/n;s.box(x,y,h*(.30+.62*q/n),b*k,b*k,h*.62/n*.72,col=wh);s.box(x,y,h*(.30+.62*(q+.72)/n),b*k*1.08,b*k*1.08,h*.62/n*.28,col=(.86,.82,.70))
-        cone(m,s.w(x,y),[(b*.13,s.z+h*.92),(b*.17,s.z+h*.95),(b*.06,s.z+h),(.03,s.z+h*1.10)],(.86,.70,.30),10)
-    s.box(0,-9,0,26,.35,2.,col=(.92,.90,.84));s.box(0,-9,0,4.4,.5,3.4,col=(.95,.93,.88))
     # pale gateway of the campus across the road
     s=Site(g,K+35.35,-36)
     for x in(-5.2,5.2):s.box(x,0,0,1.7,1.7,6.2,'plain',(.86,.80,.70));s.box(x,0,6.2,2.1,2.1,.5,'plain',(.70,.48,.38))
@@ -250,7 +244,7 @@ def khanapara(g):
     for a in np.arange(K+214.6,K+216.4,.09):   # cars left under the trees on the verge
         if r.random()<.5:i=int(np.searchsorted(g.sta,a));g.park(g.H.X[i]+g.H.L[i]*(g.ED[1][i]+3.4),g.hz[i]+.02,g.yawT[i]+r.normal(0,.06),int(r.choice([0,2,3])))
 def build(G):
-    g=NSp(**G);g.G_=G;saraighat(g);jalukbari(g);isbt(g);khanapara(g);places.build(g,sys.modules[__name__])
+    g=NSp(**G);g.G_=G;saraighat(g);jalukbari(g);isbt(g);khanapara(g);places.build(g,sys.modules[__name__]);temple.build(g,sys.modules[__name__]);hubs.build(g,sys.modules[__name__])
 def keep_clear(G):
     g=NSp(**G);pg=[shapely.Polygon([P(g,a,o)[0] for a,o in q]) for q in CLEAR]+G.get('GARD',[])+[shapely.Point(382271.-g.O[0],2889444.5-g.O[1]).buffer(27)]
     s,e=np.searchsorted(g.sta,[K+219.6,K+222.6]);pg.append(shapely.Polygon([g.H.X[i]+g.H.L[i]*o for i,o in((s,12),(e,12),(e,46),(s,46))]));u=shapely.union_all(pg);shapely.prepare(u);return lambda p:shapely.contains_xy(u,*np.atleast_2d(p).T)

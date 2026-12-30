@@ -2,13 +2,13 @@ extends Node3D
 # Vehicles follow the two carriageways and are recycled around the player. Lanes are a suggestion: everyone looks for the best gap, squeezes through, overtakes and honks. Two-wheelers fall over when the player hits them.
 var main; var v := []; var rng := RandomNumberGenerator.new(); var tick := 0
 # speed m/s, length, width, height, kind of driver
-const KIND := {"auto": [12.0, 2.6, 1.35, 1.8, 1], "gogo": [12.5, 2.9, 1.37, 1.85, 1], "erick": [7.5, 2.8, 1.1, 1.8, 1], "truck": [12.5, 8.6, 2.5, 3.0, 3], "tanker": [12.0, 8.8, 2.5, 3.4, 3], "container": [12.5, 8.8, 2.5, 3.9, 3], "bus": [14.5, 10.2, 2.5, 3.1, 3], "sedan": [18.5, 4.4, 1.8, 1.5, 2], "hatch": [17.5, 3.9, 1.75, 1.5, 2],
+const KIND := {"auto": [12.0, 2.6, 1.35, 1.8, 1], "bauto": [12.0, 2.6, 1.35, 1.8, 1], "cbus": [14.0, 9.2, 2.5, 3.2, 3], "amb": [24.0, 5.3, 1.9, 2.4, 2], "gogo": [12.5, 2.9, 1.37, 1.85, 1], "erick": [7.5, 2.8, 1.1, 1.8, 1], "truck": [12.5, 8.6, 2.5, 3.0, 3], "tanker": [12.0, 8.8, 2.5, 3.4, 3], "container": [12.5, 8.8, 2.5, 3.9, 3], "bus": [14.5, 10.2, 2.5, 3.1, 3], "sedan": [18.5, 4.4, 1.8, 1.5, 2], "hatch": [17.5, 3.9, 1.75, 1.5, 2],
 	"van": [16.5, 5.1, 1.8, 2.1, 2], "pickup": [15.5, 4.7, 1.75, 1.9, 2], "bike": [17.0, 2.0, .8, 1.7, 0], "bike2": [15.0, 2.0, .8, 1.7, 0], "scooter": [14.0, 1.9, .8, 1.7, 0]}
-const MIX := ["bike", "gogo", "hatch", "bike2", "erick", "sedan", "gogo", "scooter", "auto", "truck", "bike", "gogo", "sedan", "bus", "hatch", "bike", "gogo", "van", "erick", "scooter", "hatch", "gogo", "container", "bike", "sedan", "auto", "bike2", "erick", "pickup", "gogo", "tanker"]
+const MIX := ["bike", "gogo", "hatch", "bike2", "erick", "sedan", "bauto", "scooter", "bauto", "truck", "bike", "gogo", "sedan", "cbus", "hatch", "bike", "gogo", "van", "erick", "scooter", "hatch", "gogo", "container", "bike", "sedan", "bauto", "bike2", "auto", "pickup", "gogo", "cbus", "bus", "bauto", "tanker"]
 # how each kind drives: 0 two-wheelers, 1 three-wheelers, 2 cars, 3 heavy.  sideways m/s, space wanted on each side, how far past the left and the right lane, steps when looking for a gap, headway in seconds, acceleration
 const WAY := [[2.6, .14, .9, 1.0, .6, .09, 4.5], [1.7, .20, .4, .6, .8, .18, 2.6], [1.9, .30, .1, .5, 1.1, .22, 3.4], [1.0, .40, 0.0, .2, 1.75, .30, 1.7]]
-const TOOT := {"auto": "h_auto", "gogo": "h_auto", "erick": "h_erick", "truck": "h_truck", "tanker": "h_truck", "container": "h_truck", "bus": "h_bus", "bike": "h_bike", "bike2": "h_bike", "scooter": "h_bike"}
-const SEATS := {"auto": [Vector3(0, .36, -.06), [Vector3(-.34, .36, .84), Vector3(.34, .36, .84), Vector3(0, .36, .82)]], "gogo": [Vector3(0, .37, -.10), [Vector3(-.37, .37, .90), Vector3(.38, .37, .90), Vector3(0, .37, .88)]],
+const TOOT := {"auto": "h_auto", "bauto": "h_auto", "cbus": "h_bus", "gogo": "h_auto", "erick": "h_erick", "truck": "h_truck", "tanker": "h_truck", "container": "h_truck", "bus": "h_bus", "bike": "h_bike", "bike2": "h_bike", "scooter": "h_bike"}
+const SEATS := {"auto": [Vector3(0, .36, -.06), [Vector3(-.34, .36, .84), Vector3(.34, .36, .84), Vector3(0, .36, .82)]], "bauto": [Vector3(0, .36, -.06), [Vector3(-.34, .36, .84), Vector3(.34, .36, .84), Vector3(0, .36, .82)]], "gogo": [Vector3(0, .37, -.10), [Vector3(-.37, .37, .90), Vector3(.38, .37, .90), Vector3(0, .37, .88)]],
 	"erick": [Vector3(0, .40, -.44), [Vector3(-.24, .40, 1.04), Vector3(.24, .40, 1.04), Vector3(.22, .40, -.02), Vector3(-.22, .40, -.02)]]}   # driver, passengers; the last two of the e-rickshaw look backwards
 const SITS := ["m017", "f005", "m012", "f008", "m019", "m014"]; const DRVS := ["m012", "m014", "m017", "m019"]
 const Tumble := preload("res://tumble.gd")
@@ -17,37 +17,47 @@ const HELM := [Color(.03, .03, .035), Color(.03, .03, .035), Color(.45, .05, .05
 const MANY := 46
 const AHEAD := 430.0; const BEHIND := 235.0; const GONE := 90.0   # everybody lives this close to the player; on the other carriageway they leave soon after passing
 const NEVER := 1e9; const NEAR := 55.0
+var amb := {}; var amb_in := 40.0; var sirens := {}; var gave := 0   # the ambulance that comes past now and then, and how many made way for it
 var horns := []; var sounds := {}; var toots := 0; var hush := 12.0; var passed := 0   # passed: how often someone overtook the player
 var me := {"b": null, "k": "", "s": 0.0, "off": 0.0, "fwd": 0.0, "want": 0.0, "v": 0.0, "len": 4.2, "wd": 1.66, "f": {}, "me": true}   # the player as the others see it
 
 func _ready() -> void:
 	rng.seed = 27; me.b = main.car
 	for n in ["h_car", "h_long", "h_bike", "h_auto", "h_truck", "h_erick", "h_bus"]: sounds[n] = halves(load("res://assets/%s.wav" % n))
+	sounds.siren = halves(load("res://assets/siren.wav"))
+	for w in sounds.siren: w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_begin = 0; w.loop_end = w.data.size() / 4
+	sirens = {"l": AudioStreamPlayer.new(), "r": AudioStreamPlayer.new(), "b": null, "v": 0.0}; add_child(sirens.l); add_child(sirens.r); sirens.l.stream = sounds.siren[0]; sirens.r.stream = sounds.siren[1]
 	for i in 8:
 		var h := {"l": AudioStreamPlayer.new(), "r": AudioStreamPlayer.new(), "b": null, "v": 0.0}; add_child(h.l); add_child(h.r); horns.append(h)
-	for i in MANY:
-		var k: String = MIX[(i * 7) % MIX.size()]; var q: Array = KIND[k]; var w: Array = WAY[q[4]]
-		var b := AnimatableBody3D.new(); b.sync_to_physics = false; b.collision_layer = 4; b.collision_mask = 0
-		var c := CollisionShape3D.new(); c.shape = BoxShape3D.new(); c.shape.size = Vector3(q[2], q[3], q[1]); c.position.y = q[3] / 2 + .1; b.add_child(c)
-		var m: Node3D = main.models.get_node("bike" if k == "bike2" else k).duplicate(); m.transform = Transform3D(); b.add_child(m)
-		var two: bool = q[4] == 0; var col: Color = main.PAINT[rng.randi() % main.PAINT.size()]
-		if k == "bus": col = [Color(.10, .35, .62), Color(.75, .12, .1), Color(.1, .45, .3)][rng.randi() % 3]
-		if k == "truck": col = [Color(.85, .5, .08), Color(.6, .1, .08), Color(.12, .3, .5)][rng.randi() % 3]
-		if k == "container": col = [Color(.62, .22, .10), Color(.15, .32, .50), Color(.55, .12, .10)][rng.randi() % 3]
-		if k == "tanker": col = Color(.80, .42, .10)
-		if k == "erick": col = main.ERICK[rng.randi() % 4]
-		if k == "gogo": col = main.GOGO[rng.randi() % main.GOGO.size()]
-		if two: col = [Color(.04, .04, .05), Color(.45, .04, .05), Color(.08, .14, .35), Color(.25, .26, .28), Color(.70, .71, .72), Color(.05, .20, .24)][rng.randi() % 6]
-		var ov := {"paint": main.car_paint(col.srgb_to_linear())}
-		main.skin(m, ov); add_child(b); var far := MeshInstance3D.new(); far.mesh = main.baked("bikefar" if k == "bike2" else k + "far"); far.visibility_range_begin = NEAR; b.add_child(far)   # one piece with still wheels in the distance: far fewer things to draw
-		if far.mesh.get_meta("paint") >= 0: far.set_surface_override_material(far.mesh.get_meta("paint"), ov.paint)
-		for x in m.find_children("*", "MeshInstance3D", true, false): x.visibility_range_end = NEAR
-		if q[4] == 3: main.fx_exhaust(b, Vector3(.9, .6, 4.4 if k == "truck" else 5.2))
-		var r := {"b": b, "k": "south" if i % 5 < 3 else "north", "t": k, "s": 0.0, "v": 0.0, "vm": q[0] * rng.randf_range(.85, 1.15), "len": q[1], "wd": q[2], "way": w, "kind": q[4],
-			"n": i, "l0": 0.0, "lw": 7.0, "l1": 0.0, "lw1": 7.0, "p": 0.0, "tp": 0.0, "hp": 0.0, "lv": 0.0, "off": 0.0, "fwd": 0.0, "want": 0.0, "hot": q[4] in [0, 2] and rng.randf() < .55, "home": 0.0, "nb": [], "fl": -NEVER, "fr": NEVER, "gap": 999.0, "gv": 0.0,
-			"stop": 0.0, "park": 0.0, "ang": 0.0, "pat": rng.randf_range(1, 4), "hn": 0, "ht": 0.0, "pit": rng.randf_range(.92, 1.09), "behind": false, "w": m.find_children("*_w*", "MeshInstance3D", true, false), "rd": seat(b, k) if two else [], "drv": crew(b, k) if SEATS.has(k) else null, "f": {}}
-		b.set_meta("veh", r); v.append(r); mood(r)
+	for i in MANY: var r := make(MIX[(i * 7) % MIX.size()], i); v.append(r); mood(r)
+	amb = make("amb", 99); amb.way = [2.6, .16, .3, .9, .7, .13, 5.5]; amb.hot = true; amb.vm = 24.0; amb.b.visible = false; amb.b.collision_layer = 0; amb.k = ""; sirens.b = amb.b
 	fill()
+
+func make(k: String, i: int) -> Dictionary:   # one vehicle with its people
+	var q: Array = KIND[k]; var w: Array = WAY[q[4]]
+	var b := AnimatableBody3D.new(); b.sync_to_physics = false; b.collision_layer = 4; b.collision_mask = 0
+	var c := CollisionShape3D.new(); c.shape = BoxShape3D.new(); c.shape.size = Vector3(q[2], q[3], q[1]); c.position.y = q[3] / 2 + .1; b.add_child(c)
+	var m: Node3D = main.models.get_node("bike" if k == "bike2" else k).duplicate(); m.transform = Transform3D(); b.add_child(m)
+	var two: bool = q[4] == 0; var col: Color = main.PAINT[rng.randi() % main.PAINT.size()]
+	if k == "bus": col = [Color(.10, .35, .62), Color(.75, .12, .1), Color(.1, .45, .3)][rng.randi() % 3]
+	if k == "cbus": col = main.CITY[0]
+	if k == "amb": col = Color(.95, .95, .94)
+	if k == "truck": col = [Color(.85, .5, .08), Color(.6, .1, .08), Color(.12, .3, .5)][rng.randi() % 3]
+	if k == "container": col = [Color(.62, .22, .10), Color(.15, .32, .50), Color(.55, .12, .10)][rng.randi() % 3]
+	if k == "tanker": col = Color(.80, .42, .10)
+	if k == "erick": col = main.ERICK[rng.randi() % 4]
+	if k == "gogo": col = main.GOGO[rng.randi() % main.GOGO.size()]
+	if two: col = [Color(.04, .04, .05), Color(.45, .04, .05), Color(.08, .14, .35), Color(.25, .26, .28), Color(.70, .71, .72), Color(.05, .20, .24)][rng.randi() % 6]
+	var ov := {"paint": main.car_paint(col.srgb_to_linear())}
+	if k == "cbus": var led: StandardMaterial3D = main.mats.busled.duplicate(); led.uv1_offset.y = (i % 7 + 1) / 8.0; ov.busled = led   # everyone goes somewhere else
+	main.skin(m, ov); add_child(b); var far := MeshInstance3D.new(); far.mesh = main.baked("bikefar" if k == "bike2" else k + "far"); far.visibility_range_begin = NEAR; b.add_child(far)   # one piece with still wheels in the distance: far fewer things to draw
+	if far.mesh.get_meta("paint") >= 0: far.set_surface_override_material(far.mesh.get_meta("paint"), ov.paint)
+	for x in m.find_children("*", "MeshInstance3D", true, false): x.visibility_range_end = NEAR
+	if q[4] == 3 and k != "cbus": main.fx_exhaust(b, Vector3(.9, .6, 4.4 if k == "truck" else 5.2))
+	var r := {"b": b, "k": "south" if i % 5 < 3 else "north", "t": k, "s": 0.0, "v": 0.0, "vm": q[0] * rng.randf_range(.85, 1.15), "len": q[1], "wd": q[2], "way": w, "kind": q[4],
+		"n": i, "l0": 0.0, "lw": 7.0, "l1": 0.0, "lw1": 7.0, "p": 0.0, "tp": 0.0, "hp": 0.0, "lv": 0.0, "off": 0.0, "fwd": 0.0, "want": 0.0, "hot": q[4] in [0, 2] and rng.randf() < .55, "home": 0.0, "nb": [], "fl": -NEVER, "fr": NEVER, "gap": 999.0, "gv": 0.0,
+		"stop": 0.0, "park": 0.0, "ang": 0.0, "pat": rng.randf_range(1, 4), "hn": 0, "ht": 0.0, "pit": rng.randf_range(.92, 1.09), "behind": false, "give": false, "w": m.find_children("*_w*", "MeshInstance3D", true, false), "rd": seat(b, k) if two else [], "drv": crew(b, k) if SEATS.has(k) else null, "f": {}}
+	b.set_meta("veh", r); return r
 
 func halves(s: AudioStreamWAV) -> Array:   # the same sound for the left ear only and for the right ear only. With a volume for each, it comes from the right direction
 	var out := []; var n := s.data.size() / 2
@@ -67,6 +77,7 @@ func mood(r: Dictionary) -> void:   # where on the road it likes to be, 0 = left
 		1: r.hp = rng.randf_range(-.05, .7)
 		2: r.hp = rng.randf_range(.3, 1.05)
 		3: r.hp = [0.0, .06, .5, .55, 1.0][rng.randi() % 5]
+	if r.t == "amb": r.hp = .86
 	r.home = rng.randf_range(5, 18)
 
 func seat(b: Node3D, k: String) -> Array:   # who rides
@@ -140,7 +151,7 @@ func toot(r: Dictionary, n := 1, long := false, again := false) -> void:   # n s
 
 func bump(b: Node, t: float, cv: Vector3) -> void:   # the player ran into it at speed cv
 	var r: Dictionary = b.get_meta("veh")
-	if main.testing: print("BUMP into %s: %.1f m ahead, %.1f to the right, its speed %.1f, sideways %.1f, want %.1f, ours %.1f in lane %d, at station %.1f" % [r.t, r.s - me.s, r.off - me.off, r.v, r.lv, r.want - me.off, me.v, main.car.lane, main.sta_of(r.k, r.s)])
+	if main.testing and r.k: print("BUMP into %s: %.1f m ahead, %.1f to the right, its speed %.1f, sideways %.1f, want %.1f, ours %.1f in lane %d, at station %.1f" % [r.t, r.s - me.s, r.off - me.off, r.v, r.lv, r.want - me.off, me.v, main.car.lane, main.sta_of(r.k, r.s)])
 	if r.rd.is_empty():
 		r.stop = t; r.v *= .3
 		if r.ang < 90: r.ang = 99.0   # furious
@@ -183,6 +194,7 @@ func slide(r: Dictionary, dt: float) -> void:   # a fallen two-wheeler and its p
 	f.v = v; var g := sp.intersect_ray(PhysicsRayQueryParameters3D.create(to + Vector3.UP * .9, to + Vector3.DOWN * 5, 1)); var n: Vector3 = g.normal if g else Vector3.UP
 	if g: to.y = g.position.y
 	var fw := Vector3(-sin(f.yaw), 0, -cos(f.yaw)); b.global_transform = Transform3D(Basis.looking_at(fw - n * fw.dot(n), n) * Basis(Vector3.BACK, f.tilt * f.side), to + n * .035 * f.tilt)
+	if r.k == "": return   # on the service road
 	var d: Vector3 = main.dir_at(r.k, int(r.s / main.step)); r.v = maxf(0, v.dot(d)); r.s += v.dot(d) * dt
 
 func _process(dt_: float) -> void:
@@ -190,6 +202,10 @@ func _process(dt_: float) -> void:
 	for h in horns:
 		if h.b and h.l.playing: place_horn(h); duck = maxf(duck, 2.5 if h.b.global_position.distance_to(main.car.global_position) < 35 else 0.0)
 	main.car.duck = duck
+	if amb.k != "":   # siren and lights
+		place_horn(sirens); var d: Vector3 = main.car.global_position - amb.b.global_position; d /= maxf(d.length(), 1); var close_in: float = (-amb.b.global_transform.basis.z * amb.v).dot(d) + (-main.car.global_transform.basis.z * main.car.speed).dot(-d); var t := Time.get_ticks_msec() * .001
+		for p in [sirens.l, sirens.r]: p.pitch_scale = 343 / (343 - clampf(close_in, -60, 60))
+		var a := fmod(t * 1.7, 1.0); main.mats.sirenr.emission_energy_multiplier = 7.0 if a < .5 and fmod(a, .17) < .10 else .1; main.mats.sirenb.emission_energy_multiplier = 7.0 if a >= .5 and fmod(a, .17) < .10 else .1
 	var k := Engine.get_physics_interpolation_fraction()
 	for r in v:
 		if not r.f.is_empty():
@@ -201,7 +217,7 @@ func berth(o: Dictionary) -> float:   # everyone keeps clear of a fallen bike at
 
 func clear_beside(k: String, s: float, off: float) -> bool:
 	if k == me.k: s = me.s
-	for r in v + main.roadside.still[k]:
+	for r in v + main.roadside.still[k] + main.walkers.on[k]:
 		if r.k == k and minf(absf(r.off - off), absf(r.want - off)) < .85 + r.wd / 2 + .3 and r.s > s - 9 - r.len / 2 - maxf(0, r.v - me.v) * 2.2 and r.s < s + 7 + r.len / 2: return false
 	return true
 
@@ -210,7 +226,7 @@ func gap_ahead(k: String, s: float, off: float, fwd := 1e9) -> float:
 	if k == me.k: s = me.s
 	for r in main.roadside.still[k]:   # parked: compare with where the lane will be over there
 		if r.s > s and absf(r.off - lerpf(off, off if fwd > 1e8 else fwd, clampf((r.s - s) / 35, 0, 1))) < .85 + r.wd / 2 + .15: g = minf(g, r.s - s - r.len / 2)
-	for r in v:
+	for r in v + main.walkers.on[k]:
 		if r.k != k or r.s < s: continue
 		var side: float = absf(r.off - off); var need: float = .85 + r.wd / 2 + (.25 if r.f.is_empty() else .3 + berth(r))
 		if side < need or r.s - s > 2.3 + r.len / 2 and (absf(r.want - off) < need or absf(r.fwd - fwd) < need): g = minf(g, r.s - s - r.len / 2)   # those right alongside only count when they are really in the way
@@ -239,9 +255,16 @@ func think(r: Dictionary) -> void:   # a few times a second: who is around, is t
 			var d: float = o.s - r.s
 			if d < 50 and d > -9: nb.append(o)
 	if me.k == r.k and absf(me.s - r.s) < 90: nb.append(me)
+	for o in main.walkers.on[r.k]:
+		var d: float = o.s - r.s
+		if d < 60 and d > -4: nb.append(o)
 	var l: float = r.l0; var w: float = r.lw; var lo: float = l - r.way[2]; var hi: float = l + w + r.way[3]; var home: float = clampf(l + w * r.hp, lo, hi); var vm := top(r); var cl: float = r.way[1]
 	if r.park > 0: r.tp = -r.way[2] / w; r.want = lo; return
-	var held := false; var busy: bool = absf(home - r.off) > .7 or absf(r.want - r.off) > .4
+	var held := false; var pull := .28
+	r.give = amb.k == key and r.t != "amb" and at > amb.s - 4 and at < amb.s + 105 and r.kind + r.len * 10 > 0 and int(r.pit * 1000) % 5 > 0   # siren behind: most of them move over to the left a bit
+	if r.give:
+		gave += 0 if r.get("gv0", false) else 1; home = clampf(minf(home, l + .12 * w) - .4 * float(r.kind < 3), lo, hi); pull = 1.15; vm *= .85
+	r.gv0 = r.give; var busy: bool = absf(home - r.off) > .7 or absf(r.want - r.off) > .4
 	if not busy:   # all clear? then there is nothing to decide
 		for o in nb:
 			var d: float = o.s - at
@@ -259,7 +282,7 @@ func think(r: Dictionary) -> void:   # a few times a second: who is around, is t
 					if i > -2 and (hit or (o.off - r.off) * (o.off - x) < 0): ok = false; break
 				elif hit and d - ext < g: g = d - ext; gv = o.v
 			if not ok: continue
-			var f: float = vm if g > 85 else minf(vm, gv + maxf(-4, g - 3 - r.v * r.way[5]) * .22); var q := f - absf(x - r.off) * .30 - absf(x - home) * (.55 if r.kind == 3 else .28) - (.6 if x < l - .5 or x > l + w + .6 else 0.0)
+			var f: float = vm if g > 85 else minf(vm, gv + maxf(-4, g - 3 - r.v * r.way[5]) * .22); var q := f - absf(x - r.off) * .30 - absf(x - home) * (.55 if r.kind == 3 and not r.give else pull) - (.6 if x < l - .5 or x > l + w + .6 else 0.0)
 			if i == -2: here = q; held = f < vm * .8
 			if q > best + (.9 if i > -1 else -.05): best = q; pick = x
 		if best > here + .5 or absf(r.want - r.off) < .3: r.tp = (pick - l) / w
@@ -277,13 +300,24 @@ func think(r: Dictionary) -> void:   # a few times a second: who is around, is t
 		toot(r, 2 if rng.randf() < .3 else 1, rng.randf() < .08); r.ang = 0.0; r.pat = rng.randf_range(1.2, 6)
 	if r.kind == 1 and rng.randf() < .0016: r.park = rng.randf_range(5, 11)   # someone wants to get in, right here
 
+func ambulance(dt: float, ps: Dictionary) -> void:   # comes from behind or on the other side every now and then
+	if amb.k != "":
+		return
+	if amb.b.visible: v.erase(amb); amb.b.visible = false; amb.b.collision_layer = 0; sirens.l.stop(); sirens.r.stop(); amb_in = rng.randf_range(75, 170)
+	amb_in -= dt if main.car.started else 0.0
+	if amb_in > 0 or me.k == "": return
+	var k: String = me.k if rng.randf() < .7 else "north" if me.k == "south" else "south"; var t: float = ps[k] - (rng.randf_range(170, 210) if k == me.k else 330.0); amb_in = 2.0
+	if t < 20 or t > main.routes[k].size() * main.step - 500 or v.any(func(o): return o.k == k and absf(o.s - t) < 11): return
+	amb.k = k; amb.s = t; amb.v = 20.0; amb.hp = .86; amb.p = .86; amb.tp = .86; amb.lv = 0.0; amb.nb = []; amb.gap = 999.0; amb.gv = 0.0; amb.stop = 0.0; amb.park = 0.0; amb.behind = false; amb.fl = -NEVER; amb.fr = NEVER; amb.home = 9.0; measure(amb, 1); put(amb); amb.want = amb.off
+	v.append(amb); amb.b.visible = true; amb.b.collision_layer = 4; amb.b.reset_physics_interpolation(); sirens.v = -29.0 + main.car.LOUD; place_horn(sirens); sirens.l.play(); sirens.r.play()
+
 func top(r: Dictionary) -> float:   # those in a hurry will not stay behind the player
 	return clampf(me.v + 5, r.vm, 30) if r.hot and me.k == r.k and r.s < me.s + 25 and r.s > me.s - 260 and me.v > 4 else r.vm
 
 func _physics_process(tick_: float) -> void:
 	var c: Node3D = main.car
 	if c.held: return
-	look(); var ps := {"south": c.along("south")[0], "north": c.along("north")[0]}; tick += 1
+	look(); var ps := {"south": c.along("south")[0], "north": c.along("north")[0]}; tick += 1; ambulance(tick_, ps)
 	for j in v.size():
 		var r: Dictionary = v[j]; var dt := tick_; var away: float = absf(r.s - ps[r.k])
 		if r.hn > 0:
@@ -319,7 +353,7 @@ func _physics_process(tick_: float) -> void:
 				if g < 5: hard = 15.0
 		r.stop = maxf(0, r.stop - dt); r.home -= dt
 		if r.home < 0: mood(r)
-		var vm := top(r); var keep: float = (1.2 if r.kind == 0 else 2.0) + r.v * r.way[5]; var want := 0.0
+		var vm := top(r) * (.85 if r.give else 1.0); var keep: float = (1.2 if r.kind == 0 else 2.0) + r.v * r.way[5]; var want := 0.0
 		if r.park > 0: r.park -= dt; vm = 5.0 if absf(r.off - r.want) > .5 else 0.0
 		if r.stop <= 0: want = clampf(r.gv + (sqrt(9.0 * (gap - keep)) if gap > keep else gap - keep), 0, vm) if gap < 200 else vm
 		if want < 1.6 and r.stop <= 0 and r.park <= 0 and absf(r.want - r.off) > .4 and gap > .7: want = 1.6   # inch round it
@@ -340,7 +374,9 @@ func _physics_process(tick_: float) -> void:
 		var n: float = main.routes[r.k].size() * main.step; var d: float = r.s - ps[r.k]; var jump := false
 		if r.k == me.k and r.s > me.s + 6 and r.behind: passed += 1
 		r.behind = r.k == me.k and (r.s < me.s - 3 or r.behind and r.s <= me.s + 6) and absf(r.s - me.s) < 90
-		if r.s > n - 8 or d > (AHEAD if r.k == c.near_route else GONE) or d < -(AHEAD if r.k != c.near_route else BEHIND + 65 if r.hot else BEHIND):
+		if r.t == "amb":
+			if r.s > n - 10 or absf(d) > 440: r.k = ""; continue
+		elif r.s > n - 8 or d > (AHEAD if r.k == c.near_route else GONE) or d < -(AHEAD if r.k != c.near_route else BEHIND + 65 if r.hot else BEHIND):
 			r.k = c.near_route if v.filter(func(o): return o.k == c.near_route).size() < MANY * .64 else "north" if c.near_route == "south" else "south"; n = main.routes[r.k].size() * main.step; var same: bool = r.k == c.near_route
 			for tr in 10:
 				var ahead := rng.randf_range(290, 425); var t: float = ps[r.k] + (ahead if same else -ahead)

@@ -12,7 +12,7 @@ func start(n: Node3D, to: Node3D, low: Vector3, high: Vector3, side: float, dt: 
 	off = side; node = n; home = n.get_parent(); stay = n.transform; sk = n.find_children("*", "Skeleton3D", true, false)[0]; space = to.get_world_3d().direct_space_state; ray.collision_mask = 1
 	for i in sk.get_bone_count(): bone[sk.get_bone_name(i)] = i; bind[sk.get_bone_name(i)] = sk.get_bone_global_rest(i)
 	var x := sk.global_transform
-	for k in P: rest.append(bind[k].origin); p.append(x * bind[k].origin)
+	for k in P: rest.append(bind[k].origin); p.append(x * sk.get_bone_global_pose(bone[k]).origin)
 	for s in STICK: len_.append(rest[s[0]].distance_to(rest[s[1]]))
 	o = p.duplicate(); q = p.duplicate()
 	for i in p.size():

@@ -10,7 +10,7 @@ var people: Node          # the riders, see tools/people.py
 var car: Node3D
 var fx: Node3D
 var stream: Node3D
-var paan: Node3D; var roadside: Node3D
+var paan: Node3D; var roadside: Node3D; var service: Node3D; var walkers: Node3D
 var warm: Node3D         # still preparing behind the loading page
 var mats := {}; var meshes := {}
 const START := -57.0     # the far end of the Saraighat bridge
@@ -37,7 +37,9 @@ func _ready() -> void:
 	_materials(); _sky(); var w: Node = load("res://assets/base.glb").instantiate(); add_child(w); dress(w)
 	car = preload("res://car.gd").new(); car.main = self; add_child(car)
 	stream = preload("res://stream.gd").new(); stream.main = self; stream.car = car; add_child(stream)
-	var t := preload("res://traffic.gd").new(); t.main = self; add_child(t); car.traffic = t
+	walkers = preload("res://walkers.gd").new(); walkers.main = self
+	var t := preload("res://traffic.gd").new(); t.main = self; add_child(t); car.traffic = t; add_child(walkers)
+	service = preload("res://service.gd").new(); service.main = self; service.traffic = t; add_child(service)
 	roadside = preload("res://roadside.gd").new(); roadside.main = self; add_child(roadside)
 	paan = preload("res://paan.gd").new(); paan.main = self; add_child(paan)
 	fx = preload("res://fx.gd").new(); fx.main = self; fx.car = car; add_child(fx)
@@ -69,7 +71,7 @@ func _drive_test(ways: Array) -> void:   # godot --headless --fixed-fps 60 --pat
 	for w in ways:   # optionally a share of the way, e.g. south:0-0.5
 		var k: String = w.get_slice(":", 0); var part: PackedStringArray = (w.get_slice(":", 1) if ":" in w else "0-1").split("-"); var m0: float = data.marks[k][0]; var span: float = data.marks[k][1] - m0; var n := m0 + span * float(part[1])
 		car.started = true; car.finished = false; car.hits = 0; car.place(k, m0 + span * float(part[0])); car.auto = true
-		var off := 0.0; var air := 0; var stuck := 0; var f := 0; var worst := 0.0; var mark := -99.0; var last := [k, 0.0, 0.0]; var lasty: float = car.global_position.y; var jolt := 0.0; var held := 0; var clash := 0.0; car.traffic.passed = 0; car.traffic.toots = 0; paan.spits = 0
+		var off := 0.0; var air := 0; var stuck := 0; var f := 0; var worst := 0.0; var mark := -99.0; var last := [k, 0.0, 0.0]; var lasty: float = car.global_position.y; var jolt := 0.0; var held := 0; var clash := 0.0; car.traffic.passed = 0; car.traffic.toots = 0; car.traffic.gave = 0; paan.spits = 0; walkers.crossed = 0; walkers.knocked = 0
 		while f < 60 * 1500:
 			await get_tree().physics_frame
 			if car.held: held += 1; continue
@@ -83,9 +85,10 @@ func _drive_test(ways: Array) -> void:   # godot --headless --fixed-fps 60 --pat
 			if car.speed < 1: stuck += 1
 			jolt = maxf(jolt, absf(car.global_position.y - lasty)); lasty = car.global_position.y
 			if f % 1800 == 0:   # no progress in 30 s: say where and what is in the way
-				if absf(last[1] - mark) < 20: print("STUCK %s at %.0f m (station %.1f), lane %d, speed %.1f, nearest traffic %s" % [k, last[1], sta_of(k, last[1]), car.lane, car.speed, car.traffic.v.filter(func(r): return r.b.global_position.distance_to(car.global_position) < 25).map(func(r): return "%s s%.1f off%.1f want%.1f p%.2f v%.1f gap%.1f gv%.1f %s%s%s" % [r.t, r.s - car.traffic.me.s, r.off, r.want, r.p, r.v, r.gap, r.gv, "" if r.f.is_empty() else "FALLEN ", "stop " if r.stop > 0 else "", "park" if r.park > 0 else ""]) + ["me off %.1f want %.1f" % [car.traffic.me.off, car.traffic.me.want]] + roadside.still[k].filter(func(r): return absf(r.s - car.traffic.me.s) < 25).map(func(r): return "parked s%.1f off%.1f wide%.1f long%.1f" % [r.s - car.traffic.me.s, r.off, r.wd, r.len])]); break
+				if absf(last[1] - mark) < 20: print("STUCK %s at %.0f m (station %.1f), lane %d, speed %.1f, nearest traffic %s" % [k, last[1], sta_of(k, last[1]), car.lane, car.speed, car.traffic.v.filter(func(r): return r.b.global_position.distance_to(car.global_position) < 25).map(func(r): return "%s s%.1f off%.1f want%.1f p%.2f v%.1f gap%.1f gv%.1f %s%s%s" % [r.t, r.s - car.traffic.me.s, r.off, r.want, r.p, r.v, r.gap, r.gv, "" if r.f.is_empty() else "FALLEN ", "stop " if r.stop > 0 else "", "park" if r.park > 0 else ""]) + ["me off %.1f want %.1f" % [car.traffic.me.off, car.traffic.me.want]] + walkers.on[k].map(func(o): return "person s%.1f off%.1f want%.1f" % [o.s - car.traffic.me.s, o.off, o.want]) + roadside.still[k].filter(func(r): return absf(r.s - car.traffic.me.s) < 25).map(func(r): return "parked s%.1f off%.1f wide%.1f long%.1f" % [r.s - car.traffic.me.s, r.off, r.wd, r.len])]); break
 				mark = last[1]
 			if last[0] == k and last[1] > n: break
+		print("     made way for the ambulance %d, people across %d, knocked over %d, on the service roads %d" % [car.traffic.gave, walkers.crossed, walkers.knocked, service.v.filter(func(r): return r.live).size()])
 		print("     overtaken %d, honks %d, spits %d, standing at the end %d, vehicles inside each other %.1f s" % [car.traffic.passed, car.traffic.toots, paan.spits, car.traffic.v.filter(func(r): return r.v < .3).size(), clash]); print("TEST %s: stations %.0f to %.0f of %.0f in %.0f s, bumps %d, max off-centre %.1f m, wrong side %.1f s, airborne %.1f s, stopped %.1f s, waited %.1f s, max y step %.3f m" % [w, sta_of(k, m0 + span * float(part[0])), sta_of(k, last[1]), sta_of(k, n), f / 60.0, car.hits, worst, off, air / 60.0, stuck / 60.0, held / 60.0, jolt])
 	get_tree().quit()
 
@@ -134,11 +137,11 @@ func _materials() -> void:
 		"fence": cutm("fence", {"cut_far": .32}), "net": cutm("net", {"thin": .5}), "net2": cutm("net", {"tint": Color(.80, .84, .86), "thin": .2}), "slow": cutm("slow", {"cut_far": .4}), "slow1": cutm("slow1", {"cut_far": .4}), "bars": cutm("bars"), "hatch": cutm("hatch"), "gore": cutm("gore"),
 		"concrete": pbr("concrete", {"world_uv": true, "scale": .28, "grime": .9}), "slab": pbr("concrete", {"world_uv": true, "scale": .22, "grime": .6}),
 		"tin": pbr("tin", {"grime": .7, "bump_k": 1.2}), "plain": mat(Color.WHITE, .5, "", true),
-		"house": pbr("house", {"grime": .35, "bump_k": 1.3}), "flats": pbr("flats", {"grime": .35, "bump_k": 1.3}), "office": pbr("office", {"grime": .10}), "shop": pbr("shop", {"grime": .4, "bump_k": 1.2}),
+		"house": pbr("house", {"grime": .35, "bump_k": 1.3}), "flats": pbr("flats", {"grime": .35, "bump_k": 1.3}), "office": pbr("office", {"grime": .10}), "carved": pbr("carved", {"grime": .12, "bump_k": 1.2}), "plaster": pbr("plaster", {"world_uv": true, "scale": .25, "grime": .16}), "shop": pbr("shop", {"grime": .4, "bump_k": 1.2}),
 		"paint": car_paint(Color(.80, .81, .82)), "glass": mat(Color(.025, .03, .035), .04, "", false, .0), "dark": mat(Color(.025, .025, .027), .75),
 		"lamp": mat(Color(.93, .93, .9), .1), "amber": mat(Color(.78, .26, .02), .14), "tail": mat(Color(.42, .012, .01), .12), "chrome": mat(Color(.75, .75, .76), .16, "", false, 1),
 		"plate": mat(Color(.88, .88, .84), .5), "tyre": mat(Color(.028, .028, .028), .88), "rim": mat(Color(.62, .63, .65), .25, "", false, .9),
-		"autogreen": car_paint(Color(.02, .22, .08)), "autotop": mat(Color(.80, .52, .03), .75), "truckwood": mat(Color(.52, .20, .05), .8),
+		"autogreen": car_paint(Color(.02, .22, .08)), "ambred": mat(Color(.62, .02, .025), .4), "frost": mat(Color(.62, .66, .68), .35), "sirenr": mat(Color(.45, .01, .01), .12), "sirenb": mat(Color(.01, .05, .5), .12), "autoblack": car_paint(Color(.012, .012, .014)), "bustext": mat(Color.WHITE, .35, "bustext"), "gsc": mat(Color.WHITE, .4, "gsc"), "busled": mat(Color.WHITE, .3, "busled"), "autotop": mat(Color(.80, .52, .03), .75), "truckwood": mat(Color(.52, .20, .05), .8),
 		"tarp": mat(Color(.09, .16, .27), .85), "stripe": mat(Color(.85, .85, .82), .5), "concrete2": mat(Color(.5, .49, .46)),
 		"leaf": leafy("leaf", {"sway": .05}), "palm": leafy("palm", {"sway": .09}), "banana": leafy("banana", {"sway": .10, "through": Color(.7, .85, .15)}), "tuft": leafy("tuft", {"sway": .5, "cut": .35}),
 		"people": folk(Vector3.ZERO), "people2": folk(Vector3(.5, .5, 0)), "people3": folk(Vector3(.25, .5, 0)), "engine": mat(Color(.30, .30, .31), .42, "", false, .75), "seat": mat(Color(.022, .022, .024), .55), "helmet": mat(Color(.03, .03, .035), .25), "yellow": mat(Color(.85, .55, .04), .5), "roofw": mat(Color(.72, .72, .70), .7), "tankw": mat(Color(.80, .80, .78), .3, "", false, .1), "sack": mat(Color(.62, .55, .42), .9),
@@ -151,7 +154,9 @@ func _materials() -> void:
 	mats.glass.metallic_specular = .9; mats.bark.normal_enabled = true; mats.bark.normal_texture = tex("bark_n"); mats.steel.cull_mode = BaseMaterial3D.CULL_DISABLED; mats.adwall.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for n in ["ad0", "ad1", "ad2", "ad3", "ad4", "ad5", "sign_nh", "sign_airport", "sign_ahead", "sign_garchuk", "sign_jalukbari", "sign_stop", "sign_isbt", "sign_khanapara2", "sign_jorabat", "sign_sonapur", "sign_shillong", "sign_garchuk_n", "sign_jaluk_s", "sign_saraighat", "sign_bridge", "sign_basistha", "sign_isbtbig", "sign_isbtin", "sign_chev"]: mats[n] = mat(Color(.92, .92, .92), .55, n)
 	for n in ["sign_80", "sign_40", "sign_60", "sign_warn"]: mats[n] = cutm(n)
-	mats["names"] = cutm("names", {"cut_far": .30})
+	mats["names"] = cutm("names", {"cut_far": .30}); mats["litter"] = cutm("litter", {"cut_far": .30})
+	mats.busled.emission_enabled = true; mats.busled.emission_texture = tex("busled"); mats.busled.emission_energy_multiplier = 1.3; mats.busled.emission = Color.BLACK
+	mats.sirenr.emission_enabled = true; mats.sirenr.emission = Color(1, .03, .02); mats.sirenb.emission_enabled = true; mats.sirenb.emission = Color(.05, .22, 1)
 	mats.lamp.emission_enabled = true; mats.lamp.emission = Color(.5, .48, .42); mats.tail.emission_enabled = true; mats.tail.emission = Color(.35, .01, .01)
 
 func skin(n: Node, over := {}) -> void:
@@ -195,7 +200,7 @@ func dress(w: Node) -> void:   # materials, collisions, draw distances for a fre
 
 func mesh_of(n: String) -> Mesh:
 	if meshes.has(n): return meshes[n]
-	var m: Mesh = models.get_node(n).mesh.duplicate()
+	var m: Mesh = (models if models.has_node(n) else people).get_node(n).mesh.duplicate()   # plants, poles, things; people standing about
 	for i in m.get_surface_count():
 		var k: String = m.surface_get_material(i).resource_name
 		if mats.has(k): m.surface_set_material(i, mats[k])
@@ -208,7 +213,7 @@ func at(k: String, s: float, off := 0.0) -> Vector3:   # off > 0 is to the right
 	var p: PackedVector3Array = routes[k]; var f := clampf(s / step, 0, p.size() - 1.001); var i := int(f)
 	return p[i].lerp(p[i + 1], f - i) + rights[k][i] * off
 
-const VIS := {"tuft": 110, "lamp": 1100, "lamp1": 1100, "lamp1s": 700, "mast": 2200, "pole": 650, "guard": 330, "sprig": 160, "shrub": 200, "stub": 160, "wpost": 200, "dpost": 330, "fpost_tan": 260, "fpost_brown": 260, "fpost_dark": 260, "tstub": 170, "tpostb": 330, "tpostw": 330, "brack": 220, "bamboo": 260, "stall": 330, "boat": 1300}
+const VIS := {"tuft": 110, "lamp": 1100, "lamp1": 1100, "lamp1s": 700, "mast": 2200, "pole": 650, "guard": 330, "sprig": 160, "shrub": 200, "stub": 160, "wpost": 200, "dpost": 330, "fpost_tan": 260, "fpost_brown": 260, "fpost_dark": 260, "tstub": 170, "tpostb": 330, "tpostw": 330, "brack": 220, "bamboo": 260, "stall": 330, "thela0": 170, "thela1": 170, "mat0": 150, "mat1": 150, "chana": 140, "ppl0": 190, "ppl1": 190, "ppl2": 190, "ppl3": 190, "ppl4": 190, "ppl5": 190, "boat": 1300}
 var wire_mat: ShaderMaterial
 
 func wires(to: Node3D, list: Array) -> void:   # sagging cables from pole to pole
@@ -239,23 +244,26 @@ func baked(n: String) -> ArrayMesh:   # a whole vehicle as one mesh, one surface
 	for k in by: by[k].set_material(pt if k == "paint" else mats.get(k)); out = by[k].commit(out)
 	out.set_meta("paint", by.keys().find("paint")); meshes["car " + n] = out; return out
 
-const PARK := [["hatch", Vector3(1.75, 1.5, 3.9)], ["bikep", Vector3(.7, 1.1, 1.9)], ["sedan", Vector3(1.8, 1.5, 4.4)], ["van", Vector3(1.75, 2.1, 5.0)], ["auto", Vector3(1.35, 1.8, 2.6)], ["erick", Vector3(1.05, 1.8, 2.7)], ["pickup", Vector3(1.7, 1.9, 4.6)], ["truck", Vector3(2.5, 3.0, 8.6)], ["bus", Vector3(2.5, 3.1, 10.2)], ["container", Vector3(2.5, 3.9, 8.8)], ["gogo", Vector3(1.37, 1.85, 2.9)]]
+const PARK := [["hatch", Vector3(1.75, 1.5, 3.9)], ["bikep", Vector3(.7, 1.1, 1.9)], ["sedan", Vector3(1.8, 1.5, 4.4)], ["van", Vector3(1.75, 2.1, 5.0)], ["auto", Vector3(1.35, 1.8, 2.6)], ["erick", Vector3(1.05, 1.8, 2.7)], ["pickup", Vector3(1.7, 1.9, 4.6)], ["truck", Vector3(2.5, 3.0, 8.6)], ["bus", Vector3(2.5, 3.1, 10.2)], ["container", Vector3(2.5, 3.9, 8.8)], ["gogo", Vector3(1.37, 1.85, 2.9)], ["cbus", Vector3(2.5, 3.2, 9.2)], ["bauto", Vector3(1.35, 1.8, 2.6)]]
 
 func parked(to: Node3D, list: Array, near := 300.0) -> void:   # each: x, y, z, yaw, kind, colour
 	if list.is_empty(): return
-	var g := {}; var body := StaticBody3D.new(); body.collision_layer = 4; body.collision_mask = 0; to.add_child(body)
+	var g := {}; var tint := []; var body := StaticBody3D.new(); body.collision_layer = 4; body.collision_mask = 0; to.add_child(body)
 	for a in list:
-		var k := int(a[4]) if int(a[4]) != 4 or absi(int(a[0] * 7.3 + a[2] * 2.1)) % 10 > 5 else 10   # more electric ones than green ones
+		var k := int(a[4])
+		if k == 4: k = [10, 12, 10, 12, 12, 10, 12, 10, 12, 4][absi(int(a[0] * 7.3 + a[2] * 2.1)) % 10]   # the electric GoGo and the black petrol auto, few green CNG ones
 		var x := Transform3D(Basis(Vector3.UP, a[3]) * (Basis(Vector3.BACK, .13) if k == 1 else Basis()), Vector3(a[0], a[1], a[2]));   # bikes lean on the stand
 		var z: Vector3 = PARK[k][1]
 		if not g.has(k): g[k] = []
-		g[k].append(x); var c := CollisionShape3D.new(); c.shape = BoxShape3D.new(); c.shape.size = z; c.transform = x; c.position.y += z.y / 2; body.add_child(c)
+		g[k].append(x); if k == 11: tint.append(CITY[int(a[5])])
+		var c := CollisionShape3D.new(); c.shape = BoxShape3D.new(); c.shape.size = z; c.transform = x; c.position.y += z.y / 2; body.add_child(c)
 	for k in g:
-		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = baked(PARK[k][0]); mm.instance_count = g[k].size(); var pal: Array = BUSES if k == 8 else LORRY if k in [7, 9] else ERICK if k == 5 else GOGO if k == 10 else PAINT
-		for i in g[k].size(): mm.set_instance_transform(i, g[k][i]); mm.set_instance_color(i, pal[int(absf(g[k][i].origin.x * 3.7 + g[k][i].origin.z * 1.3)) % pal.size()].srgb_to_linear())
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = baked(PARK[k][0]); mm.instance_count = g[k].size(); var pal: Array = BUSES if k == 8 else LORRY if k in [7, 9] else ERICK if k == 5 else GOGO if k == 10 else PAINT if k != 11 else tint
+		for i in g[k].size(): mm.set_instance_transform(i, g[k][i]); mm.set_instance_color(i, pal[i if k == 11 else int(absf(g[k][i].origin.x * 3.7 + g[k][i].origin.z * 1.3)) % pal.size()].srgb_to_linear())
 		var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.layers = 64; o.visibility_range_end = near; to.add_child(o)
 		mm = mm.duplicate(); mm.mesh = baked(PARK[k][0] + "far")   # a lighter one further away, and in the mirror
-		for m in 2: o = MultiMeshInstance3D.new(); o.multimesh = mm; o.layers = [1, 128][m]; o.visibility_range_begin = [near, 0.0][m]; o.visibility_range_end = 240.0 if m else 700.0 if k in [7, 8, 9] else 420.0; to.add_child(o)
+		for m in 2: o = MultiMeshInstance3D.new(); o.multimesh = mm; o.layers = [1, 128][m]; o.visibility_range_begin = [near, 0.0][m]; o.visibility_range_end = 240.0 if m else 700.0 if k in [7, 8, 9, 11] else 420.0; to.add_child(o)
+const CITY := [Color(.24, .72, .32), Color(.84, .25, .11)]   # the green electric city bus, and the orange ones of the same corporation
 const BUSES := [Color(.93, .93, .90), Color(.88, .70, .16), Color(.10, .35, .62), Color(.92, .92, .92), Color(.75, .12, .10), Color(.10, .45, .30), Color(.90, .55, .12)]
 const LORRY := [Color(.85, .50, .08), Color(.60, .10, .08), Color(.12, .30, .50), Color(.62, .22, .10), Color(.80, .78, .70)]
 const ERICK := [Color(.12, .35, .70), Color(.70, .10, .08), Color(.10, .42, .24), Color(.12, .35, .70), Color(.85, .85, .82)]

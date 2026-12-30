@@ -1,8 +1,8 @@
-"""Three-wheelers with room for people inside: the green CNG auto, the electric Bajaj GoGo (2860 x 1350 x 1830 mm, 2020 mm wheelbase) and the e-rickshaw.
+"""Three-wheelers with room for people inside: the auto (green with CNG, black with petrol), the electric Bajaj GoGo (2860 x 1350 x 1830 mm, 2020 mm wheelbase) and the e-rickshaw.
 models.py calls build(globals()).  y forward, x right, z up.  Seats sit .36 above the floor, which is what the seated people of people.py expect."""
 import math,numpy as np
 from mathutils import Vector,Matrix
-MATS=['clear','paint','glass','dark','lamp','tail','chrome','amber','autogreen','autotop','roofw','stripe','seat','dgreen','plate','engine'];I={n:i for i,n in enumerate(MATS)}
+MATS=['clear','paint','glass','dark','lamp','tail','chrome','amber','autogreen','autoblack','autotop','yellow','roofw','stripe','seat','dgreen','plate','engine'];I={n:i for i,n in enumerate(MATS)}
 def build(M):
     bmesh,box,ball,tube,empty,obj=(M[k] for k in('bmesh','box','ball','tube','empty','obj'))
     def grid(bm,rows,m,back=None,t=.012):   # a skin through rows of points; back: material of the inner side
@@ -70,22 +70,27 @@ def build(M):
         return b
     def wheels(n,r,yf,yr,x,R,w):M['wheel'](n+'_wf',r,.001,yf,R,w);M['wheel'](n+'_wl',r,-x,yr,R,w);M['wheel'](n+'_wr',r,x,yr,R,w)
     # ---- the green CNG auto
-    r=empty('auto');bm=bmesh.new();L=[(.33,.42,1.12,.72),(.42,.50,1.23,.70),(.60,.545,1.27,.68),(.80,.565,1.23,.66),(.95,.572,1.14,.64),(1.05,.57,1.05,.62)]
-    nose(bm,L,'autogreen');screen(bm,1.05,1.60,.57,.54,1.05,.80,.64,.58,'autogreen');oval(bm,L,0,.80,.115,.115,'chrome',.020);oval(bm,L,0,.80,.095,.095,'lamp',.034)
-    for s in(-1,1):oval(bm,L,s*.34,.80,.045,.030,'amber',.020)
-    patch(bm,L,-.44,.44,.36,.46,'dark',.018);patch(bm,L,-.17,.17,.52,.61,'plate',.012,5,2);guard(bm,1.02,.235,.275,.075,-8,120,'autogreen')
-    arch=lambda y0,R:(lambda x,y:max(.33,.235+math.sqrt(max(0,R*R-(y-y0)**2))))
-    side=[(.605,-.18),(.622,-.24),(.632,-.36),(.638,-.50),(.640,-.56),(.642,-.63),(.643,-.72),(.644,-.82),(.643,-.92),(.642,-1.01),(.638,-1.08),(.632,-1.15),(.61,-1.24),(.56,-1.30),(.42,-1.335),(.2,-1.345),(0,-1.35)]
-    wrap(bm,side,arch(-.82,.295),lambda x,y:.86-.26*max(0,min(1,(y+.42)/.24))**1.5,'autogreen','dark',5,.012);wrap(bm,[(.638,-.60),(.640,-.80),(.636,-1.10),(.60,-1.25),(.42,-1.33),(0,-1.345)],lambda x,y:.855,lambda x,y:1.49+.02*(abs(x)<.5),'autotop','dark',4)
-    roof(bm,[(.80,1.61,.545,1.585),(.74,1.645,.575,1.55),(.45,1.69,.605,1.50),(0,1.72,.625,1.475),(-.6,1.715,.64,1.46),(-1.05,1.69,.645,1.46),(-1.25,1.63,.62,1.45),(-1.34,1.53,.55,1.44)],'autotop')
-    grid(bm,[[(x,-1.356,z) for x in(-.24,0,.24)] for z in(1.12,1.34)],'glass');box(bm,(0,-.22,.335),(1.17,1.98,.05),I['dark']);box(bm,(0,-.3,.265),(.46,1.9,.09),I['dark']);box(bm,(0,.70,.98),(.86,.10,.10),I['dark'])
-    seat(bm,.06,.72,.56,.34,0);seat(bm,-.86,.72,1.16,.46);bars(bm,.70,.36,.50,.99)
-    for s in(-1,1):
-        tube(bm,(s*.598,-.17,.36),(s*.615,-.17,1.50),.017,I['dark'],6);tube(bm,(s*.545,.62,1.04),(s*.555,.56,1.58),.018,I['dark'],6);box(bm,(s*.47,-1.345,.66),(.11,.025,.075),I['tail']);box(bm,(s*.47,-1.345,.585),(.11,.025,.05),I['amber'])
-    tube(bm,(-.60,-.17,1.00),(.60,-.17,1.00),.015,I['dark'],6);tube(bm,(-.60,-.17,.82),(.60,-.17,.82),.015,I['dark'],6)
-    box(bm,(0,-1.355,.50),(.40,.012,.10),I['plate']);tube(bm,(-.52,-1.38,.37),(.52,-1.38,.37),.020,I['dark'],8)
-    for i in range(5):box(bm,(0,-1.352,.64+i*.035),(.50,.012,.014),I['dark'])
-    mirrors(bm,.56,.66,1.18);box(bm,(.40,.60,1.10),(.12,.07,.12),I['amber']);orient(bm,.9);obj('auto_body',bm,MATS,r,angle=50,bevel=None);wheels('auto',r,1.02,-.82,.555,.235,.11)
+    for nm,body_,top_,trim in(('auto','autogreen','autotop','autogreen'),('bauto','autoblack','dark','yellow')):   # the black one runs on petrol, with yellow round the windscreen
+        r=empty(nm);bm=bmesh.new();L=[(.33,.42,1.12,.72),(.42,.50,1.23,.70),(.60,.545,1.27,.68),(.80,.565,1.23,.66),(.95,.572,1.14,.64),(1.05,.57,1.05,.62)]
+        nose(bm,L,body_);screen(bm,1.05,1.60,.57,.54,1.05,.80,.64,.58,trim);oval(bm,L,0,.80,.115,.115,'chrome',.020);oval(bm,L,0,.80,.095,.095,'lamp',.034)
+        if nm=='bauto':
+            patch(bm,L,-.53,.53,.955,1.045,'yellow',.010,13,3);patch(bm,L,-.30,.30,.965,1.035,'autotop',.016,5,2)
+            for s in(-1,1):box(bm,(s*.648,-.80,.875),(.012,1.05,.035),I['yellow'])
+            box(bm,(0,-1.352,.875),(1.0,.014,.035),I['yellow']);tube(bm,(-.40,1.20,.40),(.40,1.20,.40),.020,I['tail'],8)
+        for s in(-1,1):oval(bm,L,s*.34,.80,.045,.030,'amber',.020)
+        patch(bm,L,-.44,.44,.36,.46,'dark',.018);patch(bm,L,-.17,.17,.52,.61,'plate',.012,5,2);guard(bm,1.02,.235,.275,.075,-8,120,body_)
+        arch=lambda y0,R:(lambda x,y:max(.33,.235+math.sqrt(max(0,R*R-(y-y0)**2))))
+        side=[(.605,-.18),(.622,-.24),(.632,-.36),(.638,-.50),(.640,-.56),(.642,-.63),(.643,-.72),(.644,-.82),(.643,-.92),(.642,-1.01),(.638,-1.08),(.632,-1.15),(.61,-1.24),(.56,-1.30),(.42,-1.335),(.2,-1.345),(0,-1.35)]
+        wrap(bm,side,arch(-.82,.295),lambda x,y:.86-.26*max(0,min(1,(y+.42)/.24))**1.5,body_,'dark',5,.012);wrap(bm,[(.638,-.60),(.640,-.80),(.636,-1.10),(.60,-1.25),(.42,-1.33),(0,-1.345)],lambda x,y:.855,lambda x,y:1.49+.02*(abs(x)<.5),top_,'dark',4)
+        roof(bm,[(.80,1.61,.545,1.585),(.74,1.645,.575,1.55),(.45,1.69,.605,1.50),(0,1.72,.625,1.475),(-.6,1.715,.64,1.46),(-1.05,1.69,.645,1.46),(-1.25,1.63,.62,1.45),(-1.34,1.53,.55,1.44)],top_)
+        grid(bm,[[(x,-1.356,z) for x in(-.24,0,.24)] for z in(1.12,1.34)],'glass');box(bm,(0,-.22,.335),(1.17,1.98,.05),I['dark']);box(bm,(0,-.3,.265),(.46,1.9,.09),I['dark']);box(bm,(0,.70,.98),(.86,.10,.10),I['dark'])
+        seat(bm,.06,.72,.56,.34,0);seat(bm,-.86,.72,1.16,.46);bars(bm,.70,.36,.50,.99)
+        for s in(-1,1):
+            tube(bm,(s*.598,-.17,.36),(s*.615,-.17,1.50),.017,I['dark'],6);tube(bm,(s*.545,.62,1.04),(s*.555,.56,1.58),.018,I['dark'],6);box(bm,(s*.47,-1.345,.66),(.11,.025,.075),I['tail']);box(bm,(s*.47,-1.345,.585),(.11,.025,.05),I['amber'])
+        tube(bm,(-.60,-.17,1.00),(.60,-.17,1.00),.015,I['dark'],6);tube(bm,(-.60,-.17,.82),(.60,-.17,.82),.015,I['dark'],6)
+        box(bm,(0,-1.355,.50),(.40,.012,.10),I['plate']);tube(bm,(-.52,-1.38,.37),(.52,-1.38,.37),.020,I['dark'],8)
+        for i in range(5):box(bm,(0,-1.352,.64+i*.035),(.50,.012,.014),I['dark'])
+        mirrors(bm,.56,.66,1.18);box(bm,(.40,.60,1.10),(.12,.07,.12),I['amber']);orient(bm,.9);obj(nm+'_body',bm,MATS,r,angle=50,bevel=None);wheels(nm,r,1.02,-.82,.555,.235,.11)
     # ---- the electric one
     r=empty('gogo');bm=bmesh.new();L=[(.36,.46,1.30,.82),(.44,.54,1.39,.80),(.60,.60,1.43,.78),(.80,.625,1.42,.76),(.98,.632,1.35,.74),(1.12,.628,1.24,.72)]
     nose(bm,L,'paint','dark',3.0);screen(bm,1.12,1.70,.628,.60,1.24,.98,.74,.70,'paint')

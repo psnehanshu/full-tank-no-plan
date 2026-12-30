@@ -15,6 +15,10 @@ def hsv(a):
     h=np.where(mx==r,((g-b)/d)%6,np.where(mx==g,(b-r)/d+2,(r-g)/d+4))*60;return h,(mx-mn)/np.maximum(mx,1e-6),mx
 def soft(m,r=1.2):return np.asarray(Image.fromarray((np.clip(m,0,1)*255).astype('uint8')).filter(ImageFilter.GaussianBlur(r)),float)[...,None]/255
 def load(c,k,n):return np.asarray(Image.open(f'{SRC}/{AV[c]}/Textures/{c}_{k}.tga').convert('RGB').resize((n,n),Image.LANCZOS),float)/255
+def hair(a,c):   # fair hair turns black
+    if c not in('m014','m019'):return a
+    y,x=np.mgrid[:256,:256]/256.;u=np.abs(x-.5);m=(y<np.where(u<(.175 if c=='m019' else .20),.16 if c=='m019' else .135,.44)).astype(float);m[(np.abs(u-.255)<.045)&(np.abs(y-.35)<.085)]=0;m=soft(m,3);l=a.mean(-1,keepdims=True)
+    return a*(1-m)+np.clip(l*np.array([.34,.27,.23])*(.62 if c=='m019' else 1.),0,1)*m
 def fill(a,ref):   # no black gaps between the pieces, they would bleed in at a distance
     i=distance_transform_edt(ref.max(-1)<.03,return_distances=False,return_indices=True);return a[i[0],i[1]]
 C=np.zeros((1536,2048,3));N=np.zeros((1536,2048,3));N[:]=(.5,.5,1)
@@ -22,7 +26,7 @@ def cell(i,c,shirt=None):
     x,y=i%4*512,i//4*768;b=load(c,'body_color',512);raw=b.copy();h,s,v=hsv(b);sk=soft(np.clip((h-7)/4,0,1)*np.clip((31-h)/4,0,1)*np.clip((s-.20)/.08,0,1)*np.clip((v-.30)/.1,0,1));b=b*(1-sk)+b*np.array(TONE[c])*sk
     if shirt is not None:
         m=soft((h>185)&(h<235)&(s>.10)&(v>.36)) if c=='m014' else soft((s<.26)&(v>.16)&(sk[...,0]<.3));l=b.mean(-1,keepdims=True);b=b*(1-m)+np.clip(l*np.array(shirt),0,1)*m
-    C[y:y+512,x:x+512]=fill(b,raw);N[y:y+512,x:x+512]=load(c,'body_normal',512);d=load(c,'head_color',256);C[y+512:y+768,x:x+256]=fill(d*np.array(TONE[c]),d);N[y+512:y+768,x:x+256]=load(c,'head_normal',256)
+    C[y:y+512,x:x+512]=fill(b,raw);N[y:y+512,x:x+512]=load(c,'body_normal',512);d=hair(load(c,'head_color',256),c);C[y+512:y+768,x:x+256]=fill(d*np.array(TONE[c]),d);N[y+512:y+768,x:x+256]=load(c,'head_normal',256)
 for i,c in enumerate(CELL):cell(i,c)
 cell(6,'m014',(1.22,1.19,1.12));cell(7,'m012',(1.05,.40,.38))
 for a,n in((C,'people'),(N,'people_n')):Image.fromarray((np.clip(a,0,1)*255).astype('uint8')).save(f'{OUT}/{n}.png')
@@ -42,6 +46,10 @@ POSE={'bike':dict(seat=(-.24,.845),lean=(r(-16),r(2),r(10),r(17),r(6),r(2)),hand
       'drv':dict(seat=(0,.36),lean=(r(-10),r(3),r(8),r(11),r(4),r(2)),hand=(.27,.435,.665),hd=(-.12,.92,-.36),foot=(.17,.43,.10),toe=r(0),kn=.22),
       'sit':dict(seat=(0,.36),lean=(r(-14),r(2),r(6),r(9),r(5),r(3)),hand=None,foot=(.115,.40,.095),toe=r(0),kn=.10),
       'pill':dict(seat=(-.60,.875),lean=(r(-12),r(2),r(9),r(14),r(6),r(3)),hand=None,foot=(.185,-.40,.485),toe=r(6),kn=.30)}
+DN=(.235,.015,-.515,(-.05,.10,-1),(1,.12,.05))   # wrist from the shoulder's height, where the fingers point, where the back of the hand faces
+ARM=[dict(L=DN,R=DN),dict(L=DN,R=(.10,.27,-.24,(-.55,.45,.70),(.75,.35,.35))),dict(L=(.12,.20,-.30,(-.98,.16,-.05),(.1,.95,.2)),R=(.12,.23,-.33,(-.98,.16,.02),(.1,.95,.2))),dict(L=DN,R=(.17,.02,.02,(-.25,.30,.92),(.9,-.2,.2))),dict(L=(.235,-.05,-.505,(-.05,-.05,-1),(1,.1,0)),R=(.235,.10,-.50,(-.05,.28,-1),(1,.12,.05))),dict(L=(.10,.24,-.32,(-.8,.55,.10),(.3,.5,.75)),R=DN)]
+def upright(a,k):   # somebody standing: waiting, on the phone, arms folded
+    h=a['h'];p=h['Bip01 Pelvis'];f=h['Bip01 R Foot'];return dict(stand=1,arm=ARM[k],seat=(0,p[2]-.105-.012),lean=(r(1),r(1),r(0),r(-1),r(3),r(2 if k!=1 else 16)),foot=(abs(f[0])*(1.15 if k%2 else 1.),f[1]-p[1],f[2]),toe=0,kn=.1)
 JO=['pelvis','chest','head','uaL','faL','uaR','faR','thL','caL','thR','caR'];EX=['top','haL','haR','foL','foR']
 def joint(n):   # which of the eleven joints follows which of the avatar's eighty bones
     n=n.replace('Bip01 ','');s=n[0] if n[:2] in('L ','R ') else '';q=n[2:] if s else n
@@ -82,10 +90,12 @@ def pose(a,P,more=0):   # more: leans further forward until the hands reach the 
         fk(b('Clavicle'),rz(S*r(7))@R[B('Spine2')]);sh=H[b('Clavicle')]+R[b('Clavicle')]@(h[b('UpperArm')]-h[b('Clavicle')])
         i,p,m,w=(h[b(k)] for k in('Finger1','Finger4','Finger2','Hand'));d0=nz(m-w);n0=nz(np.cross(i-p,d0))*(-S)   # out of the back of the hand
         if n0@A(0,0,1)<-.2:n0=-n0
-        if P['hand']:d=nz(A(S*P['hd'][0],*P['hd'][1:]));up=nz(A(0,.42,.90));wr=A(S*P['hand'][0],*P['hand'][1:])-d*.078+up*.026;hint=A(S*.55,-.25,-.8);curl=(r(52),r(62),r(38))
+        if P.get('stand'):   # on foot: arms hanging, or one hand busy
+            hx,hy,hz_,dd,uu=P['arm'][s];d=nz(A(S*dd[0],*dd[1:]));up=nz(A(S*uu[0],*uu[1:]));wr=A(S*hx,hy,h[b('UpperArm')][2]+hz_);hint=A(S*.30,-1.,-.1);curl=(r(22),r(26),r(18)) if hz_<-.4 else (r(48),r(50),r(30))
+        elif P['hand']:d=nz(A(S*P['hd'][0],*P['hd'][1:]));up=nz(A(0,.42,.90));wr=A(S*P['hand'][0],*P['hand'][1:])-d*.078+up*.026;hint=A(S*.55,-.25,-.8);curl=(r(52),r(62),r(38))
         else:d=nz(A(-S*.22,.93,-.12));up=nz(A(S*.25,.12,1));wr=A(S*.150,sy+.20,sz+.200);hint=A(S*.8,-.55,-.35);curl=(r(14),r(16),r(10))
         up=nz(up-d*(up@d));F0=np.array([d0,nz(n0-d0*(n0@d0)),np.cross(d0,nz(n0-d0*(n0@d0)))]).T;F1=np.array([d,up,np.cross(d,up)]).T;RH=F1@F0.T
-        if P['hand'] and more<r(30) and np.linalg.norm(wr-sh)>.975*(np.linalg.norm(h[b('Forearm')]-h[b('UpperArm')])+np.linalg.norm(w-h[b('Forearm')])):return pose(a,P,more+r(2))
+        if P.get('hand') and more<r(30) and np.linalg.norm(wr-sh)>.975*(np.linalg.norm(h[b('Forearm')]-h[b('UpperArm')])+np.linalg.norm(w-h[b('Forearm')])):return pose(a,P,more+r(2))
         el,wr=ik(sh,wr,np.linalg.norm(h[b('Forearm')]-h[b('UpperArm')]),np.linalg.norm(w-h[b('Forearm')]),hint);Rc=R[b('Clavicle')]
         R[b('UpperArm')]=swing(Rc@(h[b('Forearm')]-h[b('UpperArm')]),el-sh)@Rc;H[b('UpperArm')]=sh;R[b('Forearm')]=swing(R[b('UpperArm')]@(w-h[b('Forearm')]),wr-el)@R[b('UpperArm')];H[b('Forearm')]=el;R[b('Hand')]=RH;H[b('Hand')]=wr
         ax=nz(np.cross(d,up))   # bending towards the palm turns the finger from d towards -up
@@ -94,7 +104,7 @@ def pose(a,P,more=0):   # more: leans further forward until the hands reach the 
             t=0
             for k,(j,q) in enumerate(zip((f'Finger{f}',f'Finger{f}1',f'Finger{f}2'),curl)):
                 if b(j) in h:t+=q*(.35 if f==0 else 1);fk(b(j),about(ax,t)@RH)
-        hp=H[B('Pelvis')]+R[B('Pelvis')]@(h[b('Thigh')]-h[B('Pelvis')]);fo=A(S*P['foot'][0],*P['foot'][1:]);kn,fo=ik(hp,fo,np.linalg.norm(h[b('Calf')]-h[b('Thigh')]),np.linalg.norm(h[b('Foot')]-h[b('Calf')]),A(S*P['kn'],1,.35))
+        hp=H[B('Pelvis')]+R[B('Pelvis')]@(h[b('Thigh')]-h[B('Pelvis')]);fo=A(S*P['foot'][0],*P['foot'][1:]);kn,fo=ik(hp,fo,np.linalg.norm(h[b('Calf')]-h[b('Thigh')]),np.linalg.norm(h[b('Foot')]-h[b('Calf')]),A(S*P['kn'],1,.35) if not P.get('stand') else A(S*.12,1,0))
         Rp=R[B('Pelvis')];R[b('Thigh')]=swing(Rp@(h[b('Calf')]-h[b('Thigh')]),kn-hp)@Rp;H[b('Thigh')]=hp;R[b('Calf')]=swing(R[b('Thigh')]@(h[b('Foot')]-h[b('Calf')]),fo-kn)@R[b('Thigh')];H[b('Calf')]=kn;R[b('Foot')]=rz(-S*r(9))@rx(-P['toe']);H[b('Foot')]=fo
     todo=[n for n in h if n not in R]
     while todo:
@@ -139,11 +149,12 @@ def shell(full):
         for j in range(len(st)-1):q=(o+2*j,o+2*j+1,o+2*j+3,o+2*j+2);add(q,'dark');add(q[::-1],'dark')
     return np.array(V),F,M
 bpy.ops.wm.read_factory_settings(use_empty=True);SC=bpy.context.scene.collection;MT={n:bpy.data.materials.new(n) for n in('people','helmet','glass','dark')};LIST=list(MT)
-AVS={c:avatar(c) for c in CELL};LOW={c:avatar(c,.34) for c in CELL};SH={True:shell(True),False:shell(False)}
+AVS={c:avatar(c) for c in CELL};LOW={c:avatar(c,.34) for c in CELL};FAR={c:avatar(c,.15) for c in CELL};SH={True:shell(True),False:shell(False)}
 for kind,cs in(('bike',(('m014',False),('m017',True),('m012',False),('m019',True))),('scoot',(('m012',False),('f008',False),('m014',True))),('pill',(('f005',False),('m017',False),('f008',True))),
-               ('drv',(('m014',None),('m017',None),('m012',None),('m019',None))),('sit',(('m017',None),('f005',None),('m012',None),('f008',None),('m019',None),('m014',None)))):   # None: no helmet; the last two kinds sit in three-wheelers
+               ('drv',(('m014',None),('m017',None),('m012',None),('m019',None))),('sit',(('m017',None),('f005',None),('m012',None),('f008',None),('m019',None),('m014',None))),
+               ('walk',tuple((c,None) for c in CELL)),('ppl',tuple((c,None) for c in CELL))):   # None: no helmet; the last two kinds sit in three-wheelers
     for c,full in cs:
-        a=(LOW if full is None else AVS)[c];V,hd,RH,J=pose(a,POSE[kind]);hc=a['hc'];i0=CELL.index(c);cx,cy=i0%4*512,i0//4*768;keep=[]
+        a=(FAR if kind=='ppl' else LOW if full is None else AVS)[c];V,hd,RH,J=pose(a,POSE[kind] if kind in POSE else upright(a,CELL.index(c) if kind=='ppl' else 0));hc=a['hc'];i0=CELL.index(c);cx,cy=i0%4*512,i0//4*768;keep=[]
         d=(a['V']-hc);el=np.degrees(np.arctan2(d[:,2],np.hypot(d[:,0],d[:,1])));az=np.degrees(np.arctan2(d[:,0],d[:,1]));near=np.linalg.norm(d,axis=1)<.21
         inside=near&((el>-30) if full else ((el>-24)&((np.abs(az)>62)|(el>16))))   # what the helmet hides
         if full is None:inside[:]=False
@@ -155,7 +166,7 @@ for kind,cs in(('bike',(('m014',False),('m017',True),('m012',False),('m019',True
             z=256 if a['head'][k] else 512;oy=cy+(512 if a['head'][k] else 0)
             for l,(u,v) in zip(p.loop_indices,a['UV'][k]):u,v=min(max(u%1.00001,.004),.996),min(max(v%1.00001,.004),.996);uv.data[l].uv=((cx+u*z)/2048,1-(oy+(1-v)*z)/1536)
         me.validate();me.shade_smooth();me.set_sharp_from_angle(angle=r(70));o=bpy.data.objects.new(f'{kind}_{c}_mesh',me);SC.objects.link(o)
-        if kind=='sit':o.name=f'sit_{c}';print('sit',c,'triangles',sum(len(f)-2 for f in faces));continue   # passengers never move by themselves, so they need no bones
+        if kind in('sit','ppl'):o.name=f'sit_{c}' if kind=='sit' else f'ppl{CELL.index(c)}';print(kind,c,'triangles',sum(len(f)-2 for f in faces));continue   # passengers never move by themselves, so they need no bones
         W=np.zeros((len(use),len(JO)))
         for k,g in enumerate(a['G']):
             for j,q in joint(g).items():W[:,JO.index(j)]+=a['W'][use,k]*q
