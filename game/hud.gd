@@ -23,7 +23,7 @@ func _ready() -> void:
 	start = ColorRect.new(); start.color = Color(.02, .07, .05, .45); start.set_anchors_preset(Control.PRESET_FULL_RECT); start.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(start)
 	msg = lab(64, Vector2(0, -120), Control.PRESET_CENTER, HORIZONTAL_ALIGNMENT_CENTER); msg.text = "Full Tank, No Plan"
 	sub = lab(24, Vector2(0, -20), Control.PRESET_CENTER, HORIZONTAL_ALIGNMENT_CENTER)
-	sub.text = "জালুকবাৰীৰ পৰা গড়চুকলৈ\n\nTap or press Enter to drive\n\nArrows / WASD drive    Space handbrake    C camera\nH horn    R back to road    P autopilot"
+	sub.text = "জালুকবাৰীৰ পৰা গড়চুকলৈ\n\nTap or press Enter to drive\n\nArrows / WASD drive    Space handbrake    C camera\nH horn    R back to road    P autopilot    G graphics"
 	for b in [["left", "◀", 0], ["right", "▶", 1], ["brake", "■", 2], ["gas", "▲", 3]]:
 		var c := Panel.new(); var st := StyleBoxFlat.new(); st.bg_color = Color(0, 0, 0, .32); st.set_corner_radius_all(20); st.border_color = Color(1, 1, 1, .5); st.set_border_width_all(2)
 		c.add_theme_stylebox_override("panel", st); c.size = Vector2(120, 120); c.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(c)
@@ -64,11 +64,13 @@ func _process(_dt: float) -> void:
 	btn.left.position = Vector2(24, z.y - 146); btn.right.position = Vector2(160, z.y - 146); btn.gas.position = Vector2(z.x - 146, z.y - 146); btn.brake.position = Vector2(z.x - 282, z.y - 146)
 	spd.text = "%d km/h" % roundi(absf(car.speed) * 3.6)
 	var left: float = maxf(0, main.routes.south.size() * main.step - 75 - car.s_along) / 1000
-	info.text = "গড়চুক  %.1f km\n%d:%02d%s" % [left, int(car.time) / 60, int(car.time) % 60, "   autopilot" if car.auto else ""]
+	info.text = "গড়চুক  %.1f km\n%d:%02d%s" % [left, int(car.time) / 60, int(car.time) % 60, ("   autopilot" if car.auto else "") + "   " + main.fx.label()]
 	map.queue_redraw()
 	if car.finished and msg.text == "": msg.text = "গড়চুক!"; sub.text = "%d:%02d from Jalukbari, %d bumps\nBackspace or tap here to restart. Or turn around and drive back." % [int(car.time) / 60, int(car.time) % 60, car.hits]
 	elif not car.finished and car.started and msg.text != "": msg.text = ""; sub.text = ""
-	if OS.has_feature("web") and Engine.get_process_frames() % 20 == 0:
+	if OS.has_feature("web") and Engine.get_process_frames() % 4 == 0:
 		JavaScriptBridge.eval("window.gd={s:%f,v:%f,x:%f,y:%f,z:%f,f:%d,fin:%s,hits:%d,g:%s}" % [car.s_along, car.speed, car.global_position.x, car.global_position.y, car.global_position.z, Engine.get_frames_per_second(), car.finished, car.hits, car.grounded])
+		var q = JavaScriptBridge.eval("var q=window.gq;window.gq=null;q")
+		if q != null: main.fx.locked = true; main.fx.set_q(int(q))
 		var tp = JavaScriptBridge.eval("var t=window.tp;window.tp=null;t")   # debug: jump to a distance along the route
 		if tp != null: car.place("south", float(tp))

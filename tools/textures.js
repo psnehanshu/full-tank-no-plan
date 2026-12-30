@@ -23,6 +23,6 @@ const T={flats:fac('flats'),house:fac('house'),shop,road,side:side('#565657',1),
  sign_jalukbari:sg([['জালুকবাৰী','↑','Jalukbari'],['শৰাইঘাট দলং','↑','Saraighat Bridge']]),
  sign_nh:sg([['ৰাষ্ট্ৰীয় ঘাইপথ ২৭','','National Highway 27'],['গুৱাহাটী','','Guwahati']]),
  sign_finish:sg([['গড়চুক','','Garchuk'],['স্বাগতম','','Welcome']]),};
-(async()=>{const b=await chromium.launch(),p=await b.newPage({viewport:{width:1100,height:600}});
+(async()=>{const b=await chromium.launch(),p=await b.newPage({viewport:{width:1100,height:600},deviceScaleFactor:2});
 for(const[k,h]of Object.entries(T)){await p.setContent(`<style>@font-face{font-family:B;src:url(data:font/woff2;base64,${f(700)})}*{margin:0}.w{position:absolute;border:5px solid #eee;box-sizing:border-box;outline:2px solid #0004}.w b{position:absolute;left:48%;top:0;bottom:0;width:4px;background:#eee}.w u{position:absolute;top:28%;left:0;right:0;height:3px;background:#eee}</style>${h}`);
 await p.evaluate(()=>document.fonts.ready);await p.locator('body>div').first().screenshot({path:`${O}/${k}.png`})}await b.close();console.log('textures',Object.keys(T).length)})()

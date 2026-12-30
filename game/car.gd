@@ -5,7 +5,7 @@ var model: Node3D; var cam: Camera3D
 var speed := 0.0            # forward m/s
 var slip := 0.0             # sideways m/s
 var vy := 0.0; var yaw := 0.0; var steer := 0.0; var pitch := 0.0; var roll := 0.0
-var grounded := true; var lane_now := -2.1
+var grounded := true; var tar := true; var on_tar := true; var lane_now := -2.1
 var started := false; var finished := false; var auto := false; var lane := -2.1
 var time := 0.0; var s_along := 0.0; var cam_mode := 0; var hits := 0
 var touch := {"left": false, "right": false, "gas": false, "brake": false}
@@ -56,6 +56,7 @@ func rescue() -> void:
 func ray(p: Vector3) -> float:
 	var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * .8, p - Vector3.UP * 6, 1)
 	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	if h: tar = String(h.collider.get_parent().name).begins_with("hw")
 	return h.position.y if h else -INF
 
 func _physics_process(dt: float) -> void:
@@ -98,6 +99,7 @@ func _physics_process(dt: float) -> void:
 	# ground under each wheel
 	var h := []
 	for o in [f * WB - r * TW, f * WB + r * TW, -f * WB - r * TW, -f * WB + r * TW]: h.append(ray(global_position + o))
+	on_tar = tar
 	var gy := -INF
 	if h.min() > -INF: gy = (h[0] + h[1] + h[2] + h[3]) / 4
 	else: gy = h.max()

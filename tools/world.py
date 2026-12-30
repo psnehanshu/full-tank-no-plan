@@ -171,7 +171,7 @@ for w in pq.read_table(D+'/building.parquet',columns=['geometry','num_floors']).
     h=rng.random();small=ar<190
     fl=w['num_floors'] or (1 if small and h<.78 else 2 if small else int(rng.choice([1,2,3,4,5],p=[.2,.25,.25,.2,.1])) if near<90 else int(rng.choice([1,2,3,4],p=[.35,.3,.25,.1])))
     fl=int(min(fl,12));H=3.2*fl;b=samp(ter,*c.T).min()-.4;zt=samp(ter,*pc)+H
-    ch=B.setdefault((int(pc[0]//500),int(pc[1]//500),near<70),{k:Me() for k in('house','flats','shop','roof')})
+    ch=B.setdefault((int(pc[0]//500),int(pc[1]//500),near<70),{k:Me() for k in('house','flats','shop','tin','slab','plain')})
     tc=walls[rng.integers(len(walls))]*rng.uniform(.88,1.02);n=len(c);nx=np.roll(c,-1,0);l=np.hypot(*(nx-c).T);u0=0
     shop=near<45 and dc<75;mat='flats' if fl>=3 else 'house'
     for i in range(n):
@@ -190,14 +190,18 @@ for w in pq.read_table(D+'/building.parquet',columns=['geometry','num_floors']).
         m0=q.mean(0);e=q-m0;q=m0+e*(1+.7/np.maximum(np.linalg.norm(e,axis=1),1)[:,None]);wd=np.hypot(*(q[2]-q[1]))
         r0=(q[3]+q[0])/2;r1=(q[1]+q[2])/2;rh=min(2.6,wd*.24);t=top-.1;tc2=tins[rng.integers(len(tins))]*rng.uniform(.8,1.05)
         v=[[*q[0],t],[*q[1],t],[*q[2],t],[*q[3],t],[*r0,t+rh],[*r1,t+rh]]
-        ch['roof'].add(v,[[0,1,5],[0,5,4],[2,3,4],[2,4,5]],None,tc2);ch['roof'].add([v[i] for i in(3,0,4,1,2,5)],[[0,1,2],[3,4,5]],None,tc)
+        ln=np.hypot(*(q[1]-q[0]))/2.4;sl=math.hypot(wd/2,rh)/4.8;o=rng.random()
+        ch['tin'].add([v[i] for i in(0,1,5,4)],[[0,1,2],[0,2,3]],[[o,0],[o+ln,0],[o+ln,sl],[o,sl]],tc2);ch['tin'].add([v[i] for i in(2,3,4,5)],[[0,1,2],[0,2,3]],[[o,0],[o+ln,0],[o+ln,sl],[o,sl]],tc2)
+        ch['slab'].add([v[i] for i in(3,0,4,1,2,5)],[[0,1,2],[3,4,5]],None,tc)
     else:
         for t in shapely.constrained_delaunay_triangles(pg).geoms:
-            v=np.array(shapely.geometry.polygon.orient(t).exterior.coords)[:3];ch['roof'].add(np.c_[v,np.full(3,top)],[[0,1,2]],None,(.60,.58,.54))
+            v=np.array(shapely.geometry.polygon.orient(t).exterior.coords)[:3];ch['slab'].add(np.c_[v,np.full(3,top)],[[0,1,2]],None,(.72,.70,.66))
+        for i in range(n):  # parapet
+            if l[i]>.3:ch['slab'].add([[*c[i],top],[*nx[i],top],[*nx[i],top+.8],[*c[i],top+.8]],[[0,1,2],[0,2,3],[2,1,0],[3,2,0]],None,tc)
         if fl>=3:  # rooftop water tank, very common here
             o=np.array(pg.representative_point().coords[0]);a=np.linspace(0,2*np.pi,9)[:-1];ring=o+np.c_[np.cos(a),np.sin(a)]*.9
             v=np.vstack([np.c_[ring,np.full(8,top)],np.c_[ring,np.full(8,top+1.8)]]);i=np.arange(8);j=(i+1)%8
-            ch['roof'].add(v,np.vstack([tri(np.c_[i,j,j+8,i+8]),np.c_[np.full(6,8),np.arange(9,15),np.arange(10,16)]]),None,(.12,.12,.13))
+            ch['plain'].add(v,np.vstack([tri(np.c_[i,j,j+8,i+8]),np.c_[np.full(6,8),np.arange(9,15),np.arange(10,16)]]),None,(.12,.12,.13))
     cent.append(np.r_[pc,math.sqrt(ar)*.7]);nb+=1
 for k,m in B.items():emit(f"bld_{k[0]}_{k[1]}_{'n-col' if k[2] else 'f'}",m)
 cent=np.array(cent);BK=cKDTree(cent[:,:2])
@@ -208,8 +212,14 @@ sl=samp(slope,*c.T);db,ib=BK.query(c);ds=SK.query(c)[0]
 ok=(db>cent[ib,2]+2)&(ds>5.5);p=np.where(sl>.16,.8,np.where(dc<30,.30,.24));ok&=rng.random(len(c))<p
 c=c[ok];sl=sl[ok];kd=np.where(sl>.16,0,rng.choice(3,len(c),p=[.45,.35,.2]))
 for q,k in zip(c,kd):tr.append([round(float(v),2) for v in(q[0],samp(ter,*q)-.15,-q[1],rng.uniform(.75,1.35))]+[int(k)])
+tf=[]
+for k,rr in road.items():
+    m=60000;i=rng.integers(5,len(rr['X'])-5,m);o=rng.choice([-1,1],m)*(W/2+.35+rng.gamma(1.3,2.6,m));p=rr['X'][i]+rr['L'][i]*o[:,None]+rng.normal(0,1.5,(m,2));dd,jj=KT.query(p)
+    ok=(dd>W/2+.45)&(rr['lift'][i]<.1)&(SK.query(p)[0]>4.6)&(rng.random(m)<np.clip(.5+samp(noise,*p.T)*.5,.12,1));b,bi=BK.query(p);ok&=b>cent[bi,2]+1
+    tf+=[[round(float(a),2) for a in(q[0],z,-q[1])] for q,z in zip(p[ok],samp(ter,*p[ok].T))]
+print('grass tufts',len(tf))
 def ex(r):return [[round(float(v),2) for v in(x[0],z+l,-x[1],l)] for x,z,l in zip(r['X'],r['z'],r['lift'])]
-json.dump(dict(south=ex(road['south']),north=ex(road['north']),trees=tr,step=SP),open(OUT+'/world.json','w'),separators=(',',':'))
+json.dump(dict(south=ex(road['south']),north=ex(road['north']),trees=tr,tufts=tf,step=SP),open(OUT+'/world.json','w'),separators=(',',':'))
 bpy.ops.export_scene.gltf(filepath=OUT+'/world.glb',export_format='GLB',export_yup=True,export_vertex_color='ACTIVE',export_materials='EXPORT',export_tangents=False)
 print('buildings',nb,'trees',len(tr),'objects',len(bpy.data.objects),'tris',sum(len(o.data.polygons) for o in bpy.data.objects))
 print('lift max',allL.max(),'grade max',max(np.abs(np.gradient(r['z']+r['lift'],SP)).max() for r in road.values()),'terrain range',ter.min(),ter.max())

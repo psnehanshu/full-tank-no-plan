@@ -15,7 +15,8 @@ func _ready() -> void:
 		var col: Color = COL[rng.randi() % COL.size()]
 		if k == "bus": col = [Color(.10, .35, .62), Color(.75, .12, .1), Color(.1, .45, .3)][rng.randi() % 3]
 		if k == "truck": col = [Color(.85, .5, .08), Color(.6, .1, .08), Color(.12, .3, .5)][rng.randi() % 3]
-		main.skin(m, main.mat(col, .35, "", false, .2)); add_child(b)
+		main.skin(m, main.car_paint(col.srgb_to_linear().lerp(col, .5))); add_child(b)
+		if k == "truck" or k == "bus": main.fx_exhaust(b, Vector3(.9, .6, 4.4 if k == "truck" else 5.2))
 		var slow: bool = k in ["auto", "truck", "bus"]
 		var r := {"b": b, "k": "south" if i % 2 == 0 else "north", "s": 0.0, "v": 0.0, "vm": q[0] * rng.randf_range(.85, 1.15), "off": -2.1 if slow or rng.randf() < .3 else 2.1, "len": q[1], "stop": 0.0, "w": m.find_children("*_w*", "MeshInstance3D", true, false)}
 		b.set_meta("veh", r); v.append(r)
