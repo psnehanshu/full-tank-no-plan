@@ -1,7 +1,10 @@
 extends CanvasLayer
 var main; var car
 var root: Control; var spd: Label; var info: Label; var msg: Label; var sub: Label; var map: Control; var start: Control; var hint: Label
-var pts := {}; var btn := {}; var font: Font
+var pts := {}; var font: Font; var pad: Control
+var fingers := {}       # finger index -> {role, o: where it landed, p: where it is}
+var touchy := OS.has_feature("web_android") or OS.has_feature("web_ios")
+const REACH := 110.0    # sideways thumb travel for full steering
 
 func lab(sz: int, pos: Vector2, preset: int, al := HORIZONTAL_ALIGNMENT_LEFT, p: Control = null) -> Label:
 	var l := Label.new(); l.add_theme_font_override("font", font); l.add_theme_font_size_override("font_size", sz)
@@ -25,14 +28,22 @@ func _ready() -> void:
 	hint = lab(24, Vector2(0, 90), Control.PRESET_CENTER_TOP, HORIZONTAL_ALIGNMENT_CENTER)
 	sub = lab(24, Vector2(0, -20), Control.PRESET_CENTER, HORIZONTAL_ALIGNMENT_CENTER)
 	sub.text = "জালুকবাৰীৰ পৰা গড়চুকলৈ\n\nTap or press Enter to drive\n\nArrows / WASD drive    Space handbrake    C camera\nH horn    R back to road    P autopilot    G graphics"
-	for b in [["left", "◀", 0], ["right", "▶", 1], ["brake", "■", 2], ["gas", "▲", 3]]:
-		var c := Panel.new(); var st := StyleBoxFlat.new(); st.bg_color = Color(0, 0, 0, .32); st.set_corner_radius_all(20); st.border_color = Color(1, 1, 1, .5); st.set_border_width_all(2)
-		c.add_theme_stylebox_override("panel", st); c.size = Vector2(120, 120); c.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(c)
-		c.draw.connect(_arrow.bind(c, b[0])); btn[b[0]] = c; c.visible = false
+	if touchy: sub.text = "জালুকবাৰীৰ পৰা গড়চুকলৈ\n\nTap to drive\n\nLeft side: top half is gas, bottom half is brake\nRight side: slide your thumb left or right to steer"
+	pad = Control.new(); pad.set_anchors_preset(Control.PRESET_FULL_RECT); pad.mouse_filter = Control.MOUSE_FILTER_IGNORE; pad.draw.connect(_draw_pad); root.add_child(pad); root.move_child(pad, 0)
 
-func _arrow(c: Control, k: String) -> void:
-	var a: PackedVector2Array = {"left": [[40, 60], [76, 36], [76, 84]], "right": [[80, 60], [44, 36], [44, 84]], "gas": [[60, 36], [86, 80], [34, 80]], "brake": [[60, 84], [34, 40], [86, 40]]}[k].map(func(q): return Vector2(q[0], q[1]))
-	c.draw_colored_polygon(a, Color(1, 1, 1, .9))
+func _draw_pad() -> void:   # left half: gas above, brake below.  right half: a steering stick that appears under the thumb
+	if not touchy or not car.started: return
+	var z := root.size; var w := z.x / 2; var h := z.y / 2
+	for a in [["GAS", Rect2(10, 10, w - 20, h - 15), car.touch.gas, -1.0], ["BRAKE", Rect2(10, h + 5, w - 20, h - 15), car.touch.brake, 1.0]]:
+		var s := StyleBoxFlat.new(); s.set_corner_radius_all(24); s.set_border_width_all(2); s.bg_color = Color(1, 1, 1, .16 if a[2] else .03); s.border_color = Color(1, 1, 1, .55 if a[2] else .20); pad.draw_style_box(s, a[1])
+		var c: Vector2 = a[1].get_center(); var k: float = a[3]; var ink := Color(1, 1, 1, .95 if a[2] else .5)
+		pad.draw_colored_polygon(PackedVector2Array([c + Vector2(0, 30 * k - 14), c + Vector2(-32, -22 * k - 14), c + Vector2(32, -22 * k - 14)]), ink); pad.draw_string(font, c + Vector2(-80, 52), a[0], HORIZONTAL_ALIGNMENT_CENTER, 160, 24, ink)
+	var o := Vector2(z.x * .75, z.y * .70); var x := 0.0; var on := false
+	for f in fingers.values():
+		if f.role == "steer": on = true; o = Vector2(f.o.x, f.o.y); x = f.p.x - f.o.x
+	var i := Color(1, 1, 1, .9 if on else .35); pad.draw_line(o - Vector2(REACH, 0), o + Vector2(REACH, 0), Color(0, 0, 0, .28 if on else .16), 64, true)
+	for s in [-1.0, 1.0]: pad.draw_circle(o + Vector2(REACH * s, 0), 32, Color(0, 0, 0, .28 if on else .16)); pad.draw_colored_polygon(PackedVector2Array([o + Vector2((REACH + 16) * s, 0), o + Vector2((REACH - 6) * s, -15), o + Vector2((REACH - 6) * s, 15)]), i)
+	pad.draw_circle(o + Vector2(x, 0), 40, Color(1, 1, 1, .75 if on else .28))
 
 func mp(p: Vector3) -> Vector2: return (Vector2(p.x, p.z) - pts.lo) * pts.k + Vector2(10, 10)
 
@@ -50,19 +61,27 @@ func _input(e: InputEvent) -> void:
 	if car.finished and (e is InputEventScreenTouch or e is InputEventMouseButton) and e.pressed:
 		if Rect2(msg.global_position, msg.size + Vector2(0, 200)).has_point(e.position): car.restart(); return
 	if e is InputEventScreenTouch:
-		for k in btn: btn[k].visible = true
-		tch[e.index] = e.position
-		if not e.pressed: tch.erase(e.index)
-	elif e is InputEventScreenDrag: tch[e.index] = e.position
-	for k in btn: car.touch[k] = btn[k].visible and tch.values().any(func(q): return btn[k].get_global_rect().grow(12).has_point(q))
-var tch := {}
+		touchy = true
+		if e.pressed: fingers[e.index] = {"role": "steer" if e.position.x >= root.size.x / 2 else "pedal", "o": e.position, "p": e.position}
+		else: fingers.erase(e.index)
+	elif e is InputEventScreenDrag and fingers.has(e.index):
+		var f: Dictionary = fingers[e.index]; f.p = e.position
+		if f.role == "steer": f.o.x = clampf(f.o.x, f.p.x - REACH, f.p.x + REACH)   # the stick follows the thumb, so turning back responds at once
+	else: return
+	var t := {"gas": false, "brake": false, "steer": 0.0}
+	for f in fingers.values():
+		if f.role == "pedal": t["gas" if f.p.y < root.size.y / 2 else "brake"] = true
+		else:
+			var x: float = (f.p.x - f.o.x) / REACH
+			t.steer = signf(x) * pow(maxf(0, absf(x) - .06) / .94, 1.25)
+	car.touch = t
 
 func _go() -> void:
 	car.started = true; start.visible = false; msg.text = ""; sub.text = ""; car.engine.play()
+	if OS.has_feature("web"): JavaScriptBridge.eval("document.body.classList.add('driving')")   # the page hides the map credit
 
 func _process(_dt: float) -> void:
-	var z := root.size
-	btn.left.position = Vector2(24, z.y - 146); btn.right.position = Vector2(160, z.y - 146); btn.gas.position = Vector2(z.x - 146, z.y - 146); btn.brake.position = Vector2(z.x - 282, z.y - 146)
+	pad.queue_redraw()
 	spd.text = "%d km/h" % roundi(absf(car.speed) * 3.6)
 	var left: float = maxf(0, main.data.marks.south[1] - car.s_along) / 1000
 	info.text = "গড়চুক  %.1f km\n%d:%02d%s" % [left, int(car.time) / 60, int(car.time) % 60, ("   autopilot" if car.auto else "") + "   " + main.fx.label()]
@@ -71,7 +90,7 @@ func _process(_dt: float) -> void:
 	if car.finished and msg.text == "": msg.text = "গড়চুক!"; sub.text = "%d:%02d from Jalukbari, %d bumps\nBackspace or tap here to restart. Or turn around and drive back." % [int(car.time) / 60, int(car.time) % 60, car.hits]
 	elif not car.finished and car.started and msg.text != "": msg.text = ""; sub.text = ""
 	if OS.has_feature("web") and Engine.get_process_frames() % 4 == 0:
-		JavaScriptBridge.eval("window.gd={s:%f,v:%f,x:%f,y:%f,z:%f,f:%d,fin:%s,hits:%d,g:%s}" % [car.s_along, car.speed, car.global_position.x, car.global_position.y, car.global_position.z, Engine.get_frames_per_second(), car.finished, car.hits, car.grounded])
+		JavaScriptBridge.eval("window.gd={s:%f,v:%f,x:%f,y:%f,z:%f,f:%d,fin:%s,hits:%d,g:%s,t:%s,yaw:%f,w:%d,h:%d}" % [car.s_along, car.speed, car.global_position.x, car.global_position.y, car.global_position.z, Engine.get_frames_per_second(), car.finished, car.hits, car.grounded, JSON.stringify(car.touch), car.yaw, root.size.x, root.size.y])
 		var q = JavaScriptBridge.eval("var q=window.gq;window.gq=null;q")
 		if q != null: main.fx.locked = true; main.fx.set_q(int(q))
 		var tp = JavaScriptBridge.eval("var t=window.tp;window.tp=null;t")   # debug: jump to a distance along the route

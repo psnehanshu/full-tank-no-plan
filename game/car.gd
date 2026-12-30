@@ -8,7 +8,7 @@ var vy := 0.0; var yaw := 0.0; var steer := 0.0; var pitch := 0.0; var roll := 0
 var grounded := true; var tar := true; var on_tar := true; var lane_now := -2.6
 var started := false; var finished := false; var auto := false; var lane := 0
 var time := 0.0; var s_along := 0.0; var cam_mode := 0; var hits := 0; var turned := 0.0
-var touch := {"left": false, "right": false, "gas": false, "brake": false}
+var touch := {"gas": false, "brake": false, "steer": 0.0}   # steer: -1 left to 1 right
 var engine: AudioStreamPlayer; var horn: AudioStreamPlayer
 var wheels := []; var cam_yaw := 0.0; var body_n := Vector3.UP
 const LOUD := 12.04   # overall level in dB: 4x the original amplitude
@@ -74,8 +74,9 @@ func _physics_process(dt: float) -> void:
 	if started:
 		if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP) or touch.gas: gas += 1
 		if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN) or touch.brake: gas -= 1
-		if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT) or touch.left: st += 1
-		if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT) or touch.right: st -= 1
+		if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT): st += 1
+		if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT): st -= 1
+		st = clampf(st - touch.steer, -1, 1)
 		hb = Input.is_physical_key_pressed(KEY_SPACE)
 		if gas != 0 or st != 0: auto = false
 		if auto:
