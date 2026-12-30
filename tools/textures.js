@@ -46,7 +46,7 @@ const T={ad0:ad('linear-gradient(#0d5a36,#1f8a4c)','লুইত চাহ','স
  sign_basistha:sg([['খানাপাৰা','↗','Khanapara'],['বশিষ্ঠ','←','Basistha']],900,1000),
  sign_isbtbig:`<div style="width:1320px;height:288px;box-sizing:border-box;background:#f4f1e6;color:#123a78;text-align:center;font:700 118px/1.2 B,Arial;padding-top:14px">আন্তঃৰাজ্যিক বাছ আস্থান<div style="font:700 78px/1.1 Arial;letter-spacing:6px">ISBT GUWAHATI</div></div>`,
  sign_isbtin:`<div style="width:1200px;height:150px;background:#1d4a8c;color:#fff;font:700 84px/150px B,Arial;text-align:center">আন্তঃৰাজ্যিক বাছ আস্থান · ISBT</div>`,
- sign_campus:`<div style="width:1000px;height:122px;background:#efe6d2;color:#6b2415;font:700 72px/122px B,Arial;text-align:center">বিশ্ববিদ্যালয় চৌহদ</div>`,
+ names:`<div style="width:1024px">${JSON.parse(fs.readFileSync(__dirname+'/names.json')).map(([,t,c,b,w])=>`<div style="height:96px;overflow:hidden;${b?'background:'+b:''}"><svg width=1024 height=96><text x=512 y=77 text-anchor=middle textLength=${w} lengthAdjust=spacingAndGlyphs style="font:900 ${/[\u0980-\u09ff]/.test(t)?66:84}px B,Arial" fill="${c}">${t}</text></svg></div>`).join('')}</div>`,   // names of the places in places.py, one row each
  sign_60:cir(60),
  sign_warn:`<div style="width:300px;height:300px;position:relative"><svg width=300 height=300><path d="M150 14 290 272H10z" fill="#fff" stroke="#c8161d" stroke-width=30 stroke-linejoin=round /><path d="M150 100v88M150 210v18" stroke="#111" stroke-width=20 /></svg></div>`,
  sign_chev:`<div style="width:240px;height:600px;background:#f2b90c;position:relative"><svg width=240 height=600>${[0,1,2].map(i=>`<path d="M30 ${40+i*185}h90l90 80-90 80H30l90-80z" fill="#111"/>`).join('')}</svg></div>`,

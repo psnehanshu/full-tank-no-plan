@@ -184,3 +184,14 @@ w=128;hh=512;im=Image.new('L',(w*2,hh*2));dr=ImageDraw.Draw(im)
 for k in range(-1,9):y=k*128;dr.line([(20,y),(236,y+64)],fill=255,width=15);dr.line([(236,y+64),(20,y+128)],fill=255,width=15)
 dr.rectangle((0,0,34,hh*2),fill=255);dr.rectangle((221,0,255,hh*2),fill=255);al=np.asarray(im.resize((w,hh),Image.LANCZOS))/255.;b=fbm(w,2,2,hh);r_=np.clip((b-.60)*5,0,1);alpha('lace',mix(np.ones((hh,w,1))*C(.70,.71,.70)*(.82+.32*b)[...,None],C(.40,.27,.18),r_*.7),al)
 print('pbr textures ok')
+# --- clean front of hospitals, offices and the campus: 4 bays x 4 floors, wide aluminium windows
+p=Pt(1024,1024,C(.90,.895,.88))
+for r in range(4):
+    y=r*256;p.R(0,y,1024,14,C(.80,.79,.77),.8)
+    for c in range(4):
+        x=c*256;p.R(x+26,y+58,204,10,C(.84,.83,.81),1.);p.R(x+34,y+72,188,112,C(.80,.81,.82),.4,.4);p.R(x+28,y+186,200,8,C(.82,.81,.79),.95)
+        for k in range(3):
+            q=rng.uniform(.75,1.25);a_,b_,g_=y+78,y+178,np.linspace(1.35,.8,100)[:,None,None];p.R(x+40+k*61,a_,55,100,C(.07,.10,.13),.12,.12);p.a[a_:b_,x+40+k*61:x+95+k*61]=C(.085,.12,.155)*q*g_
+            if rng.random()<.35:p.a[a_:a_+int(rng.integers(26,90)),x+40+k*61:x+95+k*61]=C(.52,.52,.50)*rng.uniform(.5,.9)   # blinds
+        if rng.random()<.3:p.R(x+92,y+204,52,34,C(.80,.80,.78),1.,.5);p.R(x+99,y+209,26,24,C(.25,.25,.25),.8,.6)
+p.a*=(1.-.12*np.clip(fbm(1024,2.2,2)-.45,0,1))[...,None];save('office',p.a,p.h,p.r,strength=2.6)

@@ -131,6 +131,8 @@ if PREP:
         if land:used.add(lk[1]);fl=land[2]
         elif near<60 and fl>5:fl=int(rng.choice([3,4,5]))
         ty=land[3] if land else None;tc=walls[rng.integers(len(walls))]*rng.uniform(.88,1.02)
+        for a_,b_,p_,q_,f_,c_,t_ in LM.places.FLATS:
+            if not land and a_<sta[i0]<b_ and p_<o0[0]<q_ and ar>280:fl=max(fl,f_);ty=t_;tc=np.array(c_)*rng.uniform(.95,1.02)
         if not land and near<60 and fl>=3 and rng.random()<.12:ty,tc='frame',np.array([.66,.66,.65])
         elif not land and near<40 and fl>=3 and rng.random()<.14:ty='glass';tc=np.array([[.62,.70,.72],[.35,.36,.38],[.55,.40,.34],[.80,.82,.80]][rng.integers(4)])
         if land or ty in('frame','glass'):tc=np.array(land[4] if land else tc);tc=.12+.88*tc if ty not in('glass','show') else .45+.55*tc
@@ -445,10 +447,10 @@ def frame(ch,pg,c,nx,l,b,fl,tc,r_):   # building under construction: slabs, colu
                 if r<.42 or k==0 and r<.6:hh=r_.choice([1.,2.75,2.75]);ch['brick'].add([[*A,z],[*B_,z],[*B_,z+hh],[*A,z+hh]],[[0,1,2],[0,2,3]],[[0,0],[2,0],[2,hh/2],[0,hh/2]])
         if r_.random()<.35:
             o=np.array([(nx[i]-c[i])[1],-(nx[i]-c[i])[0]])/max(l[i],.1)*.6;z=b+3.2*r_.integers(1,max(2,fl-1));ch['net'].add([[*(c[i]+o),z],[*(nx[i]+o),z],[*(nx[i]+o),b+fl*3.2],[*(c[i]+o),b+fl*3.2]],[[0,1,2],[0,2,3]],[[0,0],[l[i]/3,0],[l[i]/3,fl],[0,fl]])
-FAC=('house','flats','shop','tin','slab','plain','glassw','net','brick');BB={}
+FAC=('house','flats','office','shop','tin','slab','plain','glassw','net','brick');BB={}
 for w in BL:
     if not mine(w['sec']):continue
-    r_=np.random.default_rng(1000+w['seed']);c,pc,fl,near,ty,tc,shop,ar=(w[k] for k in('c','pc','fl','near','ty','tc','shop','ar'));pg=shapely.Polygon(c);mat={'glass':'glassw','show':'glassw','shed':'slab'}.get(ty,'flats' if fl>=3 else 'house')
+    r_=np.random.default_rng(1000+w['seed']);c,pc,fl,near,ty,tc,shop,ar=(w[k] for k in('c','pc','fl','near','ty','tc','shop','ar'));pg=shapely.Polygon(c);mat={'glass':'glassw','show':'glassw','shed':'slab','office':'office'}.get(ty,'flats' if fl>=3 else 'house')
     b=samp(ter,*c.T).min()-.4;zt=samp(ter,*pc)+3.2*fl;ch=BB.setdefault((w['sec'],near<70),{k:Me() for k in FAC});n=len(c);nx=np.roll(c,-1,0);l=np.hypot(*(nx-c).T)
     if ty=='frame':frame(ch,pg,c,nx,l,b,fl,tc,r_);continue
     for i in range(n):

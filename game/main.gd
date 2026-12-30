@@ -134,7 +134,7 @@ func _materials() -> void:
 		"fence": cutm("fence", {"cut_far": .32}), "net": cutm("net", {"thin": .5}), "net2": cutm("net", {"tint": Color(.80, .84, .86), "thin": .2}), "slow": cutm("slow", {"cut_far": .4}), "slow1": cutm("slow1", {"cut_far": .4}), "bars": cutm("bars"), "hatch": cutm("hatch"), "gore": cutm("gore"),
 		"concrete": pbr("concrete", {"world_uv": true, "scale": .28, "grime": .9}), "slab": pbr("concrete", {"world_uv": true, "scale": .22, "grime": .6}),
 		"tin": pbr("tin", {"grime": .7, "bump_k": 1.2}), "plain": mat(Color.WHITE, .5, "", true),
-		"house": pbr("house", {"grime": .35, "bump_k": 1.3}), "flats": pbr("flats", {"grime": .35, "bump_k": 1.3}), "shop": pbr("shop", {"grime": .4, "bump_k": 1.2}),
+		"house": pbr("house", {"grime": .35, "bump_k": 1.3}), "flats": pbr("flats", {"grime": .35, "bump_k": 1.3}), "office": pbr("office", {"grime": .10}), "shop": pbr("shop", {"grime": .4, "bump_k": 1.2}),
 		"paint": car_paint(Color(.80, .81, .82)), "glass": mat(Color(.025, .03, .035), .04, "", false, .0), "dark": mat(Color(.025, .025, .027), .75),
 		"lamp": mat(Color(.93, .93, .9), .1), "amber": mat(Color(.78, .26, .02), .14), "tail": mat(Color(.42, .012, .01), .12), "chrome": mat(Color(.75, .75, .76), .16, "", false, 1),
 		"plate": mat(Color(.88, .88, .84), .5), "tyre": mat(Color(.028, .028, .028), .88), "rim": mat(Color(.62, .63, .65), .25, "", false, .9),
@@ -149,8 +149,9 @@ func _materials() -> void:
 	mats.clear = mat(Color(.45, .52, .54, .24), .05); mats.clear.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; mats.clear.cull_mode = BaseMaterial3D.CULL_DISABLED; mats.clear.metallic_specular = .8   # windscreens one can see the driver through
 	mats.stain = shd("stain", {"alb": tex("paan")}); mats.spit = mat(Color(.36, .055, .018), .25)
 	mats.glass.metallic_specular = .9; mats.bark.normal_enabled = true; mats.bark.normal_texture = tex("bark_n"); mats.steel.cull_mode = BaseMaterial3D.CULL_DISABLED; mats.adwall.cull_mode = BaseMaterial3D.CULL_DISABLED
-	for n in ["ad0", "ad1", "ad2", "ad3", "ad4", "ad5", "sign_nh", "sign_airport", "sign_ahead", "sign_garchuk", "sign_jalukbari", "sign_stop", "sign_isbt", "sign_khanapara2", "sign_jorabat", "sign_sonapur", "sign_shillong", "sign_garchuk_n", "sign_jaluk_s", "sign_saraighat", "sign_bridge", "sign_basistha", "sign_isbtbig", "sign_isbtin", "sign_campus", "sign_chev"]: mats[n] = mat(Color(.92, .92, .92), .55, n)
+	for n in ["ad0", "ad1", "ad2", "ad3", "ad4", "ad5", "sign_nh", "sign_airport", "sign_ahead", "sign_garchuk", "sign_jalukbari", "sign_stop", "sign_isbt", "sign_khanapara2", "sign_jorabat", "sign_sonapur", "sign_shillong", "sign_garchuk_n", "sign_jaluk_s", "sign_saraighat", "sign_bridge", "sign_basistha", "sign_isbtbig", "sign_isbtin", "sign_chev"]: mats[n] = mat(Color(.92, .92, .92), .55, n)
 	for n in ["sign_80", "sign_40", "sign_60", "sign_warn"]: mats[n] = cutm(n)
+	mats["names"] = cutm("names", {"cut_far": .30})
 	mats.lamp.emission_enabled = true; mats.lamp.emission = Color(.5, .48, .42); mats.tail.emission_enabled = true; mats.tail.emission = Color(.35, .01, .01)
 
 func skin(n: Node, over := {}) -> void:

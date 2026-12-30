@@ -12,6 +12,7 @@ So far: National Highway 27 in Guwahati, 21 km each way, from the Saraighat brid
 - `tools/corridor.json` (made by `tools/corridor.py`) holds the centre line, service roads and landmark buildings
 - `tools/world.py` builds the road, ramps, railway, river, buildings, terrain and planting from those, plus Overture roads and buildings and open elevation tiles. It writes one set of files per 400 m of road (`game/assets/sec/`) and one for the river and far hills (`base.glb`)
 - `tools/landmarks.py` builds the places that need more than the general rules: both Saraighat bridges, the Jalukbari interchange, ISBT and Khanapara
+- `tools/places.py` adds the places people look for: Rongmon (the rhino mascot, sculpted by `tools/rhino.py`, needs `scikit-image`) with the National Games Village, the hospitals along the road, Royal Global University and the BJP state office; their name boards are listed in `tools/names.json`
 - `tools/fetch_map.py` and `tools/fetch_terrain.sh` download the open map data
 - `game/warm.gd` draws one of everything behind the loading page, so the browser builds all shaders before the drive instead of freezing during it. Settings that would change shaders (fog, shadow splits and filter) stay the same on every quality level for the same reason
 - `game/stream.gd` loads the road ahead and drops what is behind; `tools/pack.gd` makes the map packs

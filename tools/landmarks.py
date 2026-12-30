@@ -1,12 +1,13 @@
 """The places that deserve more than the generic road builder: both Saraighat bridges, the Jalukbari interchange gardens, the
 inter-state bus terminal with its surroundings, and the Khanapara junction.  Positions are (station, metres left of the middle).
 Shapes were read off street-level photos; names of businesses are left out or invented."""
-import math,numpy as np,shapely
+import math,sys,numpy as np,shapely
 from types import SimpleNamespace as NSp
 from nh27 import K,TRUSS,SPAN_L,SPAN_R
+import places
 box=lambda a,b,o,p:[(a,o),(b,o),(b,p),(a,p)]
-CLEAR=[box(K+24.3,K+30.4,23,128),box(K+30.7,K+35.6,23,78),box(K+34.6,K+36.2,-60,-24),box(4.,6.2,-70,-28)]   # no generic buildings or trees here
-NOWALL=[(K+24,K+35.6,1),(K+34.6,K+36,-1),(K+219.5,K+223,1),(K+216,K+223,-1)]
+CLEAR=[box(K+24.3,K+30.4,23,128),box(K+30.7,K+35.6,23,78),box(K+34.6,K+36.2,-60,-24),box(4.,6.2,-70,-28)]+places.CLEAR   # no generic buildings or trees here
+NOWALL=[(K+24,K+35.6,1),(K+34.6,K+36,-1),(K+219.5,K+223,1),(K+216,K+223,-1),(309,310.6,-1),(316.4,319,1)]
 GR=(.72,.73,.72);RUST=(.44,.17,.11);CON=(.74,.73,.69);OLD=(.60,.57,.51)
 def P(g,s,o):i=int(np.clip(np.searchsorted(g.sta,s),0,g.H.n-1));return g.H.X[i]+g.H.L[i]*o,i
 def stadium(m,c,yaw,lx,ly,z0,z1,col,grow=0.):   # pier with rounded ends, lx across the road
@@ -222,10 +223,10 @@ def isbt(g):
     s.box(0,-9,0,26,.35,2.,col=(.92,.90,.84));s.box(0,-9,0,4.4,.5,3.4,col=(.95,.93,.88))
     # pale gateway of the campus across the road
     s=Site(g,K+35.35,-36)
-    for x in(-5.2,5.2):s.box(x,0,0,1.7,1.7,6.2,col=(.92,.88,.80));s.box(x,0,6.2,2.1,2.1,.5,col=(.80,.62,.50))
-    s.box(0,0,5.4,12.6,1.5,1.4,col=(.93,.90,.84));y=.8
-    for sg in(1,-1):s.quad([(-6.6,sg*y,6.8),(6.6,sg*y,6.8),(2.,sg*y,9.0),(-2.,sg*y,9.0)] if sg<0 else [(6.6,sg*y,6.8),(-6.6,sg*y,6.8),(-2.,sg*y,9.0),(2.,sg*y,9.0)],'slab',col=(.93,.90,.84))
-    s.quad([(-6.6,-y,6.8),(-2,-y,9.),(-2,y,9.),(-6.6,y,6.8)],'slab',col=(.72,.45,.36));s.quad([(6.6,y,6.8),(2,y,9.),(2,-y,9.),(6.6,-y,6.8)],'slab',col=(.72,.45,.36));s.quad([(-2,-y,9),(2,-y,9),(2,y,9),(-2,y,9)],'slab',col=(.72,.45,.36));s.sign(0,-.8,5.5,9.5,1.15,'sign_campus')
+    for x in(-5.2,5.2):s.box(x,0,0,1.7,1.7,6.2,'plain',(.86,.80,.70));s.box(x,0,6.2,2.1,2.1,.5,'plain',(.70,.48,.38))
+    s.box(0,0,5.4,12.6,1.5,1.4,'plain',(.86,.80,.70));y=.8
+    for sg in(1,-1):s.quad([(-6.6,sg*y,6.8),(6.6,sg*y,6.8),(2.,sg*y,9.0),(-2.,sg*y,9.0)] if sg<0 else [(6.6,sg*y,6.8),(-6.6,sg*y,6.8),(-2.,sg*y,9.0),(2.,sg*y,9.0)],'plain',col=(.86,.80,.70))
+    s.quad([(-6.6,-y,6.8),(-2,-y,9.),(-2,y,9.),(-6.6,y,6.8)],'plain',col=(.62,.36,.28));s.quad([(6.6,y,6.8),(2,y,9.),(2,-y,9.),(6.6,-y,6.8)],'plain',col=(.62,.36,.28));s.quad([(-2,-y,9),(2,-y,9),(2,y,9),(-2,y,9)],'plain',col=(.62,.36,.28));places.label(s,'rgu_gate',0,-1.12,5.35,12.4)
 # ---------- Khanapara
 def khanapara(g):
     r=np.random.default_rng(21);pave(g,K+219.8,K+222.4,g.ED[1][int(np.searchsorted(g.sta,K+221))]+8.,42,'side',.04,(.97,.93,.88))
@@ -249,7 +250,7 @@ def khanapara(g):
     for a in np.arange(K+214.6,K+216.4,.09):   # cars left under the trees on the verge
         if r.random()<.5:i=int(np.searchsorted(g.sta,a));g.park(g.H.X[i]+g.H.L[i]*(g.ED[1][i]+3.4),g.hz[i]+.02,g.yawT[i]+r.normal(0,.06),int(r.choice([0,2,3])))
 def build(G):
-    g=NSp(**G);g.G_=G;saraighat(g);jalukbari(g);isbt(g);khanapara(g)
+    g=NSp(**G);g.G_=G;saraighat(g);jalukbari(g);isbt(g);khanapara(g);places.build(g,sys.modules[__name__])
 def keep_clear(G):
     g=NSp(**G);pg=[shapely.Polygon([P(g,a,o)[0] for a,o in q]) for q in CLEAR]+G.get('GARD',[])+[shapely.Point(382271.-g.O[0],2889444.5-g.O[1]).buffer(27)]
     s,e=np.searchsorted(g.sta,[K+219.6,K+222.6]);pg.append(shapely.Polygon([g.H.X[i]+g.H.L[i]*o for i,o in((s,12),(e,12),(e,46),(s,46))]));u=shapely.union_all(pg);shapely.prepare(u);return lambda p:shapely.contains_xy(u,*np.atleast_2d(p).T)
