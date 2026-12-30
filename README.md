@@ -11,7 +11,7 @@ First stretch: National Highway 27 in Guwahati, from the Jalukbari flyover to Ga
 - `tools/nh27.py` describes the road station by station, every 50 m: flyovers, medians, barriers, railings, verges, billboards, gantries, standing water. It was written by looking at street-level photos. No photos are stored here or used as textures, and all signs and hoardings in the game are invented.
 - `tools/corridor.json` (made by `tools/corridor.py`) holds the centre line, service roads and landmark buildings
 - `tools/world.py` builds the road, ramps, railway bridge, buildings, terrain and planting from those, plus Overture roads and buildings and open elevation tiles
-- `tools/models.py` makes vehicles, trees and street furniture; `tools/textures.js` signs and boards; `tools/pbr.py` surfaces (run it after `textures.js`); `tools/sky.py` the hazy HDR sky
+- `tools/models.py` makes vehicles, trees and street furniture; `tools/textures.js` signs and boards; `tools/pbr.py` surfaces (run it after `textures.js`); `tools/sky.py` the hazy HDR sky; `tools/sounds.py` the crash sound
 
 ## Look
 `game/shaders/` has dusty asphalt with puddles and planar reflections, leaf translucency, and one post pass for motion blur, haze, light shafts and colour grade.

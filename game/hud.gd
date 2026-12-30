@@ -112,7 +112,7 @@ func _process(_dt: float) -> void:
 	if car.finished and msg.text == "": msg.text = "গড়চুক!"; sub.text = "%d:%02d from Jalukbari, %d bumps\nBackspace or tap here to restart. Or turn around and drive back." % [int(car.time) / 60, int(car.time) % 60, car.hits]
 	elif not car.finished and car.started and msg.text != "": msg.text = ""; sub.text = ""
 	if OS.has_feature("web") and Engine.get_process_frames() % 4 == 0:
-		JavaScriptBridge.eval("window.gd={s:%f,v:%f,x:%f,y:%f,z:%f,f:%d,fin:%s,hits:%d,g:%s,t:%s,yaw:%f,w:%d,h:%d,horn:%s,honks:%d,plate:'%s'}" % [car.s_along, car.speed, car.global_position.x, car.global_position.y, car.global_position.z, Engine.get_frames_per_second(), car.finished, car.hits, car.grounded, JSON.stringify(car.touch), car.yaw, root.size.x, root.size.y, car.horn.playing, car.honks, car.plate])
+		JavaScriptBridge.eval("window.gd={s:%f,v:%f,x:%f,y:%f,z:%f,f:%d,fin:%s,hits:%d,g:%s,t:%s,yaw:%f,w:%d,h:%d,horn:%s,honks:%d,crashes:%d,plate:'%s'}" % [car.s_along, car.speed, car.global_position.x, car.global_position.y, car.global_position.z, Engine.get_frames_per_second(), car.finished, car.hits, car.grounded, JSON.stringify(car.touch), car.yaw, root.size.x, root.size.y, car.horn.playing, car.honks, car.crashes, car.plate])
 		var q = JavaScriptBridge.eval("var q=window.gq;window.gq=null;q")
 		if q != null: main.fx.locked = true; main.fx.set_q(int(q))
 		var tp = JavaScriptBridge.eval("var t=window.tp;window.tp=null;t")   # debug: jump to a distance along the route

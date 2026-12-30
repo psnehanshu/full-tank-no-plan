@@ -11,7 +11,7 @@ var time := 0.0; var s_along := 0.0; var cam_mode := 0; var hits := 0; var turne
 var touch := {"gas": false, "brake": false, "steer": 0.0}   # steer: -1 left to 1 right
 var engine: AudioStreamPlayer; var horn: AudioStreamPlayer
 var wheels := []; var cam_yaw := 0.0; var body_n := Vector3.UP
-var plate := ""; var honk := false; var honk_left := 0.0; var honks := 0   # honk: horn button held; honk_left: how long it keeps sounding, so a quick tap is heard
+var plate := ""; var honk := false; var honk_left := 0.0; var honks := 0; var crash: AudioStreamPlayer; var crash_wait := 0.0; var crashes := 0   # honk: horn button held; honk_left: how long it keeps sounding, so a quick tap is heard
 const LOUD := 12.04   # overall level in dB: 4x the original amplitude
 const LANES := [-2.6, .9, 4.4]   # offset of the three lanes from the middle of the carriageway
 const WB := 1.15; const TW := .75
@@ -25,6 +25,7 @@ func _ready() -> void:
 	engine = AudioStreamPlayer.new(); var w: AudioStreamWAV = load("res://assets/engine.wav"); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_end = int(w.get_length() * w.mix_rate); engine.stream = w; engine.volume_db = -20 + LOUD; add_child(engine)
 	horn = AudioStreamPlayer.new(); horn.stream = load("res://assets/horn.wav"); horn.volume_db = -10 + LOUD; add_child(horn)
 	horn.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD; horn.stream.loop_begin = 2205; horn.stream.loop_end = 8820   # three whole periods, so holding it is seamless
+	crash = AudioStreamPlayer.new(); crash.stream = load("res://assets/crash.wav"); add_child(crash)
 	_plate(); restart()
 
 func _plate() -> void:   # a random Guwahati (AS 01) number, painted once into a texture for both ends of the car
@@ -45,7 +46,13 @@ func _plate() -> void:   # a random Guwahati (AS 01) number, painted once into a
 	for a in [[Vector3(0, .70, 1.95), 0.0, Vector2(.62, .155)], [Vector3(0, .40, -1.956), PI, Vector2(.50, .125)]]:
 		var q := MeshInstance3D.new(); q.mesh = QuadMesh.new(); q.mesh.size = a[2]; q.material_override = m; q.position = a[0]; q.rotation.y = a[1]; model.add_child(q)
 
+func _crash(v: float) -> void:   # v: speed into the obstacle in m/s.  brushing along a barrier stays silent
+	if v < 1.2 or (crash_wait > 0 and v < 5) or crash_wait > .25: return
+	var k := clampf((v - 1.2) / 11, 0, 1); crash.volume_db = lerpf(-20, -2, sqrt(k)); crash.pitch_scale = lerpf(1.3, .92, k) * randf_range(.94, 1.06)   # light knocks are higher and quieter
+	crash.play(); crash_wait = .45; crashes += 1
+
 func _horn(dt: float) -> void:
+	crash_wait -= dt
 	if started and (honk or Input.is_physical_key_pressed(KEY_H)): honk_left = maxf(honk_left, .05)
 	if honk_left > 0:
 		honk_left -= dt; horn.volume_db = -10 + LOUD
@@ -158,6 +165,7 @@ func _physics_process(dt: float) -> void:
 		if into > 0:
 			v += nn * into * 1.15; v *= .985; speed = v.dot(f); slip = v.dot(r)
 			if into > 3: hits += 1
+			_crash(into)
 			if c.get_collider().has_meta("veh"): traffic.bump(c.get_collider(), 2.5)
 		mv = c.get_remainder().slide(nn)
 	# vertical
@@ -177,7 +185,7 @@ func _physics_process(dt: float) -> void:
 	for i in 4:
 		wheels[i].rotation = Vector3(wheels[i].rotation.x - speed * dt / .31, ang if i < 2 else 0.0, 0)
 	turned = maxf(0, turned - dt)
-	engine.pitch_scale = clampf(.75 + fmod(absf(speed), 11.5) / 11.5 * .75 + absf(speed) * .018, .5, 3); engine.volume_db = -21 + LOUD + absf(gas) * 5 - (16.0 if horn.playing else 0.0)   # dips under the horn so the sum does not clip
+	engine.pitch_scale = clampf(.75 + fmod(absf(speed), 11.5) / 11.5 * .75 + absf(speed) * .018, .5, 3); engine.volume_db = -21 + LOUD + absf(gas) * 5 - (16.0 if horn.playing else 6.0 if crash.playing else 0.0)   # dips under the horn and crashes so the sum does not clip
 	if Engine.get_physics_frames() % 10 == 0:
 		var a := along("south"); var bd: float = a[1]; s_along = a[0]
 		if started and not finished and s_along > main.data.marks.south[1] and bd < 900: finished = true
