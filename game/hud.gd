@@ -1,7 +1,7 @@
 extends CanvasLayer
 var main; var car
 var root: Control; var spd: Label; var info: Label; var msg: Label; var sub: Label; var map: Control; var start: Control; var hint: Label
-var pts := {}; var font: Font; var pad: Control
+var pts := {}; var font: Font; var pad: Control; var rear: Control
 var fingers := {}       # finger index -> {role, o: where it landed, p: where it is}
 var touchy := OS.has_feature("web_android") or OS.has_feature("web_ios")
 const PLACES := [[-34, "Saraighat", Vector2(12, 2)], [7, "Jalukbari", Vector2(12, 0)], [149, "Garchuk", Vector2(-34, -12)], [176, "ISBT", Vector2(-20, 26)], [232, "Lokhra", Vector2(-26, -12)], [346, "Basistha", Vector2(-58, -12)], [370, "Khanapara", Vector2(-78, 26)]]   # survey station, name, where the label sits
@@ -26,14 +26,15 @@ func _ready() -> void:
 	var k: float = minf(300 / (hi.x - lo.x), 158 / (hi.y - lo.y))
 	pts = {"lo": lo, "k": k, "l": PackedVector2Array()}
 	for i in range(0, main.routes.south.size(), 24): pts.l.append(mp(main.routes.south[i]))
+	rear = preload("res://mirror.gd").new(); rear.main = main; rear.car = car; root.add_child(rear)
 	start = ColorRect.new(); start.color = Color(.02, .07, .05, .45); start.set_anchors_preset(Control.PRESET_FULL_RECT); start.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(start)
 	msg = lab(64, Vector2(0, -210), Control.PRESET_CENTER, HORIZONTAL_ALIGNMENT_CENTER)
-	hint = lab(24, Vector2(0, 90), Control.PRESET_CENTER_TOP, HORIZONTAL_ALIGNMENT_CENTER)
+	hint = lab(24, Vector2(0, 128), Control.PRESET_CENTER_TOP, HORIZONTAL_ALIGNMENT_CENTER)
 	sub = lab(24, Vector2(0, 0), Control.PRESET_CENTER, HORIZONTAL_ALIGNMENT_CENTER); _title()
 	pad = Control.new(); pad.set_anchors_preset(Control.PRESET_FULL_RECT); pad.mouse_filter = Control.MOUSE_FILTER_IGNORE; pad.draw.connect(_draw_pad); root.add_child(pad); root.move_child(pad, 0)
 
 func _title() -> void:
-	start.visible = true; for c in [spd, info, map]: c.visible = false
+	start.visible = true; for c in [spd, info, map, rear]: c.visible = false
 	msg.text = "Full Tank, No Plan"; sub.text = ("Tap to start\n\nLeft side: top half is race, bottom half is brake\nRight side: slide your thumb left or right to steer" if touchy
 		else "Press any key to start\n\nArrows / WASD drive    Space handbrake    C camera    H horn\nR back to road    P autopilot    G graphics")
 
@@ -49,8 +50,8 @@ func _draw_pad() -> void:   # left half: race above, brake below.  right half: a
 	if not car.started: return
 	_draw_horn()
 	if not touchy: return
-	var z := root.size; var w := z.x / 2; var h := z.y / 2
-	for a in [["RACE", Vector2(w / 2, h / 2), car.touch.gas, -1.0], ["BRAKE", Vector2(w / 2, h * 1.5), car.touch.brake, 1.0]]:
+	var z := root.size; var h := z.y / 2
+	for a in [["RACE", Vector2(z.x * .155, h * .62), car.touch.gas, -1.0], ["BRAKE", Vector2(z.x * .155, h * 1.5), car.touch.brake, 1.0]]:
 		var c: Vector2 = a[1]; var k: float = a[3]; var ink := Color(1, 1, 1, 1.0 if a[2] else .8); var g := 1.2 if a[2] else 1.0
 		pad.draw_colored_polygon(PackedVector2Array([c + Vector2(0, 37 * k * g - 14), c + Vector2(-39 * g, -26 * k * g - 14), c + Vector2(39 * g, -26 * k * g - 14)]), Color(0, 0, 0, .28))
 		pad.draw_colored_polygon(PackedVector2Array([c + Vector2(0, 30 * k * g - 14), c + Vector2(-32 * g, -22 * k * g - 14), c + Vector2(32 * g, -22 * k * g - 14)]), ink); pad.draw_string_outline(font, c + Vector2(-80, 52), a[0], HORIZONTAL_ALIGNMENT_CENTER, 160, 24, 7, Color(0, 0, 0, .45)); pad.draw_string(font, c + Vector2(-80, 52), a[0], HORIZONTAL_ALIGNMENT_CENTER, 160, 24, ink)
@@ -103,7 +104,7 @@ func _input(e: InputEvent) -> void:
 	car.touch = t
 
 func _go() -> void:
-	car.started = true; start.visible = false; for c in [spd, info, map]: c.visible = true
+	car.started = true; start.visible = false; for c in [spd, info, map, rear]: c.visible = true
 	msg.text = ""; sub.text = ""; car.engine.play()
 	if OS.has_feature("web"): JavaScriptBridge.eval("document.body.classList.add('driving')")   # the page hides the map credit
 
@@ -117,7 +118,7 @@ func _process(_dt: float) -> void:
 	if car.finished and msg.text == "": msg.text = "খানাপাৰা!"; sub.text = "%d:%02d from the Saraighat bridge, %d bumps\nBackspace or tap here to restart. Or drive on, turn around and come back." % [int(car.time) / 60, int(car.time) % 60, car.hits]
 	elif not car.finished and car.started and msg.text != "": msg.text = ""; sub.text = ""
 	if OS.has_feature("web") and Engine.get_process_frames() % 4 == 0:
-		JavaScriptBridge.eval("window.gd={s:%f,v:%f,x:%f,y:%f,z:%f,f:%d,fin:%s,hits:%d,g:%s,t:%s,yaw:%f,w:%d,h:%d,horn:%s,honks:%d,crashes:%d,plate:'%s',held:%s,todo:%d,sec:%d,way:'%s',st:%f,menu:%s,warm:%s,down:%d}" % [car.s_along, car.speed, car.global_position.x, car.global_position.y, car.global_position.z, Engine.get_frames_per_second(), car.finished, car.hits, car.grounded, JSON.stringify(car.touch), car.yaw, root.size.x, root.size.y, car.horn.playing, car.honks, car.crashes, car.plate, car.held, main.stream.left(), main.stream.here, car.near_route, main.sta_of("south", car.s_along), start.visible, main.warm != null, car.traffic.v.filter(func(r): return not r.f.is_empty()).size()])
+		JavaScriptBridge.eval("window.gd={s:%f,v:%f,x:%f,y:%f,z:%f,f:%d,fin:%s,hits:%d,g:%s,t:%s,yaw:%f,w:%d,h:%d,horn:%s,honks:%d,crashes:%d,plate:'%s',held:%s,todo:%d,sec:%d,way:'%s',st:%f,menu:%s,warm:%s,down:%d,passed:%d,toots:%d,spits:%d}" % [car.s_along, car.speed, car.global_position.x, car.global_position.y, car.global_position.z, Engine.get_frames_per_second(), car.finished, car.hits, car.grounded, JSON.stringify(car.touch), car.yaw, root.size.x, root.size.y, car.horn.playing, car.honks, car.crashes, car.plate, car.held, main.stream.left(), main.stream.here, car.near_route, main.sta_of("south", car.s_along), start.visible, main.warm != null, car.traffic.v.filter(func(r): return not r.f.is_empty()).size(), car.traffic.passed, car.traffic.toots, main.paan.spits])
 		var q = JavaScriptBridge.eval("var q=window.gq;window.gq=null;q")
 		if q != null: main.fx.locked = true; main.fx.set_q(int(q))
 		var tp = JavaScriptBridge.eval("var t=window.tp;window.tp=null;t")   # debug: jump to a distance along the route

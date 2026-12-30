@@ -15,12 +15,17 @@ So far: National Highway 27 in Guwahati, 21 km each way, from the Saraighat brid
 - `tools/fetch_map.py` and `tools/fetch_terrain.sh` download the open map data
 - `game/warm.gd` draws one of everything behind the loading page, so the browser builds all shaders before the drive instead of freezing during it. Settings that would change shaders (fog, shadow splits and filter) stay the same on every quality level for the same reason
 - `game/stream.gd` loads the road ahead and drops what is behind; `tools/pack.gd` makes the map packs
-- `tools/people.py` seats the riders and gives them helmets, starting from Microsoft Rocketbox avatars; `tools/twowheel.py` models their motorbike and scooter; `game/tumble.gd` makes them fall off when bumped
+- `tools/people.py` seats the riders with their helmets, the drivers and the passengers, starting from Microsoft Rocketbox avatars; `tools/twowheel.py` models their motorbike and scooter; `game/tumble.gd` makes them fall off when bumped
 - `tools/indigo.py` models the player's car, a Tata Indigo sedan, from curves and outlines measured on photos of the real one
+- `tools/threewheel.py` models the green auto, the electric Bajaj GoGo (from its published size, the details are a guess) and the e-rickshaw, with seats inside
+- `game/traffic.gd` is the chaos: everyone looks for the best gap, squeezes through, overtakes you and honks (`tools/horns.py` makes the horns)
+- `game/paan.gd` lays paan stains on roads, kerbs and barriers (`tools/paan.py` paints them) and lets the auto and e-rickshaw drivers add new ones
+- `game/mirror.gd` is the rear-view mirror, a second small camera without shadows
+- `game/roadside.gd` parks vehicles along the left edge, slightly haphazardly and more of them near junctions; `tools/kerbs.py` measures where the kerbs are, so they stay on the road (run it after building the world)
 - `tools/models.py` makes the other vehicles, trees and street furniture; `tools/textures.js` signs and boards; `tools/pbr.py` surfaces (run it after `textures.js`); `tools/sky.py` the hazy HDR sky; `tools/sounds.py` the crash sound and the padding of the engine loop
 
 ## Look
 `game/shaders/` has dusty asphalt with puddles and planar reflections, leaf translucency, and one post pass for motion blur, haze, light shafts and colour grade.
 `game/fx.gd` drives them and steps quality down on slower devices (G switches by hand).
 
-Map data © OpenStreetMap contributors, Overture Maps Foundation. Font: Noto Sans Bengali (OFL). Riders: Microsoft Rocketbox Avatar Library (MIT, see `game/assets/people-LICENSE.txt`).
+Map data © OpenStreetMap contributors, Overture Maps Foundation. Font: Noto Sans Bengali (OFL). People: Microsoft Rocketbox Avatar Library (MIT, see `game/assets/people-LICENSE.txt`).

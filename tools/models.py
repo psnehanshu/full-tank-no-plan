@@ -94,13 +94,6 @@ car('hatch',3.85,.86,1.50,False);car('sedan',4.35,.88,1.46,True)
 import indigo;indigo.build(globals())   # the player's car
 def lights(bm,w,yf,yr,z,mi):
     for s in(-1,1):box(bm,(s*w,yf,z),(.30,.05,.20),mi);box(bm,(s*w,yr,z+.08),(.22,.05,.24),mi+1)
-r=empty('auto');bm=bmesh.new()
-loft(bm,[(1.34,.12,.10,.46,.90),(1.2,.34,.28,.38,1.0),(.95,.52,.49,.3,1.06),(.55,.65,.61,.28,.64),(-1.2,.67,.65,.28,.68),(-1.32,.6,.58,.34,.66)],0)
-loft(bm,[(-.45,.67,.65,.6,1.0),(-1.29,.65,.61,.6,1.2)],0);loft(bm,[(.98,.48,.42,1.05,1.1),(.72,.52,.5,1.05,1.66)],1)
-loft(bm,[(.92,.46,.38,1.62,1.68),(.7,.58,.48,1.63,1.78),(.2,.67,.52,1.64,1.86),(-1.0,.67,.52,1.64,1.84),(-1.28,.66,.5,1.62,1.74)],2);loft(bm,[(-1.0,.65,.63,1.1,1.66),(-1.29,.65,.63,1.1,1.66)],2)
-for s in(-1,1):box(bm,(s*.61,.6,1.1),(.045,.045,1.1),5);box(bm,(s*.6,-.35,1.3),(.04,.04,.7),5);box(bm,(s*.5,-1.33,.55),(.14,.04,.12),4)
-box(bm,(0,-.75,.82),(1.1,.5,.14),5);box(bm,(0,-.98,1.05),(1.1,.1,.5),5);box(bm,(0,1.33,.80),(.19,.06,.19),3)
-obj('auto_body',bm,['autogreen','glass','autotop','lamp','tail','dark'],r,bevel=.02);wheel('auto_wf',r,.001,1.08,.22,.11);wheel('auto_wl',r,-.6,-.85,.22,.11);wheel('auto_wr',r,.6,-.85,.22,.11)
 r=empty('truck');bm=bmesh.new()
 loft(bm,[(4.12,1.12,1.1,.6,1.5),(4.02,1.2,1.17,.55,2.75),(2.3,1.2,1.16,.55,2.85)],0);loft(bm,[(4.17,1.0,.95,1.62,2.42),(3.9,1.06,1.0,1.62,2.5)],1)
 for s in(-1,1):
@@ -129,6 +122,7 @@ def tube(bm,a,b,r,mi,seg=8):
     for f in {f for v in g['verts'] for f in v.link_faces}:f.material_index=mi
 from mathutils import Matrix
 import twowheel;twowheel.build(globals())
+import threewheel;threewheel.build(globals())
 r=empty('van');bm=bmesh.new()   # tall passenger van
 loft(bm,[(2.55,.62,.60,.40,.62),(2.50,.82,.80,.32,1.02),(2.05,.86,.80,.28,1.16),(1.5,.88,.74,.28,2.02),(1.2,.88,.76,.28,2.12),(-2.35,.88,.76,.28,2.12),(-2.5,.84,.72,.34,1.98)],0)
 loft(bm,[(2.035,.74,.70,1.12,1.232),(1.51,.72,.64,1.5,2.045)],1);box(bm,(0,-2.46,1.55),(1.25,.05,.60),1)
@@ -138,13 +132,6 @@ for s in(-1,1):
 lights(bm,.62,2.51,-2.50,.78,3);box(bm,(0,2.55,.45),(1.55,.10,.18),2);box(bm,(0,-2.52,.46),(1.6,.08,.16),2);box(bm,(0,-2.51,.70),(.46,.02,.11),7);box(bm,(0,2.61,.47),(.46,.02,.10),7);box(bm,(0,-.4,2.16),(1.2,2.8,.05),2)
 obj('van_body',bm,['paint','glass','dark','lamp','tail','chrome','yellow','plate'],r,bevel=.03)
 for i,(x,y) in enumerate([(-1,1.65),(1,1.65),(-1,-1.55),(1,-1.55)]):wheel(f'van_w{i}',r,x*.76,y,.32,.20)
-r=empty('erick');bm=bmesh.new()   # battery rickshaw
-loft(bm,[(1.38,.18,.14,.40,.86),(1.2,.36,.30,.34,1.02),(1.0,.46,.40,.30,1.08)],0);loft(bm,[(1.02,.40,.38,1.10,1.12),(.86,.40,.40,1.12,1.70)],1);box(bm,(0,-.15,.36),(.98,2.30,.08),5);loft(bm,[(.95,.48,.44,1.70,1.76),(.6,.54,.46,1.72,1.84),(-1.2,.54,.46,1.72,1.84),(-1.34,.50,.42,1.68,1.76)],2)
-for s in(-1,1):
-    for y in(.86,.15,-1.26):box(bm,(s*.49,y,1.08),(.035,.035,1.36),6)
-    box(bm,(s*.50,-.62,.56),(.03,1.32,.34),0);box(bm,(s*.38,-1.33,.60),(.10,.03,.10),4)
-box(bm,(0,-1.30,.62),(1.0,.05,.50),0);box(bm,(0,-.98,.66),(.92,.42,.14),5);box(bm,(0,-1.18,.98),(.92,.08,.46),5);box(bm,(0,.02,.64),(.92,.36,.12),5);box(bm,(0,.52,.62),(.5,.3,.1),5);box(bm,(0,1.36,.84),(.16,.05,.14),3)
-obj('erick_body',bm,['paint','glass','roofw','lamp','tail','dark','chrome'],r,bevel=.015);wheel('erick_wf',r,.001,1.06,.23,.09);wheel('erick_wl',r,-.46,-.88,.23,.09);wheel('erick_wr',r,.46,-.88,.23,.09)
 def cab(bm,y,w=1.2,h=2.8):
     loft(bm,[(y+.95,w*.93,w*.92,.55,1.5),(y+.86,w,w*.97,.5,h-.1),(y-.75,w,w*.96,.5,h)],0);loft(bm,[(y+1.0,w*.84,w*.80,1.62,h-.42),(y+.75,w*.88,w*.84,1.62,h-.34)],1)
     for s in(-1,1):box(bm,(s*(w-.01),y+.15,2.05),(.05,.85,.68),1);box(bm,(s*(w+.2),y+.72,2.1),(.1,.08,.5),2)
@@ -294,5 +281,13 @@ def boat(bm):   # country boat with a bamboo hood
     for r in R:bm.faces.new(r).material_index=2
     box(bm,(0,2.6,.60),(1.3,1.8,.05),1)
 simple('boat',['boatw','bamb','dark'],boat)
+# every vehicle once more for the distance: one light piece with fewer materials
+SAME={'seat':'dark','engine':'dark','tyre':'dark','dgreen':'dark','clear':'glass','rim':'chrome','amber':'tail','plate':'stripe','lamp':'stripe'}
+for n,want in dict(hatch=1500,sedan=1500,van=1300,pickup=1400,auto=1300,gogo=1400,erick=1400,truck=1700,bus=1600,container=1500,tanker=1500,bike=1100,scooter=1000,bikep=900).items():
+    r=bpy.data.objects[n];bpy.context.view_layer.update();J=bmesh.new();names=[]
+    for o in r.children_recursive:
+        if o.type!='MESH':continue
+        me=o.data.copy();me.transform(r.matrix_world.inverted()@o.matrix_world);own=[SAME.get(m.name,m.name) for m in me.materials];[names.append(k) for k in own if k not in names];me.polygons.foreach_set('material_index',[names.index(own[p.material_index]) for p in me.polygons]);J.from_mesh(me);bpy.data.meshes.remove(me)
+    bmesh.ops.remove_doubles(J,verts=J.verts,dist=.004);t=sum(len(f.verts)-2 for f in J.faces);q=empty(n+'far');o=obj(n+'far_body',J,names,q,angle=50,bevel=None);m=o.modifiers.new('d','DECIMATE');m.ratio=min(1,want/t);apply(o)
 bpy.ops.export_scene.gltf(filepath=OUT+'/models.glb',export_format='GLB',export_yup=True,export_vertex_color='ACTIVE')
 print('models ok',{o.name:len(o.data.polygons) for o in bpy.data.objects if o.type=='MESH' and '_w' not in o.name})

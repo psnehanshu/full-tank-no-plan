@@ -13,6 +13,7 @@ var engine: AudioStreamPlayer; var horn: AudioStreamPlayer
 var wheels := []; var cam_yaw := 0.0; var peek := []   # debug: fixed camera, position and target
 var body_n := Vector3.UP
 var plate := ""; var honk := false; var honk_left := 0.0; var honks := 0; var crash: AudioStreamPlayer; var crash_wait := 0.0; var crashes := 0   # honk: horn button held; honk_left: how long it keeps sounding, so a quick tap is heard
+var duck := 0.0   # quieter engine while someone honks close by, in dB
 const LOUD := 12.04   # overall level in dB: 4x the original amplitude
 var near_route := "south"; var held := false   # held: the road here is still loading
 const WB := 1.225; const TW := .70
@@ -22,7 +23,7 @@ func _ready() -> void:
 	collision_layer = 2; collision_mask = 1 | 4; motion_mode = MOTION_MODE_FLOATING
 	model = main.models.get_node("indigo").duplicate(); model.transform = Transform3D(); add_child(model); main.skin(model)
 	for n in ["fl", "fr", "rl", "rr"]: wheels.append(model.get_node("indigo_w" + n))
-	cam = Camera3D.new(); cam.far = 14500; cam.near = .15; cam.fov = 68; cam.top_level = true; cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(cam); cam.make_current()
+	cam = Camera3D.new(); cam.far = 14500; cam.near = .15; cam.fov = 68; cam.cull_mask = 0xFFFFF & ~(32 | 128); cam.top_level = true; cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(cam); cam.make_current()
 	engine = AudioStreamPlayer.new(); var w: AudioStreamWAV = load("res://assets/engine.wav"); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_begin = w.mix_rate / 4; w.loop_end = w.mix_rate * 5 / 4;   # one second, with spare sound on both sides: browsers click when a loop starts or ends at the edge of the file
 	engine.stream = w; engine.volume_db = -20 + LOUD; add_child(engine)
 	horn = AudioStreamPlayer.new(); horn.stream = load("res://assets/horn.wav"); horn.volume_db = -10 + LOUD; add_child(horn)
@@ -70,7 +71,7 @@ func place(k: String, s: float) -> void:
 	var d: Vector3 = main.dir_at(k, int(s / main.step)); yaw = atan2(-d.x, -d.z); cam_yaw = yaw
 	lane_now = main.lane(k, s, 0); global_position = main.at(k, s, lane_now) + Vector3.UP * .1; near_route = k
 	speed = 0; slip = 0; vy = 0; lane = 0; rotation = Vector3(0, yaw, 0); reset_physics_interpolation()
-	if traffic: traffic.clear_near(global_position)
+	if traffic: traffic.arrive()
 
 var near_i := {}   # last known sample on each carriageway, so that only a short window is searched
 func along(k: String) -> Array:   # [distance along, distance away squared]
@@ -130,7 +131,7 @@ func _physics_process(dt: float) -> void:
 			var tg: Vector3 = main.at(n[0], n[1] + 10 + absf(speed) * .6, lane_now) - global_position
 			st = clampf(wrapf(atan2(-tg.x, -tg.z) - yaw, -PI, PI) * 2.5, -1, 1)
 			var lim := 19.0
-			lim = minf(lim, maxf(0, minf(g0, traffic.gap_ahead(n[0], n[1], lane_now)) - 9) * .7)
+			lim = minf(lim, maxf(0, minf(g0, traffic.gap_ahead(n[0], n[1], lane_now, AH[lane] + lane_now - LN[lane])) - 9) * .7)
 			if n[1] > main.data.marks[n[0]][1] + 50: lim = 0
 			gas = clampf((lim - speed) * .5, -1, 1)
 			if lim < .5 and speed < .5: gas = 0
@@ -192,7 +193,7 @@ func _physics_process(dt: float) -> void:
 	for i in 4:
 		wheels[i].rotation = Vector3(wheels[i].rotation.x - speed * dt / .292, ang if i < 2 else 0.0, 0)
 	turned = maxf(0, turned - dt)
-	engine.pitch_scale = clampf(.75 + fmod(absf(speed), 11.5) / 11.5 * .75 + absf(speed) * .018, .5, 3); engine.volume_db = -21 + LOUD + absf(gas) * 5 - (16.0 if horn.playing else 6.0 if crash.playing else 0.0)   # dips under the horn and crashes so the sum does not clip
+	engine.pitch_scale = clampf(.75 + fmod(absf(speed), 11.5) / 11.5 * .75 + absf(speed) * .018, .5, 3); engine.volume_db = -21 + LOUD + absf(gas) * 5 - (16.0 if horn.playing else 6.0 if crash.playing else duck)   # dips under the horn and crashes so the sum does not clip
 	if Engine.get_physics_frames() % 10 == 0:
 		var a := along("south"); var bd: float = a[1]; s_along = a[0]
 		if started and not finished and s_along > main.data.marks.south[1] and bd < 900: finished = true

@@ -79,7 +79,8 @@ func props(k: int) -> void:
 func group(n: Node3D, m: Array, b: PackedFloat32Array) -> void:   # m: name, first float, count, floats per instance
 	var nm: String = m[0]; var buf := b.slice(int(m[1]), int(m[1] + m[2] * m[3]))
 	if nm.begins_with("tree"):
-		multi(n, nm, buf, int(m[2]), 210); multi(n, nm + "far", buf, int(m[2]), 500 if nm == "tree2" else 1300, 210).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		multi(n, nm, buf, int(m[2]), 210).layers = 64; var f := multi(n, nm + "far", buf, int(m[2]), 500 if nm == "tree2" else 1300, 210); f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var r := MultiMeshInstance3D.new(); r.multimesh = f.multimesh; r.layers = 128; r.visibility_range_end = 240; r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(r)   # the rear-view mirror makes do with the simple ones
 		return
 	var o := multi(n, nm, buf, int(m[2]), main.VIS.get(nm, 300))
 	if nm in ["stub", "wpost", "sprig", "shrub", "tuft"]: o.layers = 2

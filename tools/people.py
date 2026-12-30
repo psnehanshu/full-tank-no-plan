@@ -39,6 +39,8 @@ def ik(a,t,l1,l2,hint):   # where the knee or elbow goes
 r=math.radians
 POSE={'bike':dict(seat=(-.24,.845),lean=(r(-16),r(2),r(10),r(17),r(6),r(2)),hand=(.325,.285,1.045),hd=(-.10,.90,-.42),foot=(.165,.03,.40),toe=r(4),kn=.10),
       'scoot':dict(seat=(-.30,.795),lean=(r(-14),r(0),r(7),r(13),r(5),r(2)),hand=(.305,.285,1.03),hd=(-.10,.92,-.38),foot=(.115,.17,.385),toe=r(0),kn=.12),
+      'drv':dict(seat=(0,.36),lean=(r(-10),r(3),r(8),r(11),r(4),r(2)),hand=(.27,.435,.665),hd=(-.12,.92,-.36),foot=(.17,.43,.10),toe=r(0),kn=.22),
+      'sit':dict(seat=(0,.36),lean=(r(-14),r(2),r(6),r(9),r(5),r(3)),hand=None,foot=(.115,.40,.095),toe=r(0),kn=.10),
       'pill':dict(seat=(-.60,.875),lean=(r(-12),r(2),r(9),r(14),r(6),r(3)),hand=None,foot=(.185,-.40,.485),toe=r(6),kn=.30)}
 JO=['pelvis','chest','head','uaL','faL','uaR','faR','thL','caL','thR','caR'];EX=['top','haL','haR','foL','foR']
 def joint(n):   # which of the eleven joints follows which of the avatar's eighty bones
@@ -53,7 +55,7 @@ def joint(n):   # which of the eleven joints follows which of the avatar's eight
     if s and q.startswith('Thigh'):return {'th'+s:1}
     if s and q.startswith(('Calf','Foot','Toe')):return {'ca'+s:1}
     return {'head':1}
-def avatar(c):
+def avatar(c,ratio=.62):
     bpy.ops.wm.fbx_import(filepath=f'{SRC}/{AV[c]}/Export/{AV[c]}.fbx');new=list(bpy.context.selected_objects);arm=next(o for o in bpy.data.objects if o.type=='ARMATURE' and o.name.startswith('Bip01') and not o.get('done'));o=next(x for x in arm.children if x.type=='MESH')
     F=np.diag([-1,-1,1]);T=lambda v,m:F@np.array(m@v);h={b.name:T(b.head_local,arm.matrix_world) for b in arm.data.bones};par={b.name:b.parent and b.parent.name for b in arm.data.bones}
     e=(h['Bip01 LEye']+h['Bip01 REye'])/2;hc=e+A(0,-.082,.022)
@@ -62,7 +64,7 @@ def avatar(c):
     bmesh.ops.delete(bm,geom=kill,context='FACES');me=bpy.data.meshes.new(c);bm.to_mesh(me);bm.free();p=bpy.data.objects.new(c,me);bpy.context.scene.collection.objects.link(p)
     for m in o.data.materials:me.materials.append(m)
     for g in o.vertex_groups:p.vertex_groups.new(name=g.name)
-    m=p.modifiers.new('d','DECIMATE');m.ratio=.62;m2=bpy.data.meshes.new_from_object(p.evaluated_get(bpy.context.evaluated_depsgraph_get()));p.modifiers.clear();p.data=m2
+    m=p.modifiers.new('d','DECIMATE');m.ratio=ratio;m2=bpy.data.meshes.new_from_object(p.evaluated_get(bpy.context.evaluated_depsgraph_get()));p.modifiers.clear();p.data=m2
     G=[g.name for g in p.vertex_groups];W=np.zeros((len(m2.vertices),len(G)))
     for v in m2.vertices:
         for g in v.groups:W[v.index,g.group]=g.weight
@@ -137,20 +139,23 @@ def shell(full):
         for j in range(len(st)-1):q=(o+2*j,o+2*j+1,o+2*j+3,o+2*j+2);add(q,'dark');add(q[::-1],'dark')
     return np.array(V),F,M
 bpy.ops.wm.read_factory_settings(use_empty=True);SC=bpy.context.scene.collection;MT={n:bpy.data.materials.new(n) for n in('people','helmet','glass','dark')};LIST=list(MT)
-AVS={c:avatar(c) for c in CELL};SH={True:shell(True),False:shell(False)}
-for kind,cs in(('bike',(('m014',False),('m017',True),('m012',False),('m019',True))),('scoot',(('m012',False),('f008',False),('m014',True))),('pill',(('f005',False),('m017',False),('f008',True)))):
+AVS={c:avatar(c) for c in CELL};LOW={c:avatar(c,.34) for c in CELL};SH={True:shell(True),False:shell(False)}
+for kind,cs in(('bike',(('m014',False),('m017',True),('m012',False),('m019',True))),('scoot',(('m012',False),('f008',False),('m014',True))),('pill',(('f005',False),('m017',False),('f008',True))),
+               ('drv',(('m014',None),('m017',None),('m012',None),('m019',None))),('sit',(('m017',None),('f005',None),('m012',None),('f008',None),('m019',None),('m014',None)))):   # None: no helmet; the last two kinds sit in three-wheelers
     for c,full in cs:
-        a=AVS[c];V,hd,RH,J=pose(a,POSE[kind]);hc=a['hc'];i0=CELL.index(c);cx,cy=i0%4*512,i0//4*768;keep=[]
+        a=(LOW if full is None else AVS)[c];V,hd,RH,J=pose(a,POSE[kind]);hc=a['hc'];i0=CELL.index(c);cx,cy=i0%4*512,i0//4*768;keep=[]
         d=(a['V']-hc);el=np.degrees(np.arctan2(d[:,2],np.hypot(d[:,0],d[:,1])));az=np.degrees(np.arctan2(d[:,0],d[:,1]));near=np.linalg.norm(d,axis=1)<.21
         inside=near&((el>-30) if full else ((el>-24)&((np.abs(az)>62)|(el>16))))   # what the helmet hides
+        if full is None:inside[:]=False
         for k,f in enumerate(a['F']):
             if not all(inside[v] for v in f):keep.append(k)
-        use=sorted({v for k in keep for v in a['F'][k]});ix={v:i for i,v in enumerate(use)};HV,HF,HM=SH[full];n=len(use);verts=np.vstack([V[use],np.array([hd(p+hc) for p in HV])]);faces=[tuple(ix[v] for v in a['F'][k]) for k in keep]+[tuple(n+v for v in f) for f in HF]
+        use=sorted({v for k in keep for v in a['F'][k]});ix={v:i for i,v in enumerate(use)};HV,HF,HM=SH[full] if full is not None else (np.zeros((0,3)),[],[]);n=len(use);verts=np.vstack([V[use],np.array([hd(p+hc) for p in HV]).reshape(-1,3)]);faces=[tuple(ix[v] for v in a['F'][k]) for k in keep]+[tuple(n+v for v in f) for f in HF]
         me=bpy.data.meshes.new(f'{kind}_{c}');me.from_pydata(verts.tolist(),[],faces);[me.materials.append(MT[m]) for m in LIST];me.polygons.foreach_set('material_index',[0]*len(keep)+[LIST.index(m) for m in HM]);uv=me.uv_layers.new(name='UVMap')
         for p,k in zip(me.polygons,keep):
             z=256 if a['head'][k] else 512;oy=cy+(512 if a['head'][k] else 0)
             for l,(u,v) in zip(p.loop_indices,a['UV'][k]):u,v=min(max(u%1.00001,.004),.996),min(max(v%1.00001,.004),.996);uv.data[l].uv=((cx+u*z)/2048,1-(oy+(1-v)*z)/1536)
         me.validate();me.shade_smooth();me.set_sharp_from_angle(angle=r(70));o=bpy.data.objects.new(f'{kind}_{c}_mesh',me);SC.objects.link(o)
+        if kind=='sit':o.name=f'sit_{c}';print('sit',c,'triangles',sum(len(f)-2 for f in faces));continue   # passengers never move by themselves, so they need no bones
         W=np.zeros((len(use),len(JO)))
         for k,g in enumerate(a['G']):
             for j,q in joint(g).items():W[:,JO.index(j)]+=a['W'][use,k]*q

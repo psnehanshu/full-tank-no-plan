@@ -31,7 +31,10 @@ func run() -> void:
 	for p in main.PARK: jobs.append(func(): return one(main.baked(p[0]), null, true, true))
 	jobs.append(func(): var h := Node3D.new(); main.wires(h, [[-.1, -9, 0, .1, -9, 0]]); return h)
 	for c in [main.fx.dust, main.fx.motes]: jobs.append(func(): var h := Node3D.new(); var p: CPUParticles3D = main.puff(Color(.5, .5, .5, .3), 8, 1, .05, .1); p.preprocess = .5; h.add_child(p); return h)
-	for s in [main.car.engine, main.car.horn, main.car.crash]: AudioServer.register_stream_as_sample(s.stream)
+	for q in [[main.paan.mm.mesh, "stain"], [main.paan.drops.mesh, "spit"]]: jobs.append(func(): return one(q[0], main.mats[q[1]], true, true))
+	for k in ["hatchfar", "gogofar", "bikefar"]: jobs.append(func(): return one(main.baked(k), null, false))
+	for n in ["drv_m017", "sit_f005"]: jobs.append(func(): var h := Node3D.new(); var p: Node3D = main.people.get_node(n).duplicate(); p.transform = Transform3D(Basis().scaled(Vector3.ONE * .07), Vector3.ZERO); main.skin(p); h.add_child(p); return h)
+	for s in [main.car.engine.stream, main.car.horn.stream, main.car.crash.stream, main.paan.sound.stream] + main.car.traffic.sounds.values().reduce(func(a, b): return a + b, []): AudioServer.register_stream_as_sample(s)
 	var levels := range(main.fx.q, -1, -1); var n := 0; var all := levels.size() - 1 + ceili(jobs.size() / float(PER))
 	for q in levels:
 		main.fx.set_q(q); var per := PER if q == levels[0] else jobs.size()

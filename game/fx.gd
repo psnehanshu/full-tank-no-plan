@@ -16,7 +16,7 @@ func _ready() -> void:
 	post = MeshInstance3D.new(); post.mesh = QuadMesh.new(); post.mesh.size = Vector2(2, 2); post.material_override = pm; post.extra_cull_margin = 16000; post.layers = 4
 	post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(post)
 	vp = SubViewport.new(); vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS; vp.msaa_3d = Viewport.MSAA_DISABLED; add_child(vp)
-	rc = Camera3D.new(); rc.cull_mask = 1; rc.near = .1; rc.far = 700; vp.add_child(rc); rc.make_current()
+	rc = Camera3D.new(); rc.cull_mask = 1 | 16 | 64; rc.near = .1; rc.far = 700; vp.add_child(rc); rc.make_current()
 	var e: Environment = main.env.duplicate(); e.ssao_enabled = false; e.glow_enabled = false; e.adjustment_enabled = false; e.tonemap_mode = Environment.TONE_MAPPER_LINEAR; e.tonemap_exposure = 1.0; rc.environment = e
 	for k in ROADS: main.mats[k].set_shader_parameter("refl", vp.get_texture())
 	dust = main.puff(Color(.50, .41, .30, .30), 36, 1.6, .4, 3.0); smoke = main.puff(Color(.82, .82, .82, .30), 36, 1.3, .3, 2.6)

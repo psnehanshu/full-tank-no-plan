@@ -2,13 +2,15 @@ extends Node3D
 # World setup: materials, lighting, trees, lamps, signs. The car, traffic and HUD live in their own scripts.
 var data: Dictionary
 var routes := {}          # "south"/"north" -> PackedVector3Array, one point every `step` metres
-var lifts := {}; var lanes := {}   # deck height above ground; three lane offsets per point
+var dirs := {}; var rights := {}   # per point: the way it goes, and to the right of that
+var kerbs := {}; var lifts := {}; var lanes := {}   # deck height above ground; three lane offsets per point
 var step := 4.0
 var models: Node
 var people: Node          # the riders, see tools/people.py
 var car: Node3D
 var fx: Node3D
 var stream: Node3D
+var paan: Node3D; var roadside: Node3D
 var warm: Node3D         # still preparing behind the loading page
 var mats := {}; var meshes := {}
 const START := -57.0     # the far end of the Saraighat bridge
@@ -17,11 +19,18 @@ const FAR_END := -59.0
 
 func _ready() -> void:
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://assets/world.json"))
-	step = data.step; var b := FileAccess.get_file_as_bytes("res://assets/route.bin").to_float32_array(); var o := 0
+	step = data.step; var f := FileAccess.get_file_as_bytes("res://assets/route.bin").to_float32_array(); var b: PackedByteArray; var o := 0
 	for k in ["south", "north"]:
 		var p := PackedVector3Array(); var l := PackedFloat32Array(); var w := PackedFloat32Array()
-		for i in int(data.n[k]): p.append(Vector3(b[o], b[o + 1], b[o + 2])); l.append(b[o + 3]); w.append(b[o + 4]); w.append(b[o + 5]); w.append(b[o + 6]); o += 7
-		routes[k] = p; lifts[k] = l; lanes[k] = w
+		for i in int(data.n[k]): p.append(Vector3(f[o], f[o + 1], f[o + 2])); l.append(f[o + 3]); w.append(f[o + 4]); w.append(f[o + 5]); w.append(f[o + 6]); o += 7
+		routes[k] = p; lifts[k] = l; lanes[k] = w; var e := p.size() - 1; var ds := PackedVector3Array(); var rs := PackedVector3Array(); ds.resize(e + 1); rs.resize(e + 1)
+		for i in e + 1: var d := (p[mini(i + 1, e)] - p[maxi(i - 1, 0)]).normalized(); ds[i] = d; rs[i] = d.cross(Vector3.UP).normalized()
+		dirs[k] = ds; rights[k] = rs
+	b = FileAccess.get_file_as_bytes("res://assets/kerbs.bin"); o = 0   # see tools/kerbs.py
+	for k in ["south", "north"]:
+		var w := PackedFloat32Array()
+		for i in int(data.n[k]) * 4: var c := b.decode_s16(o); w.append(INF if c == 32767 else c / 100.0); o += 2
+		kerbs[k] = w
 	data.marks = {"south": [s_of("south", START), s_of("south", FINISH)], "north": [s_of("north", FINISH), s_of("north", FAR_END)]}
 	models = load("res://assets/models.glb").instantiate()
 	people = load("res://assets/people.glb").instantiate()
@@ -29,6 +38,8 @@ func _ready() -> void:
 	car = preload("res://car.gd").new(); car.main = self; add_child(car)
 	stream = preload("res://stream.gd").new(); stream.main = self; stream.car = car; add_child(stream)
 	var t := preload("res://traffic.gd").new(); t.main = self; add_child(t); car.traffic = t
+	roadside = preload("res://roadside.gd").new(); roadside.main = self; add_child(roadside)
+	paan = preload("res://paan.gd").new(); paan.main = self; add_child(paan)
 	fx = preload("res://fx.gd").new(); fx.main = self; fx.car = car; add_child(fx)
 	var h := preload("res://hud.gd").new(); h.main = self; h.car = car; add_child(h)
 	if OS.has_feature("web"): warm = preload("res://warm.gd").new(); warm.main = self; add_child(warm); warm.run()
@@ -49,27 +60,33 @@ func sta_of(k: String, s: float) -> float:
 func lane(k: String, s: float, i: int) -> float:   # offset of lane 0 (left) to 2 (right) from the middle of the carriageway; narrow parts have two
 	var w: PackedFloat32Array = lanes[k]; var f := clampf(s / step, 0, w.size() / 3 - 1.001); var j := int(f) * 3 + i; return lerpf(w[j], w[j + 3], f - int(f))
 
+var testing := false
+func kerb(k: String, s: float, right := false) -> Vector2:   # offset of the face of the kerb, and its height; INF where there is none
+	var w: PackedFloat32Array = kerbs[k]; var j := clampi(roundi(s / step), 0, w.size() / 4 - 1) * 4 + (2 if right else 0); return Vector2(w[j], w[j + 1])
+
 func _drive_test(ways: Array) -> void:   # godot --headless --fixed-fps 60 --path game -- --drive-test[=south|north[:0-0.5]]
+	testing = true; seed(5)
 	for w in ways:   # optionally a share of the way, e.g. south:0-0.5
 		var k: String = w.get_slice(":", 0); var part: PackedStringArray = (w.get_slice(":", 1) if ":" in w else "0-1").split("-"); var m0: float = data.marks[k][0]; var span: float = data.marks[k][1] - m0; var n := m0 + span * float(part[1])
 		car.started = true; car.finished = false; car.hits = 0; car.place(k, m0 + span * float(part[0])); car.auto = true
-		var off := 0.0; var air := 0; var stuck := 0; var f := 0; var worst := 0.0; var mark := -99.0; var last := [k, 0.0, 0.0]; var lasty: float = car.global_position.y; var jolt := 0.0; var held := 0
+		var off := 0.0; var air := 0; var stuck := 0; var f := 0; var worst := 0.0; var mark := -99.0; var last := [k, 0.0, 0.0]; var lasty: float = car.global_position.y; var jolt := 0.0; var held := 0; var clash := 0.0; car.traffic.passed = 0; car.traffic.toots = 0; paan.spits = 0
 		while f < 60 * 1500:
 			await get_tree().physics_frame
 			if car.held: held += 1; continue
 			f += 1
 			if f % 6 == 0:
 				last = car.nearest()
+				clash += car.traffic.clash() * .1
 				if last[0] == k: worst = maxf(worst, last[2])
 				else: off += .1
 			if not car.grounded: air += 1
 			if car.speed < 1: stuck += 1
 			jolt = maxf(jolt, absf(car.global_position.y - lasty)); lasty = car.global_position.y
 			if f % 1800 == 0:   # no progress in 30 s: say where and what is in the way
-				if absf(last[1] - mark) < 20: print("STUCK %s at %.0f m (station %.1f), lane %d, speed %.1f, nearest traffic %s" % [k, last[1], sta_of(k, last[1]), car.lane, car.speed, car.traffic.v.filter(func(r): return r.b.global_position.distance_to(car.global_position) < 25).map(func(r): return [r.k, int(r.s), snappedf(r.off, .1), r.len, snappedf(r.v, .1)])]); break
+				if absf(last[1] - mark) < 20: print("STUCK %s at %.0f m (station %.1f), lane %d, speed %.1f, nearest traffic %s" % [k, last[1], sta_of(k, last[1]), car.lane, car.speed, car.traffic.v.filter(func(r): return r.b.global_position.distance_to(car.global_position) < 25).map(func(r): return "%s s%.1f off%.1f want%.1f p%.2f v%.1f gap%.1f gv%.1f %s%s%s" % [r.t, r.s - car.traffic.me.s, r.off, r.want, r.p, r.v, r.gap, r.gv, "" if r.f.is_empty() else "FALLEN ", "stop " if r.stop > 0 else "", "park" if r.park > 0 else ""]) + ["me off %.1f want %.1f" % [car.traffic.me.off, car.traffic.me.want]] + roadside.still[k].filter(func(r): return absf(r.s - car.traffic.me.s) < 25).map(func(r): return "parked s%.1f off%.1f wide%.1f long%.1f" % [r.s - car.traffic.me.s, r.off, r.wd, r.len])]); break
 				mark = last[1]
 			if last[0] == k and last[1] > n: break
-		print("TEST %s: stations %.0f to %.0f of %.0f in %.0f s, bumps %d, max off-centre %.1f m, wrong side %.1f s, airborne %.1f s, stopped %.1f s, waited %.1f s, max y step %.3f m" % [w, sta_of(k, m0 + span * float(part[0])), sta_of(k, last[1]), sta_of(k, n), f / 60.0, car.hits, worst, off, air / 60.0, stuck / 60.0, held / 60.0, jolt])
+		print("     overtaken %d, honks %d, spits %d, standing at the end %d, vehicles inside each other %.1f s" % [car.traffic.passed, car.traffic.toots, paan.spits, car.traffic.v.filter(func(r): return r.v < .3).size(), clash]); print("TEST %s: stations %.0f to %.0f of %.0f in %.0f s, bumps %d, max off-centre %.1f m, wrong side %.1f s, airborne %.1f s, stopped %.1f s, waited %.1f s, max y step %.3f m" % [w, sta_of(k, m0 + span * float(part[0])), sta_of(k, last[1]), sta_of(k, n), f / 60.0, car.hits, worst, off, air / 60.0, stuck / 60.0, held / 60.0, jolt])
 	get_tree().quit()
 
 func mat(c: Color, rough := .9, tex := "", vc := false, metal := 0.0) -> StandardMaterial3D:
@@ -129,6 +146,8 @@ func _materials() -> void:
 		"ftan": mat(Color(.23, .14, .075), .6), "fbrown": mat(Color(.10, .055, .035), .6), "fdark": mat(Color(.018, .023, .018), .6),
 		"bark": mat(Color(.8, .8, .8), .95, "bark"), "bananastem": mat(Color(.25, .29, .12), .9), "pole": mat(Color(.46, .48, .49), .45, "", false, .7),
 	}
+	mats.clear = mat(Color(.45, .52, .54, .24), .05); mats.clear.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; mats.clear.cull_mode = BaseMaterial3D.CULL_DISABLED; mats.clear.metallic_specular = .8   # windscreens one can see the driver through
+	mats.stain = shd("stain", {"alb": tex("paan")}); mats.spit = mat(Color(.36, .055, .018), .25)
 	mats.glass.metallic_specular = .9; mats.bark.normal_enabled = true; mats.bark.normal_texture = tex("bark_n"); mats.steel.cull_mode = BaseMaterial3D.CULL_DISABLED; mats.adwall.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for n in ["ad0", "ad1", "ad2", "ad3", "ad4", "ad5", "sign_nh", "sign_airport", "sign_ahead", "sign_garchuk", "sign_jalukbari", "sign_stop", "sign_isbt", "sign_khanapara2", "sign_jorabat", "sign_sonapur", "sign_shillong", "sign_garchuk_n", "sign_jaluk_s", "sign_saraighat", "sign_bridge", "sign_basistha", "sign_isbtbig", "sign_isbtin", "sign_campus", "sign_chev"]: mats[n] = mat(Color(.92, .92, .92), .55, n)
 	for n in ["sign_80", "sign_40", "sign_60", "sign_warn"]: mats[n] = cutm(n)
@@ -144,7 +163,7 @@ func skin(n: Node, over := {}) -> void:
 			elif mats.has(k): c.set_surface_override_material(i, mats[k])
 
 const SUN := Vector3(-.0350, .7431, .6682)   # towards the sun: azimuth 183, elevation 48, as in tools/sky.py
-var env: Environment; var sun: DirectionalLight3D
+var env: Environment; var sun: DirectionalLight3D; var sun2: DirectionalLight3D
 
 func _sky() -> void:
 	var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/sky.gdshader"); sm.set_shader_parameter("pano", tex("sky")); sm.set_shader_parameter("sun_dir", SUN); sm.set_shader_parameter("gain", .80)
@@ -158,7 +177,8 @@ func _sky() -> void:
 	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW)
 	sun.shadow_enabled = true; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS; sun.directional_shadow_max_distance = 170; sun.directional_shadow_blend_splits = true
 	sun.directional_shadow_split_1 = .10; sun.directional_shadow_fade_start = .8
-	sun.shadow_normal_bias = 1.6; sun.shadow_bias = .06; sun.shadow_blur = 2.4; sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	sun.shadow_normal_bias = 1.6; sun.shadow_bias = .06; sun.shadow_blur = 2.4; sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY; sun.layers = 16
+	sun2 = sun.duplicate(); sun2.shadow_enabled = false; sun2.layers = 32; add_child(sun2)   # the same sun without shadows, for the rear-view mirror
 
 func dress(w: Node) -> void:   # materials, collisions, draw distances for a freshly loaded piece of the world
 	skin(w)
@@ -181,12 +201,11 @@ func mesh_of(n: String) -> Mesh:
 	meshes[n] = m; return m
 
 func dir_at(k: String, i: int) -> Vector3:
-	var p: PackedVector3Array = routes[k]; i = clampi(i, 0, p.size() - 1)
-	return (p[mini(i + 1, p.size() - 1)] - p[maxi(i - 1, 0)]).normalized()
+	var d: PackedVector3Array = dirs[k]; return d[clampi(i, 0, d.size() - 1)]
 
 func at(k: String, s: float, off := 0.0) -> Vector3:   # off > 0 is to the right of travel
 	var p: PackedVector3Array = routes[k]; var f := clampf(s / step, 0, p.size() - 1.001); var i := int(f)
-	return p[i].lerp(p[i + 1], f - i) + dir_at(k, i).cross(Vector3.UP).normalized() * off
+	return p[i].lerp(p[i + 1], f - i) + rights[k][i] * off
 
 const VIS := {"tuft": 110, "lamp": 1100, "lamp1": 1100, "lamp1s": 700, "mast": 2200, "pole": 650, "guard": 330, "sprig": 160, "shrub": 200, "stub": 160, "wpost": 200, "dpost": 330, "fpost_tan": 260, "fpost_brown": 260, "fpost_dark": 260, "tstub": 170, "tpostb": 330, "tpostw": 330, "brack": 220, "bamboo": 260, "stall": 330, "boat": 1300}
 var wire_mat: ShaderMaterial
@@ -217,24 +236,29 @@ func baked(n: String) -> ArrayMesh:   # a whole vehicle as one mesh, one surface
 			by[k].append_from(c.mesh, i, x)
 	var out := ArrayMesh.new(); var pt := car_paint(Color.WHITE); pt.vertex_color_use_as_albedo = true
 	for k in by: by[k].set_material(pt if k == "paint" else mats.get(k)); out = by[k].commit(out)
-	meshes["car " + n] = out; return out
+	out.set_meta("paint", by.keys().find("paint")); meshes["car " + n] = out; return out
 
-const PARK := [["hatch", Vector3(1.75, 1.5, 3.9)], ["bikep", Vector3(.7, 1.1, 1.9)], ["sedan", Vector3(1.8, 1.5, 4.4)], ["van", Vector3(1.75, 2.1, 5.0)], ["auto", Vector3(1.35, 1.8, 2.6)], ["erick", Vector3(1.05, 1.8, 2.7)], ["pickup", Vector3(1.7, 1.9, 4.6)], ["truck", Vector3(2.5, 3.0, 8.6)], ["bus", Vector3(2.5, 3.1, 10.2)], ["container", Vector3(2.5, 3.9, 8.8)]]
+const PARK := [["hatch", Vector3(1.75, 1.5, 3.9)], ["bikep", Vector3(.7, 1.1, 1.9)], ["sedan", Vector3(1.8, 1.5, 4.4)], ["van", Vector3(1.75, 2.1, 5.0)], ["auto", Vector3(1.35, 1.8, 2.6)], ["erick", Vector3(1.05, 1.8, 2.7)], ["pickup", Vector3(1.7, 1.9, 4.6)], ["truck", Vector3(2.5, 3.0, 8.6)], ["bus", Vector3(2.5, 3.1, 10.2)], ["container", Vector3(2.5, 3.9, 8.8)], ["gogo", Vector3(1.37, 1.85, 2.9)]]
 
-func parked(to: Node3D, list: Array) -> void:   # each: x, y, z, yaw, kind, colour
+func parked(to: Node3D, list: Array, near := 300.0) -> void:   # each: x, y, z, yaw, kind, colour
 	if list.is_empty(): return
 	var g := {}; var body := StaticBody3D.new(); body.collision_layer = 4; body.collision_mask = 0; to.add_child(body)
 	for a in list:
-		var k := int(a[4]); var x := Transform3D(Basis(Vector3.UP, a[3]) * (Basis(Vector3.BACK, .13) if k == 1 else Basis()), Vector3(a[0], a[1], a[2]));   # bikes lean on the stand
+		var k := int(a[4]) if int(a[4]) != 4 or absi(int(a[0] * 7.3 + a[2] * 2.1)) % 10 > 5 else 10   # more electric ones than green ones
+		var x := Transform3D(Basis(Vector3.UP, a[3]) * (Basis(Vector3.BACK, .13) if k == 1 else Basis()), Vector3(a[0], a[1], a[2]));   # bikes lean on the stand
 		var z: Vector3 = PARK[k][1]
 		if not g.has(k): g[k] = []
 		g[k].append(x); var c := CollisionShape3D.new(); c.shape = BoxShape3D.new(); c.shape.size = z; c.transform = x; c.position.y += z.y / 2; body.add_child(c)
 	for k in g:
-		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = baked(PARK[k][0]); mm.instance_count = g[k].size(); var pal: Array = BUSES if k == 8 else LORRY if k in [7, 9] else PAINT
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = baked(PARK[k][0]); mm.instance_count = g[k].size(); var pal: Array = BUSES if k == 8 else LORRY if k in [7, 9] else ERICK if k == 5 else GOGO if k == 10 else PAINT
 		for i in g[k].size(): mm.set_instance_transform(i, g[k][i]); mm.set_instance_color(i, pal[int(absf(g[k][i].origin.x * 3.7 + g[k][i].origin.z * 1.3)) % pal.size()].srgb_to_linear())
-		var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.visibility_range_end = 700 if k > 6 else 420; to.add_child(o)
+		var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.layers = 64; o.visibility_range_end = near; to.add_child(o)
+		mm = mm.duplicate(); mm.mesh = baked(PARK[k][0] + "far")   # a lighter one further away, and in the mirror
+		for m in 2: o = MultiMeshInstance3D.new(); o.multimesh = mm; o.layers = [1, 128][m]; o.visibility_range_begin = [near, 0.0][m]; o.visibility_range_end = 240.0 if m else 700.0 if k in [7, 8, 9] else 420.0; to.add_child(o)
 const BUSES := [Color(.93, .93, .90), Color(.88, .70, .16), Color(.10, .35, .62), Color(.92, .92, .92), Color(.75, .12, .10), Color(.10, .45, .30), Color(.90, .55, .12)]
 const LORRY := [Color(.85, .50, .08), Color(.60, .10, .08), Color(.12, .30, .50), Color(.62, .22, .10), Color(.80, .78, .70)]
+const ERICK := [Color(.12, .35, .70), Color(.70, .10, .08), Color(.10, .42, .24), Color(.12, .35, .70), Color(.85, .85, .82)]
+const GOGO := [Color(.10, .30, .74), Color(.10, .30, .74), Color(.06, .22, .62), Color(.88, .89, .90), Color(.07, .08, .10)]
 const PAINT := [Color(.93, .93, .92), Color(.90, .90, .90), Color(.72, .74, .76), Color(.92, .92, .90), Color(.12, .13, .15), Color(.16, .30, .58), Color(.55, .07, .08), Color(.40, .42, .44)]
 
 func fx_exhaust(on: Node3D, at_: Vector3) -> void:
