@@ -1,10 +1,13 @@
 # Full Tank, No Plan
 
+**Play it: https://psnehanshu.github.io/full-tank-no-plan/**
+
 A browser driving game through real places, built with Blender and Godot 4.8 (wasm).
 So far: National Highway 27 in Guwahati, 21 km each way, from the Saraighat bridge over the Brahmaputra past Jalukbari, Garchuk, ISBT, Lokhra and Basistha to Khanapara. You start at the far end of the bridge. The tap or key that starts the drive also opens full screen.
 
 - `game/` is the Godot project, `web/` the page around it, `tools/` generates everything in `game/assets/`
 - `tools/build.sh <godot>` exports the web build to `build/`: the game itself plus six map packs (`w0.pck` to `w5.pck`) that download while you drive
+- `tools/deploy.sh` puts that build on the `gh-pages` branch for GitHub Pages
 - Test drive: `godot --headless --fixed-fps 60 --path game -- --drive-test`, or one part of it with `--drive-test=south:0-0.5`
 
 ## How the world is made
