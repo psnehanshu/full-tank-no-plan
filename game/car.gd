@@ -11,6 +11,7 @@ var time := 0.0; var s_along := 0.0; var cam_mode := 0; var hits := 0; var turne
 var touch := {"gas": false, "brake": false, "steer": 0.0}   # steer: -1 left to 1 right
 var engine: AudioStreamPlayer; var horn: AudioStreamPlayer
 var wheels := []; var cam_yaw := 0.0; var body_n := Vector3.UP
+var plate := ""; var honk := false; var honk_left := 0.0; var honks := 0   # honk: horn button held; honk_left: how long it keeps sounding, so a quick tap is heard
 const LOUD := 12.04   # overall level in dB: 4x the original amplitude
 const LANES := [-2.6, .9, 4.4]   # offset of the three lanes from the middle of the carriageway
 const WB := 1.15; const TW := .75
@@ -23,7 +24,35 @@ func _ready() -> void:
 	cam = Camera3D.new(); cam.far = 4500; cam.near = .15; cam.fov = 68; cam.top_level = true; cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(cam); cam.make_current()
 	engine = AudioStreamPlayer.new(); var w: AudioStreamWAV = load("res://assets/engine.wav"); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_end = int(w.get_length() * w.mix_rate); engine.stream = w; engine.volume_db = -20 + LOUD; add_child(engine)
 	horn = AudioStreamPlayer.new(); horn.stream = load("res://assets/horn.wav"); horn.volume_db = -10 + LOUD; add_child(horn)
-	restart()
+	horn.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD; horn.stream.loop_begin = 2205; horn.stream.loop_end = 8820   # three whole periods, so holding it is seamless
+	_plate(); restart()
+
+func _plate() -> void:   # a random Guwahati (AS 01) number, painted once into a texture for both ends of the car
+	const L := "ABCDEFGHJKLMNPQRSTUVWXYZ"   # plates never use I or O
+	var g := RandomNumberGenerator.new(); g.randomize(); plate = "AS 01 %s%s %04d" % [L[g.randi() % 24], L[g.randi() % 24], g.randi_range(1, 9999)]
+	if DisplayServer.get_name() == "headless": return
+	var v := SubViewport.new(); v.size = Vector2i(1024, 256); v.disable_3d = true; v.render_target_update_mode = SubViewport.UPDATE_ONCE; add_child(v)
+	var c := Control.new(); c.size = v.size; v.add_child(c); var f := FontVariation.new(); f.base_font = ThemeDB.fallback_font; f.variation_embolden = 1.1
+	c.draw.connect(func():
+		c.draw_rect(Rect2(0, 0, 1024, 256), Color(.03, .03, .04)); c.draw_rect(Rect2(10, 10, 1004, 236), Color(.93, .93, .90))
+		c.draw_arc(Vector2(66, 92), 26, 0, TAU, 32, Color(.10, .22, .55), 7, true); c.draw_circle(Vector2(66, 92), 8, Color(.10, .22, .55)); c.draw_string(f, Vector2(26, 178), "IND", HORIZONTAL_ALIGNMENT_CENTER, 80, 38, Color(.10, .22, .55))
+		var z := 170
+		while f.get_string_size(plate, HORIZONTAL_ALIGNMENT_LEFT, -1, z).x > 876: z -= 2
+		c.draw_string(f, Vector2(120, 128 + z * .36), plate, HORIZONTAL_ALIGNMENT_CENTER, 884, z, Color(.03, .03, .04)))
+	await RenderingServer.frame_post_draw; await RenderingServer.frame_post_draw
+	var im := v.get_texture().get_image(); v.queue_free(); im.generate_mipmaps()
+	var m := StandardMaterial3D.new(); m.albedo_texture = ImageTexture.create_from_image(im); m.roughness = .5; m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	for a in [[Vector3(0, .70, 1.95), 0.0, Vector2(.62, .155)], [Vector3(0, .40, -1.956), PI, Vector2(.50, .125)]]:
+		var q := MeshInstance3D.new(); q.mesh = QuadMesh.new(); q.mesh.size = a[2]; q.material_override = m; q.position = a[0]; q.rotation.y = a[1]; model.add_child(q)
+
+func _horn(dt: float) -> void:
+	if started and (honk or Input.is_physical_key_pressed(KEY_H)): honk_left = maxf(honk_left, .05)
+	if honk_left > 0:
+		honk_left -= dt; horn.volume_db = -10 + LOUD
+		if not horn.playing: horn.play(); honks += 1
+	elif horn.playing:
+		horn.volume_db -= 600 * dt   # a quick fade, so it stops without a click
+		if horn.volume_db < -50: horn.stop()
 
 func restart() -> void:
 	time = 0; finished = false; hits = 0; place("south", main.data.marks.south[0])
@@ -57,7 +86,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		KEY_R: rescue()
 		KEY_C: cam_mode = (cam_mode + 1) % 3
 		KEY_P: auto = not auto
-		KEY_H: horn.play()
+		KEY_H: honk_left = .3
 		KEY_BACKSPACE: restart()
 
 func rescue() -> void:
@@ -159,6 +188,7 @@ func _physics_process(dt: float) -> void:
 			else: place(o, 90); turned = 4.0
 
 func _process(dt: float) -> void:
+	_horn(dt)
 	var t := get_global_transform_interpolated(); var p := t.origin
 	cam_yaw = lerp_angle(cam_yaw, yaw, 1 - exp(-6.5 * dt))
 	var f := Vector3(-sin(cam_yaw), 0, -cos(cam_yaw)); var f0 := Vector3(-sin(yaw), 0, -cos(yaw)); var k := clampf(speed / 40, 0, 1)
