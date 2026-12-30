@@ -10,10 +10,11 @@ var started := false; var finished := false; var auto := false; var lane := 0
 var time := 0.0; var s_along := 0.0; var cam_mode := 0; var hits := 0; var turned := 0.0
 var touch := {"gas": false, "brake": false, "steer": 0.0}   # steer: -1 left to 1 right
 var engine: AudioStreamPlayer; var horn: AudioStreamPlayer
-var wheels := []; var cam_yaw := 0.0; var body_n := Vector3.UP
+var wheels := []; var cam_yaw := 0.0; var peek := []   # debug: fixed camera, position and target
+var body_n := Vector3.UP
 var plate := ""; var honk := false; var honk_left := 0.0; var honks := 0; var crash: AudioStreamPlayer; var crash_wait := 0.0; var crashes := 0   # honk: horn button held; honk_left: how long it keeps sounding, so a quick tap is heard
 const LOUD := 12.04   # overall level in dB: 4x the original amplitude
-const LANES := [-2.6, .9, 4.4]   # offset of the three lanes from the middle of the carriageway
+var near_route := "south"; var held := false; var start_at := 0; var at_start := 0   # held: the road here is still loading; start_at: index into main.PLACES
 const WB := 1.15; const TW := .75
 
 func _ready() -> void:
@@ -21,7 +22,7 @@ func _ready() -> void:
 	collision_layer = 2; collision_mask = 1 | 4; motion_mode = MOTION_MODE_FLOATING
 	model = main.models.get_node("hatch").duplicate(); model.transform = Transform3D(); add_child(model); main.skin(model)
 	for n in ["fl", "fr", "rl", "rr"]: wheels.append(model.get_node("hatch_w" + n))
-	cam = Camera3D.new(); cam.far = 4500; cam.near = .15; cam.fov = 68; cam.top_level = true; cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(cam); cam.make_current()
+	cam = Camera3D.new(); cam.far = 14500; cam.near = .15; cam.fov = 68; cam.top_level = true; cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(cam); cam.make_current()
 	engine = AudioStreamPlayer.new(); var w: AudioStreamWAV = load("res://assets/engine.wav"); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_end = int(w.get_length() * w.mix_rate); engine.stream = w; engine.volume_db = -20 + LOUD; add_child(engine)
 	horn = AudioStreamPlayer.new(); horn.stream = load("res://assets/horn.wav"); horn.volume_db = -10 + LOUD; add_child(horn)
 	horn.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD; horn.stream.loop_begin = 2205; horn.stream.loop_end = 8820   # three whole periods, so holding it is seamless
@@ -62,12 +63,12 @@ func _horn(dt: float) -> void:
 		if horn.volume_db < -50: horn.stop()
 
 func restart() -> void:
-	time = 0; finished = false; hits = 0; place("south", main.data.marks.south[0])
+	time = 0; finished = false; hits = 0; near_route = "south"; at_start = start_at; place("south", main.s_of("south", main.PLACES[start_at][2]))
 
 func place(k: String, s: float) -> void:
 	var d: Vector3 = main.dir_at(k, int(s / main.step)); yaw = atan2(-d.x, -d.z); cam_yaw = yaw
-	global_position = main.at(k, s, LANES[0]) + Vector3.UP * .1
-	speed = 0; slip = 0; vy = 0; lane = 0; lane_now = LANES[0]; rotation = Vector3(0, yaw, 0); reset_physics_interpolation()
+	lane_now = main.lane(k, s, 0); global_position = main.at(k, s, lane_now) + Vector3.UP * .1; near_route = k
+	speed = 0; slip = 0; vy = 0; lane = 0; rotation = Vector3(0, yaw, 0); reset_physics_interpolation()
 	if traffic: traffic.clear_near(global_position)
 
 var near_i := {}   # last known sample on each carriageway, so that only a short window is searched
@@ -106,6 +107,9 @@ func ray(p: Vector3) -> float:
 	return h.position.y if h else -INF
 
 func _physics_process(dt: float) -> void:
+	held = main.stream != null and not main.stream.solid(global_position)
+	if main.stream: main.stream.waiting = held
+	if held: engine.pitch_scale = .75; return   # wait for the ground to arrive
 	var gas := 0.0; var st := 0.0; var hb := false
 	if started:
 		if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP) or touch.gas: gas += 1
@@ -116,12 +120,12 @@ func _physics_process(dt: float) -> void:
 		hb = Input.is_physical_key_pressed(KEY_SPACE)
 		if gas != 0 or st != 0: auto = false
 		if auto:
-			var n := nearest(); var g0: float = traffic.gap_ahead(n[0], n[1], LANES[lane])
+			var n := nearest(); var LN := [0, 1, 2].map(func(l): return main.lane(n[0], n[1], l)); var AH := [0, 1, 2].map(func(l): return main.lane(n[0], n[1] + 35, l)); var g0: float = traffic.gap_ahead(n[0], n[1], LN[lane], AH[lane])
 			for l in [lane - 1, lane + 1]:   # overtake when held up, drift back to the left when it is free
-				if l < 0 or l > 2 or absf(lane_now - LANES[lane]) > .3: continue
-				var g1: float = traffic.gap_ahead(n[0], n[1], LANES[l])
-				if (g0 < 32 and g1 > g0 + 22 or l < lane and g1 > 90) and traffic.clear_beside(n[0], n[1], LANES[l]): lane = l; break
-			lane_now = move_toward(lane_now, LANES[lane], 2.4 * dt)
+				if l < 0 or l > 2 or absf(LN[l] - LN[lane]) < 1 or absf(lane_now - LN[lane]) > .3: continue
+				var g1: float = traffic.gap_ahead(n[0], n[1], LN[l], AH[l])
+				if (g0 < 32 and g1 > g0 + 22 or l < lane and g1 > 90) and traffic.clear_beside(n[0], n[1], LN[l]): lane = l; break
+			lane_now = move_toward(lane_now, LN[lane], 2.4 * dt)
 			var tg: Vector3 = main.at(n[0], n[1] + 10 + absf(speed) * .6, lane_now) - global_position
 			st = clampf(wrapf(atan2(-tg.x, -tg.z) - yaw, -PI, PI) * 2.5, -1, 1)
 			var lim := 19.0
@@ -189,11 +193,11 @@ func _physics_process(dt: float) -> void:
 	if Engine.get_physics_frames() % 10 == 0:
 		var a := along("south"); var bd: float = a[1]; s_along = a[0]
 		if started and not finished and s_along > main.data.marks.south[1] and bd < 900: finished = true
-		var e := nearest(); var len_: float = main.routes[e[0]].size() * main.step
-		if e[1] > len_ - 70 or e[1] < 40:   # the modelled road stops here: turn back on the other carriageway
+		var e := nearest(); near_route = e[0]; var len_: float = main.routes[e[0]].size() * main.step
+		if e[1] > len_ - 250 or e[1] < 40:   # the modelled road stops here: turn back on the other carriageway
 			var o: String = "north" if e[0] == "south" else "south"
 			if e[1] < 40: place(e[0], 90)
-			else: place(o, 90); turned = 4.0
+			else: place(o, 260); turned = 4.0
 
 func _process(dt: float) -> void:
 	_horn(dt)
@@ -205,4 +209,5 @@ func _process(dt: float) -> void:
 	else:
 		var dd := (5.6 if cam_mode == 0 else 10.5) + k * 1.2
 		cam.global_position = p - f * dd + Vector3.UP * ((2.15 if cam_mode == 0 else 4.4) - tan(pitch) * dd * .8); cam.look_at(p + Vector3.UP * 1.15 + f * 3)
+	if peek.size() == 6: cam.global_position = Vector3(peek[0], peek[1], peek[2]); cam.look_at(Vector3(peek[3], peek[4], peek[5]))
 	cam.fov = lerpf(66, 80, k)

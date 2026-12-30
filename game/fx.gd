@@ -5,6 +5,7 @@ var post: MeshInstance3D; var pm: ShaderMaterial; var vp: SubViewport; var rc: C
 var q := 2; var locked := false; var prev := Projection(); var has_prev := false
 var dust: CPUParticles3D; var smoke: CPUParticles3D; var motes: CPUParticles3D
 var acc := 0.0; var frames := 0; var warm := 0.0
+const ROADS := ["road", "road2", "road3", "roadt", "side", "lane"]
 const NAMES := ["Low", "Medium", "High"]
 
 func label() -> String: return "Graphics: " + NAMES[q]
@@ -17,18 +18,19 @@ func _ready() -> void:
 	vp = SubViewport.new(); vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS; vp.msaa_3d = Viewport.MSAA_DISABLED; add_child(vp)
 	rc = Camera3D.new(); rc.cull_mask = 1; rc.near = .1; rc.far = 700; vp.add_child(rc); rc.make_current()
 	var e: Environment = main.env.duplicate(); e.ssao_enabled = false; e.glow_enabled = false; e.adjustment_enabled = false; e.tonemap_mode = Environment.TONE_MAPPER_LINEAR; e.tonemap_exposure = 1.0; rc.environment = e
-	for k in ["road", "side", "lane"]: main.mats[k].set_shader_parameter("refl", vp.get_texture())
+	for k in ROADS: main.mats[k].set_shader_parameter("refl", vp.get_texture())
 	dust = main.puff(Color(.50, .41, .30, .30), 36, 1.6, .4, 3.0); smoke = main.puff(Color(.82, .82, .82, .30), 36, 1.3, .3, 2.6)
 	for p in [dust, smoke]: p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX; p.emission_box_extents = Vector3(.75, .05, .15); p.direction = Vector3(0, .6, .7); p.initial_velocity_min = .6; p.initial_velocity_max = 2.2; p.gravity = Vector3(0, .35, 0); p.position = Vector3(0, .2, 1.3); car.add_child(p)
 	motes = main.puff(Color(1, .92, .7, .55), 60, 6, .02, .035); motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX; motes.emission_box_extents = Vector3(14, 3, 14); motes.direction = Vector3(1, .1, .3); motes.initial_velocity_max = .7; motes.gravity = Vector3.ZERO; motes.preprocess = 6; add_child(motes); motes.emitting = true
 	set_q(1 if DisplayServer.is_touchscreen_available() else 2)
 
 func set_q(n: int) -> void:
-	q = n; vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if q == 2 else SubViewport.UPDATE_DISABLED
-	for k in ["road", "side", "lane"]: main.mats[k].set_shader_parameter("refl_on", 1.0 if q == 2 else 0.0)
+	q = n; if main.stream: main.stream.span = [[3, 2], [4, 3], [4, 3]][q]
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if q == 2 else SubViewport.UPDATE_DISABLED
+	for k in ROADS: main.mats[k].set_shader_parameter("refl_on", 1.0 if q == 2 else 0.0)
 	post.visible = q > 0; main.env.ssao_enabled = q == 2; main.env.glow_enabled = q > 0; motes.visible = q > 0
 	# with the post pass off, plain distance fog stands in for the haze
-	main.env.fog_enabled = q == 0; main.env.fog_light_color = Color(.82, .85, .88); main.env.fog_density = .0009; main.env.fog_sky_affect = 0.0
+	main.env.fog_enabled = q == 0; main.env.fog_light_color = Color(.82, .85, .88); main.env.fog_mode = Environment.FOG_MODE_DEPTH; main.env.fog_density = .84; main.env.fog_depth_begin = 20.0; main.env.fog_depth_end = 4200.0; main.env.fog_depth_curve = .62; main.env.fog_sky_affect = 0.0
 	main.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if q == 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS; main.sun.directional_shadow_max_distance = [70, 110, 170][q]
 	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 4096][q], true); RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][q])
 	get_viewport().scaling_3d_scale = [.75, .9, 1.0][q]; get_viewport().msaa_3d = Viewport.MSAA_DISABLED if q == 0 else Viewport.MSAA_2X
@@ -50,7 +52,7 @@ func _process(dt: float) -> void:
 		var s := get_viewport().get_visible_rect().size; var sz := Vector2i(s * get_viewport().get_screen_transform().get_scale() * .5).clamp(Vector2i(64, 64), Vector2i(1100, 700))
 		if vp.size != sz: vp.size = sz
 		var n: Vector3 = (Basis(Vector3.UP, car.yaw) * Basis(Vector3.RIGHT, car.pitch)).y; var p: Vector3 = ct.origin; var pl := Vector4(n.x, n.y, n.z, -n.dot(p))
-		for k in ["road", "side", "lane"]: main.mats[k].set_shader_parameter("plane", pl)
+		for k in ROADS: main.mats[k].set_shader_parameter("plane", pl)
 		var b := xf.basis.orthonormalized(); var o := xf.origin - n * 2 * n.dot(xf.origin - p); var m := func(v: Vector3) -> Vector3: return v - n * 2 * n.dot(v)
 		rc.global_transform = Transform3D(Basis(m.call(b.x), -m.call(b.y), m.call(b.z)), o); rc.fov = c.fov
 	motes.global_position = ct.origin + fw * 12 + Vector3.UP * 2

@@ -2,36 +2,58 @@ extends Node3D
 # World setup: materials, lighting, trees, lamps, signs. The car, traffic and HUD live in their own scripts.
 var data: Dictionary
 var routes := {}          # "south"/"north" -> PackedVector3Array, one point every `step` metres
-var lifts := {}
+var lifts := {}; var lanes := {}   # deck height above ground; three lane offsets per point
 var step := 4.0
 var models: Node
 var car: Node3D
 var fx: Node3D
-var mats := {}
+var stream: Node3D
+var mats := {}; var meshes := {}
+const PLACES := [["Saraighat Bridge", "শৰাইঘাট দলং", -57.0], ["Jalukbari", "জালুকবাৰী", 1.0], ["ISBT", "আন্তঃৰাজ্যিক বাছ আস্থান", 163.0], ["Khanapara", "খানাপাৰা", 338.0]]   # where a drive can start: survey station
+const FINISH := 370.0     # Khanapara; the other way ends past the bridge
+const FAR_END := -59.0
 
 func _ready() -> void:
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://assets/world.json"))
-	step = data.step
+	step = data.step; var b := FileAccess.get_file_as_bytes("res://assets/route.bin").to_float32_array(); var o := 0
 	for k in ["south", "north"]:
-		var p := PackedVector3Array(); var l := PackedFloat32Array()
-		for a in data[k]: p.append(Vector3(a[0], a[1], a[2])); l.append(a[3])
-		routes[k] = p; lifts[k] = l
+		var p := PackedVector3Array(); var l := PackedFloat32Array(); var w := PackedFloat32Array()
+		for i in int(data.n[k]): p.append(Vector3(b[o], b[o + 1], b[o + 2])); l.append(b[o + 3]); w.append(b[o + 4]); w.append(b[o + 5]); w.append(b[o + 6]); o += 7
+		routes[k] = p; lifts[k] = l; lanes[k] = w
+	data.marks = {"south": [s_of("south", PLACES[0][2]), s_of("south", FINISH)], "north": [s_of("north", FINISH), s_of("north", FAR_END)]}
 	models = load("res://assets/models.glb").instantiate()
-	_materials(); _sky(); _world(); _trees(); _props(); _wires(); _parked()
+	_materials(); _sky(); var w: Node = load("res://assets/base.glb").instantiate(); add_child(w); dress(w)
 	car = preload("res://car.gd").new(); car.main = self; add_child(car)
+	stream = preload("res://stream.gd").new(); stream.main = self; stream.car = car; add_child(stream)
 	var t := preload("res://traffic.gd").new(); t.main = self; add_child(t); car.traffic = t
 	fx = preload("res://fx.gd").new(); fx.main = self; fx.car = car; add_child(fx)
 	var h := preload("res://hud.gd").new(); h.main = self; h.car = car; add_child(h)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--drive-test"): _drive_test(["south", "north"] if not "=" in a else [a.get_slice("=", 1)])
 
+func s_of(k: String, st: float) -> float:   # distance along a carriageway at a survey station
+	var a: Array = data.sta[k]; var up: bool = a[-1] > a[0]; var lo := 0; var hi := a.size() - 1
+	while hi - lo > 1:
+		var m := (lo + hi) / 2
+		if (a[m] < st) == up: lo = m
+		else: hi = m
+	return (lo + clampf((st - a[lo]) / (a[hi] - a[lo]), 0, 1)) * 10 * step
+
+func sta_of(k: String, s: float) -> float:
+	var a: Array = data.sta[k]; var f := clampf(s / step / 10, 0, a.size() - 1.001); return lerpf(a[int(f)], a[int(f) + 1], f - int(f))
+
+func lane(k: String, s: float, i: int) -> float:   # offset of lane 0 (left) to 2 (right) from the middle of the carriageway; narrow parts have two
+	var w: PackedFloat32Array = lanes[k]; var f := clampf(s / step, 0, w.size() / 3 - 1.001); var j := int(f) * 3 + i; return lerpf(w[j], w[j + 3], f - int(f))
+
 func _drive_test(ways: Array) -> void:   # godot --headless --fixed-fps 60 --path game -- --drive-test[=south|north[:0-0.5]]
 	for w in ways:   # optionally a share of the way, e.g. south:0-0.5
 		var k: String = w.get_slice(":", 0); var part: PackedStringArray = (w.get_slice(":", 1) if ":" in w else "0-1").split("-"); var m0: float = data.marks[k][0]; var span: float = data.marks[k][1] - m0; var n := m0 + span * float(part[1])
 		car.started = true; car.finished = false; car.hits = 0; car.place(k, m0 + span * float(part[0])); car.auto = true
-		var off := 0.0; var air := 0; var stuck := 0; var f := 0; var worst := 0.0; var mark := -99.0; var last := [k, 0.0, 0.0]; var lasty: float = car.global_position.y; var jolt := 0.0
-		while f < 60 * 900:
-			await get_tree().physics_frame; f += 1
+		var off := 0.0; var air := 0; var stuck := 0; var f := 0; var worst := 0.0; var mark := -99.0; var last := [k, 0.0, 0.0]; var lasty: float = car.global_position.y; var jolt := 0.0; var held := 0
+		while f < 60 * 1500:
+			await get_tree().physics_frame
+			if car.held: held += 1; continue
+			f += 1
 			if f % 6 == 0:
 				last = car.nearest()
 				if last[0] == k: worst = maxf(worst, last[2])
@@ -40,10 +62,10 @@ func _drive_test(ways: Array) -> void:   # godot --headless --fixed-fps 60 --pat
 			if car.speed < 1: stuck += 1
 			jolt = maxf(jolt, absf(car.global_position.y - lasty)); lasty = car.global_position.y
 			if f % 1800 == 0:   # no progress in 30 s: say where and what is in the way
-				if absf(last[1] - mark) < 20: print("STUCK %s at %.0f m (station %.1f), lane %d, speed %.1f, nearest traffic %s" % [k, last[1], (last[1] - data.marks.south[0]) / 50 + 1, car.lane, car.speed, car.traffic.v.filter(func(r): return r.b.global_position.distance_to(car.global_position) < 25).map(func(r): return [r.k, int(r.s), snappedf(r.off, .1), r.len, snappedf(r.v, .1)])]); break
+				if absf(last[1] - mark) < 20: print("STUCK %s at %.0f m (station %.1f), lane %d, speed %.1f, nearest traffic %s" % [k, last[1], sta_of(k, last[1]), car.lane, car.speed, car.traffic.v.filter(func(r): return r.b.global_position.distance_to(car.global_position) < 25).map(func(r): return [r.k, int(r.s), snappedf(r.off, .1), r.len, snappedf(r.v, .1)])]); break
 				mark = last[1]
 			if last[0] == k and last[1] > n: break
-		print("TEST %s: reached %.0f of %.0f m in %.0f s, bumps %d, max off-centre %.1f m, wrong side %.1f s, airborne %.1f s, stopped %.1f s, max y step %.3f m" % [k, last[1], n, f / 60.0, car.hits, worst, off, air / 60.0, stuck / 60.0, jolt])
+		print("TEST %s: stations %.0f to %.0f of %.0f in %.0f s, bumps %d, max off-centre %.1f m, wrong side %.1f s, airborne %.1f s, stopped %.1f s, waited %.1f s, max y step %.3f m" % [w, sta_of(k, m0 + span * float(part[0])), sta_of(k, last[1]), sta_of(k, n), f / 60.0, car.hits, worst, off, air / 60.0, stuck / 60.0, held / 60.0, jolt])
 	get_tree().quit()
 
 func mat(c: Color, rough := .9, tex := "", vc := false, metal := 0.0) -> StandardMaterial3D:
@@ -77,6 +99,9 @@ func _materials() -> void:
 	mats = {
 		"ground": shd("ground", {"grass": tex("grass"), "grass_n": tex("grass_n"), "dirt": tex("dirt"), "dirt_n": tex("dirt_n")}),
 		"road": shd("road", {"alb": tex("road"), "nrm": tex("road_n"), "orm": tex("road_orm"), "gain": .74}),
+		"road2": shd("road", {"alb": tex("road2"), "nrm": tex("road_n"), "orm": tex("road_orm"), "gain": .74}), "road3": shd("road", {"alb": tex("road3"), "nrm": tex("road_n"), "orm": tex("road_orm"), "gain": .74}), "roadt": shd("road", {"alb": tex("roadt"), "nrm": tex("road_n"), "orm": tex("road_orm"), "gain": .74}),
+		"water": shd("water", {"nrm": tex("dirt_n")}), "lace": cutm("lace", {"cut_far": .30}), "slow60": cutm("slow60", {"cut_far": .4}), "barsw": cutm("barsw"),
+		"rustp": mat(Color(.155, .115, .085), .7), "bamb": mat(Color(.50, .37, .18), .8), "stallc": mat(Color(.10, .26, .52), .8), "boatw": mat(Color(.13, .10, .08), .8),
 		"side": shd("road", {"alb": tex("side"), "nrm": tex("side_n"), "orm": tex("side_orm"), "wet": 0.0, "gain": .80}),
 		"lane": shd("road", {"alb": tex("lane"), "nrm": tex("lane_n"), "orm": tex("lane_orm"), "wet": 0.0, "gain": .85}),
 		"rail": mat(Color(.6, .6, .6), 1, "rail"), "kerb": pbr("kerb", {"grime": .35}), "jersey": pbr("jersey", {"grime": .35}),
@@ -98,8 +123,8 @@ func _materials() -> void:
 		"bark": mat(Color(.8, .8, .8), .95, "bark"), "bananastem": mat(Color(.25, .29, .12), .9), "pole": mat(Color(.46, .48, .49), .45, "", false, .7),
 	}
 	mats.glass.metallic_specular = .9; mats.bark.normal_enabled = true; mats.bark.normal_texture = tex("bark_n"); mats.steel.cull_mode = BaseMaterial3D.CULL_DISABLED; mats.adwall.cull_mode = BaseMaterial3D.CULL_DISABLED
-	for n in ["ad0", "ad1", "ad2", "ad3", "ad4", "ad5", "sign_nh", "sign_airport", "sign_ahead", "sign_garchuk", "sign_jalukbari", "sign_stop"]: mats[n] = mat(Color(.92, .92, .92), .55, n)
-	for n in ["sign_80", "sign_40"]: mats[n] = cutm(n)
+	for n in ["ad0", "ad1", "ad2", "ad3", "ad4", "ad5", "sign_nh", "sign_airport", "sign_ahead", "sign_garchuk", "sign_jalukbari", "sign_stop", "sign_isbt", "sign_khanapara2", "sign_jorabat", "sign_sonapur", "sign_shillong", "sign_garchuk_n", "sign_jaluk_s", "sign_saraighat", "sign_bridge", "sign_basistha", "sign_isbtbig", "sign_isbtin", "sign_campus", "sign_chev"]: mats[n] = mat(Color(.92, .92, .92), .55, n)
+	for n in ["sign_80", "sign_40", "sign_60", "sign_warn"]: mats[n] = cutm(n)
 	mats.lamp.emission_enabled = true; mats.lamp.emission = Color(.5, .48, .42); mats.tail.emission_enabled = true; mats.tail.emission = Color(.35, .01, .01)
 
 func skin(n: Node, over := {}) -> void:
@@ -127,52 +152,25 @@ func _sky() -> void:
 	sun.directional_shadow_split_1 = .07; sun.directional_shadow_split_2 = .2; sun.directional_shadow_split_3 = .48; sun.directional_shadow_fade_start = .8
 	sun.shadow_normal_bias = 1.6; sun.shadow_bias = .06; sun.shadow_blur = 2.4; sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 
-func _world() -> void:
-	var w: Node = load("res://assets/world.glb").instantiate(); add_child(w); skin(w)
+func dress(w: Node) -> void:   # materials, collisions, draw distances for a freshly loaded piece of the world
+	skin(w)
 	for c in w.find_children("*", "CollisionShape3D", true, false):
 		if c.shape is ConcavePolygonShape3D: c.shape.backface_collision = true
 	for m in w.find_children("*", "MeshInstance3D", true, false):
-		var n := String(m.name)
-		if n.begins_with("bld"): m.visibility_range_end = 1300
+		var n := String(m.name); var a := n.left(2)
+		if a == "bl": m.visibility_range_end = 1500 if n.ends_with("f") else 1700
 		elif n.begins_with("side"): m.visibility_range_end = 1000
-		elif n.begins_with("kb") or n.begins_with("fc") or n.begins_with("dk"): m.visibility_range_end = 900
-		if n.begins_with("dk"): m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if n.begins_with("hw") or n.begins_with("rp") or n.begins_with("sv") or n.begins_with("vg") or n.begins_with("dk") or n.begins_with("side") or n.begins_with("terrain"): m.layers = 2   # not drawn in the reflection
-		if n.begins_with("far") or n.begins_with("terrain"): m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-func multi(mesh: Mesh, xf: Array, vis: float, from := 0.0) -> MultiMeshInstance3D:
-	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = mesh; mm.instance_count = xf.size()
-	for i in xf.size(): mm.set_instance_transform(i, xf[i])
-	var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.visibility_range_end = vis; o.visibility_range_begin = from; add_child(o); return o
+		elif a in ["kb", "fc", "dk"]: m.visibility_range_end = 900
+		if a in ["hw", "rp", "sv", "vg", "dk", "si", "te"]: m.layers = 2   # not drawn in the reflection
+		if a in ["dk", "fa", "te", "wa"]: m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func mesh_of(n: String) -> Mesh:
+	if meshes.has(n): return meshes[n]
 	var m: Mesh = models.get_node(n).mesh.duplicate()
 	for i in m.get_surface_count():
 		var k: String = m.surface_get_material(i).resource_name
 		if mats.has(k): m.surface_set_material(i, mats[k])
-	return m
-
-func _trees() -> void:
-	var g := {}
-	for t in data.trees:
-		var k := "%d_%d_%d" % [int(t[4]), floori(t[0] / 130.0), floori(t[2] / 130.0)]
-		if not g.has(k): g[k] = []
-		g[k].append(Transform3D(Basis(Vector3.UP, fmod(t[0] * 7.3, TAU)).scaled(Vector3.ONE * t[3]), Vector3(t[0], t[1], t[2])))
-	var ms := []; var fr := []
-	for i in 5: ms.append(mesh_of("tree%d" % i)); fr.append(mesh_of("tree%dfar" % i))
-	for k in g:
-		var i := int(k.split("_")[0]); multi(ms[i], g[k], 210)
-		multi(fr[i], g[k], 500 if i == 2 else 1300, 210).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	g = {}
-	for t in data.tufts:
-		var k := "%d_%d" % [floori(t[0] / 60.0), floori(t[2] / 60.0)]
-		if not g.has(k): g[k] = []
-		var h := fmod(absf(t[0] * 13.7 + t[2] * 5.1), 1.0)
-		g[k].append(Transform3D(Basis(Vector3.UP, h * TAU).scaled(Vector3(.7 + h * .6, .35 + h * .55, .7 + h * .6)), Vector3(t[0], t[1], t[2])))
-	var tm := mesh_of("tuft")
-	for k in g: var o := multi(tm, g[k], 110); o.layers = 2; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-func car_lanes() -> Array: return preload("res://car.gd").LANES
+	meshes[n] = m; return m
 
 func dir_at(k: String, i: int) -> Vector3:
 	var p: PackedVector3Array = routes[k]; i = clampi(i, 0, p.size() - 1)
@@ -182,41 +180,25 @@ func at(k: String, s: float, off := 0.0) -> Vector3:   # off > 0 is to the right
 	var p: PackedVector3Array = routes[k]; var f := clampf(s / step, 0, p.size() - 1.001); var i := int(f)
 	return p[i].lerp(p[i + 1], f - i) + dir_at(k, i).cross(Vector3.UP).normalized() * off
 
-const VIS := {"lamp": 1100, "lamp1": 1100, "lamp1s": 700, "mast": 2200, "pole": 650, "guard": 330, "sprig": 160, "shrub": 200, "stub": 160, "wpost": 200, "dpost": 330, "fpost_tan": 260, "fpost_brown": 260, "fpost_dark": 260}
+const VIS := {"tuft": 110, "lamp": 1100, "lamp1": 1100, "lamp1s": 700, "mast": 2200, "pole": 650, "guard": 330, "sprig": 160, "shrub": 200, "stub": 160, "wpost": 200, "dpost": 330, "fpost_tan": 260, "fpost_brown": 260, "fpost_dark": 260, "tstub": 170, "tpostb": 330, "tpostw": 330, "brack": 220, "bamboo": 260, "stall": 330, "boat": 1300}
+var wire_mat: ShaderMaterial
 
-func _props() -> void:   # lamps, posts, tree guards: one MultiMesh per kind and 260 m cell
-	for n in data.props:
-		if n == "park": continue
-		var g := {}
-		for a in data.props[n]:
-			var k := "%d_%d" % [floori(a[0] / 260.0), floori(a[2] / 260.0)]
-			if not g.has(k): g[k] = []
-			g[k].append(Transform3D(Basis(Vector3.UP, a[3]).scaled(Vector3.ONE * a[4]), Vector3(a[0], a[1], a[2])))
-		for part in ([n, "sprig"] if n == "guard" else [n]):
-			var m := mesh_of(part)
-			for k in g:
-				var o := multi(m, g[k] if part == n else g[k].filter(func(t): return fmod(absf(t.origin.x * 7.7), 1.0) < .7), VIS[part])
-				if part in ["stub", "wpost", "sprig", "shrub"]: o.layers = 2
-				if part in ["stub", "sprig"]: o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-func _wires() -> void:   # sagging cables from pole to pole
-	var m := ShaderMaterial.new(); m.shader = load("res://shaders/wire.gdshader")
-	for side in data.poles:
-		var p: Array = data.poles[side]
-		for c in range(0, p.size() - 1, 6):
-			var v := PackedVector3Array()
-			for i in range(c, mini(c + 6, p.size() - 1)):
-				if p[i] == null or p[i + 1] == null: continue
-				var a := Vector3(p[i][0], p[i][1], p[i][2]); var b := Vector3(p[i + 1][0], p[i + 1][1], p[i + 1][2]); var r := ((b - a) * Vector3(1, 0, 1)).normalized().cross(Vector3.UP)
-				for w in [[-.87, 9.3, .55], [0., 9.3, .5], [.87, 9.3, .6], [-.69, 8.5, .7], [.69, 8.5, .8], [.1, 7.4, 1.2]]:
-					var o: Vector3 = r * w[0] + Vector3.UP * w[1]; var q := a + o
-					for k in range(1, 8):
-						var t := k / 7.0; var n: Vector3 = a.lerp(b, t) + o - Vector3.UP * w[2] * 4 * t * (1 - t); v.append(q); v.append(n); q = n
-			if v.is_empty(): continue
-			var ar := []; ar.resize(Mesh.ARRAY_MAX); ar[Mesh.ARRAY_VERTEX] = v; var me := ArrayMesh.new(); me.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, ar); me.surface_set_material(0, m)
-			var o := MeshInstance3D.new(); o.mesh = me; o.visibility_range_end = 420; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; o.layers = 2; add_child(o)
+func wires(to: Node3D, list: Array) -> void:   # sagging cables from pole to pole
+	if wire_mat == null: wire_mat = ShaderMaterial.new(); wire_mat.shader = load("res://shaders/wire.gdshader")
+	for c in range(0, list.size(), 6):
+		var v := PackedVector3Array()
+		for p in list.slice(c, c + 6):
+			var a := Vector3(p[0], p[1], p[2]); var b := Vector3(p[3], p[4], p[5]); var r := ((b - a) * Vector3(1, 0, 1)).normalized().cross(Vector3.UP)
+			for w in [[-.87, 9.3, .55], [0., 9.3, .5], [.87, 9.3, .6], [-.69, 8.5, .7], [.69, 8.5, .8], [.1, 7.4, 1.2]]:
+				var o: Vector3 = r * w[0] + Vector3.UP * w[1]; var q := a + o
+				for k in range(1, 8):
+					var t := k / 7.0; var n: Vector3 = a.lerp(b, t) + o - Vector3.UP * w[2] * 4 * t * (1 - t); v.append(q); v.append(n); q = n
+		if v.is_empty(): continue
+		var ar := []; ar.resize(Mesh.ARRAY_MAX); ar[Mesh.ARRAY_VERTEX] = v; var me := ArrayMesh.new(); me.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, ar); me.surface_set_material(0, wire_mat)
+		var o := MeshInstance3D.new(); o.mesh = me; o.visibility_range_end = 420; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; o.layers = 2; to.add_child(o)
 
 func baked(n: String) -> ArrayMesh:   # a whole vehicle as one mesh, one surface per material; paint takes the instance colour
+	if meshes.has("car " + n): return meshes["car " + n]
 	var by := {}; var root: Node3D = models.get_node(n); var inv := root.transform.affine_inverse()
 	for c in root.find_children("*", "MeshInstance3D", true, false):
 		var x: Transform3D = c.transform; var q: Node = c.get_parent()
@@ -227,22 +209,23 @@ func baked(n: String) -> ArrayMesh:   # a whole vehicle as one mesh, one surface
 			by[k].append_from(c.mesh, i, x)
 	var out := ArrayMesh.new(); var pt := car_paint(Color.WHITE); pt.vertex_color_use_as_albedo = true
 	for k in by: by[k].set_material(pt if k == "paint" else mats.get(k)); out = by[k].commit(out)
-	return out
+	meshes["car " + n] = out; return out
 
-func _parked() -> void:
-	var kinds := ["hatch", "bike", "sedan", "van", "auto", "erick", "pickup", "truck"]; var size := {"hatch": Vector3(1.75, 1.5, 3.9), "bike": Vector3(.7, 1.1, 1.9), "sedan": Vector3(1.8, 1.5, 4.4), "van": Vector3(1.75, 2.1, 5.0), "auto": Vector3(1.35, 1.8, 2.6), "erick": Vector3(1.05, 1.8, 2.7), "pickup": Vector3(1.7, 1.9, 4.6), "truck": Vector3(2.5, 3.0, 8.6)}
-	var g := {}; var body := StaticBody3D.new(); body.collision_layer = 4; body.collision_mask = 0; add_child(body)
-	for a in data.props.get("park", []):
-		var k := "%d_%d_%d" % [int(a[4]), floori(a[0] / 400.0), floori(a[2] / 400.0)]; var x := Transform3D(Basis(Vector3.UP, a[3]), Vector3(a[0], a[1], a[2]))
+const PARK := [["hatch", Vector3(1.75, 1.5, 3.9)], ["bike", Vector3(.7, 1.1, 1.9)], ["sedan", Vector3(1.8, 1.5, 4.4)], ["van", Vector3(1.75, 2.1, 5.0)], ["auto", Vector3(1.35, 1.8, 2.6)], ["erick", Vector3(1.05, 1.8, 2.7)], ["pickup", Vector3(1.7, 1.9, 4.6)], ["truck", Vector3(2.5, 3.0, 8.6)], ["bus", Vector3(2.5, 3.1, 10.2)], ["container", Vector3(2.5, 3.9, 8.8)]]
+
+func parked(to: Node3D, list: Array) -> void:   # each: x, y, z, yaw, kind, colour
+	if list.is_empty(): return
+	var g := {}; var body := StaticBody3D.new(); body.collision_layer = 4; body.collision_mask = 0; to.add_child(body)
+	for a in list:
+		var x := Transform3D(Basis(Vector3.UP, a[3]), Vector3(a[0], a[1], a[2])); var k := int(a[4]); var z: Vector3 = PARK[k][1]
 		if not g.has(k): g[k] = []
-		g[k].append(x); var c := CollisionShape3D.new(); c.shape = BoxShape3D.new(); c.shape.size = size[kinds[int(a[4])]]; c.transform = x; c.position.y += c.shape.size.y / 2; body.add_child(c)
-	var ms := {}
+		g[k].append(x); var c := CollisionShape3D.new(); c.shape = BoxShape3D.new(); c.shape.size = z; c.transform = x; c.position.y += z.y / 2; body.add_child(c)
 	for k in g:
-		var n: String = kinds[int(k.split("_")[0])]
-		if not ms.has(n): ms[n] = baked(n)
-		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = ms[n]; mm.instance_count = g[k].size()
-		for i in g[k].size(): mm.set_instance_transform(i, g[k][i]); mm.set_instance_color(i, PAINT[int(absf(g[k][i].origin.x * 3.7)) % PAINT.size()].srgb_to_linear())
-		var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.visibility_range_end = 380; add_child(o)
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = baked(PARK[k][0]); mm.instance_count = g[k].size(); var pal: Array = BUSES if k == 8 else LORRY if k in [7, 9] else PAINT
+		for i in g[k].size(): mm.set_instance_transform(i, g[k][i]); mm.set_instance_color(i, pal[int(absf(g[k][i].origin.x * 3.7 + g[k][i].origin.z * 1.3)) % pal.size()].srgb_to_linear())
+		var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.visibility_range_end = 700 if k > 6 else 420; to.add_child(o)
+const BUSES := [Color(.93, .93, .90), Color(.88, .70, .16), Color(.10, .35, .62), Color(.92, .92, .92), Color(.75, .12, .10), Color(.10, .45, .30), Color(.90, .55, .12)]
+const LORRY := [Color(.85, .50, .08), Color(.60, .10, .08), Color(.12, .30, .50), Color(.62, .22, .10), Color(.80, .78, .70)]
 const PAINT := [Color(.93, .93, .92), Color(.90, .90, .90), Color(.72, .74, .76), Color(.92, .92, .90), Color(.12, .13, .15), Color(.16, .30, .58), Color(.55, .07, .08), Color(.40, .42, .44)]
 
 func fx_exhaust(on: Node3D, at_: Vector3) -> void:

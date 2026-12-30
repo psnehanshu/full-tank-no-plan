@@ -10,6 +10,7 @@ window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 [importer_defaults]
 texture={"mipmaps/generate":true,"compress/mode":1,"compress/lossy_quality":0.86,"detect_3d/compress_to":0}
+scene={"meshes/ensure_tangents":false,"meshes/generate_lods":false,"meshes/create_shadow_meshes":false}
 [physics]
 common/physics_interpolation=true
 [rendering]

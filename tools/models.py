@@ -292,5 +292,27 @@ for i in range(5):
 veg('sprig',g.V,g.F,g.U,g.N,g.C,g.M,['leaf'])
 simple('stub',['steelp'],lambda bm:pole(bm,.32,.035,.035));simple('wpost',['steelp'],lambda bm:box(bm,(0,0,.42),(.12,.12,.90),0));simple('dpost',['dgreen'],lambda bm:box(bm,(0,0,.27),(.24,.10,.55),0))
 for k in('tan','brown','dark'):simple('fpost_'+k,['f'+k],lambda bm:box(bm,(0,0,.62),(.10,.10,1.24),0))
+simple('tstub',['steelp'],lambda bm:box(bm,(0,0,.42),(.05,.05,.84),0))                  # spikes along the top chord of the old bridge
+for k,c in(('b','fdark'),('w','roofw')):simple('tpost'+k,[c],lambda bm:(box(bm,(0,0,.93),(.11,.11,1.86),0),tube(bm,(0,0,1.84),(.33,0,2.24),.055,0,4)))
+def brack(bm):   # curved bracket on the parapet of the new bridge, carrying two pipes
+    p=[(0,0,-.04),(-.04,0,.14),(-.14,0,.28),(-.16,0,.44),(-.26,0,.58)]
+    for a,b in zip(p,p[1:]):tube(bm,a,b,.085,0,6)
+    box(bm,(0,0,.0),(.20,.26,.05),0)
+simple('brack',['rustp'],brack);simple('bamboo',['bamb'],lambda bm:pole(bm,1.25,.04,.035))
+def stall(bm):   # tea stall under a tarpaulin
+    for x in(-1.2,1.2):
+        for y in(-.9,.9):pole(bm,2.15,.03,.03,1,x,y)
+    box(bm,(0,-.55,.45),(2.3,.6,.9),1);box(bm,(0,-.55,.93),(2.4,.72,.05),2);loft(bm,[(-1.35,1.45,1.4,2.02,2.06),(0,1.45,1.4,2.44,2.48),(1.35,1.45,1.4,2.06,2.10)],0)
+    for x in(-.7,-.2,.35,.8):box(bm,(x,-.55,1.08),(.28,.3,.26),3)
+    box(bm,(0,.75,.36),(1.7,.3,.06),1)
+    for x in(-.7,.7):box(bm,(x,.75,.17),(.06,.26,.34),1)
+simple('stall',['stallc','stick','roofw','yellow'],stall)
+def boat(bm):   # country boat with a bamboo hood
+    S_=[(-5.2,.12,.35,.62,1.15),(-4.2,.40,.72,.10,.82),(-2.,.62,1.02,-.12,.62),(1.5,.62,1.02,-.12,.62),(4.,.36,.70,.10,.86),(5.4,.08,.26,.72,1.30)];loft(bm,S_,0);n=8;R=[]
+    for y in(-2.2,.4):R.append([bm.verts.new((math.cos(math.pi*k/n)*.98,y,.60+math.sin(math.pi*k/n)*1.05)) for k in range(n+1)])
+    for k in range(n):bm.faces.new((R[0][k],R[1][k],R[1][k+1],R[0][k+1])).material_index=1
+    for r in R:bm.faces.new(r).material_index=2
+    box(bm,(0,2.6,.60),(1.3,1.8,.05),1)
+simple('boat',['boatw','bamb','dark'],boat)
 bpy.ops.export_scene.gltf(filepath=OUT+'/models.glb',export_format='GLB',export_yup=True,export_vertex_color='ACTIVE')
 print('models ok',{o.name:len(o.data.polygons) for o in bpy.data.objects if o.type=='MESH' and '_w' not in o.name})

@@ -20,23 +20,27 @@ def save(name,alb,h,rough,metal=0,strength=2.,q=90,cav=9):
 C=lambda *c:np.array(c,float)
 mix=lambda a,b,t:a*(1-t[...,None])+b*t[...,None]
 # --- asphalt: 3 lanes and shoulders, 1 tile = 13.5 m wide x 12 m long.  u = 0 is the outer (left) edge
-n=1024;RW=13.5;d,e,i=cells(n,60000);tone=rng.random(60000)[i];big=fbm(n,2.4,1);fine=fbm(n,.8,8)
-h=np.clip(1-d/3,0,1)*.35+fine*.3;a=mix(np.ones((n,n,1))*C(.415,.41,.40),C(.52,.51,.49),np.clip(tone*1.3-.35,0,1)*np.clip(1-d/3.,0,1))
-a*=(.94+.13*big)[...,None];u=(np.arange(n)+.5)/n;X=np.broadcast_to(u,(n,n));ro=.93-.08*fine;LN=[2.4+1.75,2.4+5.25,2.4+8.75]
-for c in LN:
-    for o in(-.85,.85):w=np.exp(-((X-(c+o)/RW)/.024)**2);a*=(1-.07*w)[...,None];ro=ro-.06*w;h=h-.04*w   # tyre tracks
-    w=np.exp(-((X-c/RW)/.018)**2)*(.4+fbm(n,2,2));a*=(1-.12*w)[...,None]                                 # drip line
-_,e2,_=cells(n,22);wx=map_coordinates(e2,[(np.mgrid[:n,:n][0]+(fbm(n,2,3)-.5)*90)%n,(np.mgrid[:n,:n][1]+(fbm(n,2,3)-.5)*90)%n],order=1,mode='wrap')
-cr=np.clip(1-wx/1.6,0,1)*(fbm(n,2.2,1)>.60);a*=(1-.42*cr)[...,None];h=h-cr*.6
-for x0,y0,w0,h0 in((.30,.55,.10,.2),(.70,.12,.09,.14)):
-    m=np.zeros((n,n));m[int(y0*n):int((y0+h0)*n),int(x0*n):int((x0+w0)*n)]=1;m=gf(m,1.5);a=a*(1-m*.12)[...,None];h=h+m*.1
-wear=fbm(n,1.6,4)
-def line(x,w,y0=0,y1=1,k=1.):
-    global a,ro,h
-    m=((np.abs(X-x/RW)<w/2/RW)&(np.arange(n)[:,None]/n>=y0)&(np.arange(n)[:,None]/n<y1)).astype(float);m=gf(m,.7)*np.clip((wear-.27)*7,0,1)*k;a=mix(a,C(.86,.85,.80),m*.92);ro=ro-.12*m;h=h+m*.08
-line(2.4,.15);line(12.9,.15,k=.85);line(5.9,.14,0,.26);line(9.4,.14,0,.26)
-dust=np.clip(np.maximum((1.9-X*RW)/1.5,(X*RW-12.75)/.6),0,1)*(.45+.9*fbm(n,1.8,3));a=mix(a,C(.60,.53,.42),np.clip(dust,0,1)*.85)
-save('road',a,h,ro,strength=2.0)
+n=1024;ST_=(cells(n,60000),rng.random(60000),fbm(n,2.4,1),fbm(n,.8,8),cells(n,22)[1],[fbm(n,2,3) for _ in range(2)],fbm(n,2.2,1),fbm(n,1.6,4),fbm(n,1.8,3),fbm(n,2,2))
+def asphalt(nm,RW,LN,solid,dash,edge,maps,k=1.):   # width in metres, lane centres, painted lines, dust at both edges
+    (d,e,i),t_,big,fine,e2,(w1,w2),cm,wear,du,dp=ST_;tone=t_[i]
+    h=np.clip(1-d/3,0,1)*.35+fine*.3;a=mix(np.ones((n,n,1))*C(.415,.41,.40)*k,C(.52,.51,.49)*k,np.clip(tone*1.3-.35,0,1)*np.clip(1-d/3.,0,1))
+    a*=(.94+.13*big)[...,None];X=np.broadcast_to((np.arange(n)+.5)/n,(n,n));ro=.93-.08*fine
+    for c in LN:
+        for o in(-.85,.85):w=np.exp(-((X-(c+o)/RW)*RW/.324)**2);a*=(1-.07*w)[...,None];ro=ro-.06*w;h=h-.04*w   # tyre tracks
+        w=np.exp(-((X-c/RW)*RW/.243)**2)*(.4+dp);a*=(1-.12*w)[...,None]                                       # drip line
+    wx=map_coordinates(e2,[(np.mgrid[:n,:n][0]+(w1-.5)*90)%n,(np.mgrid[:n,:n][1]+(w2-.5)*90)%n],order=1,mode='wrap')
+    cr=np.clip(1-wx/1.6,0,1)*(cm>.60);a*=(1-.42*cr)[...,None];h=h-cr*.6
+    for x0,y0,w0,h0 in((.30,.55,.10,.2),(.70,.12,.09,.14)):
+        m=np.zeros((n,n));m[int(y0*n):int((y0+h0)*n),int(x0*n):int((x0+w0)*n)]=1;m=gf(m,1.5);a=a*(1-m*.12)[...,None];h=h+m*.1
+    for x,w,y1,q in [(x,.15,1,q) for x,q in solid]+[(x,.14,.26,1.) for x in dash]:
+        m=((np.abs(X-x/RW)<w/2/RW)&(np.arange(n)[:,None]/n<y1)).astype(float);m=gf(m,.7)*np.clip((wear-.27)*7,0,1)*q;a=mix(a,C(.86,.85,.80),m*.92);ro=ro-.12*m;h=h+m*.08
+    dust=np.clip(np.maximum((edge[0]-X*RW)/(edge[0]*.8),(X*RW-RW+edge[1])/(edge[1]*.8)),0,1)*(.45+.9*du);a=mix(a,C(.60,.53,.42),np.clip(dust,0,1)*.85)
+    if maps:save(nm,a,h,ro,strength=2.0)
+    else:Image.fromarray((np.clip(a,0,1)*255+.5).astype('u1')).save(f'{O}/{nm}.png')
+asphalt('road',13.5,[4.15,7.65,11.15],[(2.4,1.),(12.9,.85)],[5.9,9.4],(1.9,.75),True)      # u = 0 is the outer (left) edge
+asphalt('road3',12.6,[2.6,6.2,9.8],[(.75,1.),(11.9,.9)],[4.4,8.0],(.7,.6),False,1.04)       # new Saraighat bridge
+asphalt('road2',10.,[3.15,6.75],[(1.3,.9),(8.9,.85)],[4.95],(1.1,.9),False)                 # two lanes
+asphalt('roadt',7.6,[1.95,5.55],[(.35,.7)],[3.75],(.5,.5),False,.86)                         # old truss bridge
 # --- side roads and lanes
 n=512
 for nm,base in(('side',C(.44,.425,.40)),('lane',C(.50,.46,.40))):
@@ -132,9 +136,9 @@ for k in range(16):v=rng.integers(120,960);s=rng.choice([-1,1]);dr.polygon([(256
 dr.line([(256,1024),(256,10)],fill=(176,190,96,255),width=13);fin(im,'banana',(100,138,44),256)
 im=Image.new('RGBA',(1024,512),(0,0,0,0));dr=ImageDraw.Draw(im)
 for k in range(230):
-    x=rng.uniform(60,964);H=rng.uniform(150,470)*(1-.45*abs(x-512)/512);b=rng.normal(0,70);w=rng.uniform(4,8);c=C(112,112,60)*rng.uniform(.6,1.15)+C(rng.uniform(0,40),rng.uniform(0,18),0)
+    x=rng.uniform(60,964);H=rng.uniform(150,470)*(1-.45*abs(x-512)/512);b=rng.normal(0,70);w=rng.uniform(4,8);c=C(112,134,58)*rng.uniform(.7,1.2)+C(rng.uniform(0,40),rng.uniform(0,18),0)
     dr.polygon([(x-w,512),(x+w,512),(x+b*.4+w*.6,512-H*.6),(x+b,512-H),(x+b*.4-w*.6,512-H*.6)],fill=tuple(int(v) for v in c)+(255,))
-fin(im,'tuft',(84,100,38),512)
+fin(im,'tuft',(92,114,44),512)
 # --- highway furniture. image x = up the profile, image y = along the road
 def stripes(w,h_,L,seg,k0,k1,dirt):
     y=np.arange(h_)[:,None]/h_*L;x=np.arange(w)[None]/w;s=np.broadcast_to((np.floor(y/seg)%2),(h_,w));s=gf(s,(1.,0),mode='wrap');b=fbm(w,2,2,h_);f=fbm(w,.9,6,h_);wr=np.clip((b-.60)*6,0,1)
@@ -165,8 +169,8 @@ def txt(rows):   # letters are stretched along the road, as painted ones are
         for c in range(3):
             l=Image.new('L',(400,170),0);ImageDraw.Draw(l).text((200,85),r,fill=255,font=F,anchor='mm',stroke_width=5);l=l.crop(l.getbbox()).resize((230 if len(r)>2 else 150,int(760/len(rows))),Image.LANCZOS);x=170+c*340-l.width//2;y=int(1024*(j+.5)/len(rows)-l.height/2);im.paste(Image.composite(Image.new('RGB',l.size,(0,255,0)),im.crop((x,y,x+l.width,y+l.height)),l),(x,y))
     return im.resize((512,512),Image.LANCZOS)
-paint('slow1',txt(['GO']),[(.68,.17,.18),(.80,.77,.73)]);paint('slow',txt(['GO','SLOW']),[(.68,.17,.18),(.80,.77,.73)])
-im=Image.new('RGB',(256,256));ImageDraw.Draw(im).rectangle((0,0,255,26),fill=(255,0,0));paint('bars',im,[(.86,.62,.16)],.2)
+paint('slow60',txt(['60']),[(.68,.17,.18),(.80,.77,.73)]);paint('slow1',txt(['GO']),[(.68,.17,.18),(.80,.77,.73)]);paint('slow',txt(['GO','SLOW']),[(.68,.17,.18),(.80,.77,.73)])
+im=Image.new('RGB',(256,256));ImageDraw.Draw(im).rectangle((0,0,255,26),fill=(255,0,0));paint('bars',im,[(.86,.62,.16)],.2);paint('barsw',im,[(.86,.85,.80)],.2)
 im=Image.new('RGB',(512,512));dr=ImageDraw.Draw(im)
 for k in range(-2,4):dr.line([(0,k*256),(512,k*256+512)],fill=(255,0,0),width=20);dr.line([(512,k*256),(0,k*256+512)],fill=(255,0,0),width=20)
 paint('hatch',im,[(.84,.72,.50)],.22);im=Image.new('RGB',(512,512));dr=ImageDraw.Draw(im)
@@ -175,4 +179,8 @@ for x in(8,503):dr.line([(x,0),(x,512)],fill=(255,0,0),width=16)
 paint('gore',im,[(.86,.85,.80)],.2)
 # --- green shade net
 n=256;b=fbm(n,2.2,1);f=gf(rng.normal(size=(n,n)),(14,1.2),mode='wrap');f=f/f.std();alpha('net',np.ones((n,n,1))*C(.05,.23,.18)*(.7+.5*b+.12*f)[...,None],np.where((fbm(n,.4,30)>.27),1.,0.))
+# --- laced steel members (battens between two channels), and a flat colour for joints
+w=128;hh=512;im=Image.new('L',(w*2,hh*2));dr=ImageDraw.Draw(im)
+for k in range(-1,9):y=k*128;dr.line([(20,y),(236,y+64)],fill=255,width=15);dr.line([(236,y+64),(20,y+128)],fill=255,width=15)
+dr.rectangle((0,0,34,hh*2),fill=255);dr.rectangle((221,0,255,hh*2),fill=255);al=np.asarray(im.resize((w,hh),Image.LANCZOS))/255.;b=fbm(w,2,2,hh);r_=np.clip((b-.60)*5,0,1);alpha('lace',mix(np.ones((hh,w,1))*C(.70,.71,.70)*(.82+.32*b)[...,None],C(.40,.27,.18),r_*.7),al)
 print('pbr textures ok')

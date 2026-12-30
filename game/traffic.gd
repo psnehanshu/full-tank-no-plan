@@ -27,14 +27,14 @@ func _ready() -> void:
 		main.skin(m, ov); add_child(b)
 		if k in ["truck", "bus", "tanker", "container"]: main.fx_exhaust(b, Vector3(.9, .6, 4.4 if k == "truck" else 5.2))
 		var slow: bool = k in ["auto", "erick", "truck", "bus", "tanker", "container"]; var ln := 0 if two or (slow and rng.randf() < .75) else 1 if slow or rng.randf() < .6 else 2
-		var r := {"b": b, "k": "south" if i % 2 == 0 else "north", "s": 0.0, "v": 0.0, "vm": q[0] * rng.randf_range(.85, 1.15), "off": main.car_lanes()[ln] + (rng.randf_range(-1.6, .4) if two else 0.0), "ln": ln, "len": q[1], "wd": q[2], "stop": 0.0, "gap": 999.0, "gv": 0.0, "w": m.find_children("*_w*", "MeshInstance3D", true, false)}
+		var r := {"b": b, "k": "south" if i % 2 == 0 else "north", "s": 0.0, "v": 0.0, "vm": q[0] * rng.randf_range(.85, 1.15), "jit": rng.randf_range(-1.2, .4) if two else 0.0, "off": 0.0, "fwd": 0.0, "ln": ln, "len": q[1], "wd": q[2], "stop": 0.0, "gap": 999.0, "gv": 0.0, "w": m.find_children("*_w*", "MeshInstance3D", true, false)}
 		b.set_meta("veh", r); v.append(r)
 	for i in v.size():
-		v[i].s = main.data.marks.south[0] + 90.0 + i * 24; v[i].v = v[i].vm
-		if v[i].k == "north": v[i].s = main.routes.north.size() * main.step - v[i].s
+		v[i].s = main.car.along(v[i].k)[0] + (90.0 + i * 24) * (1 if v[i].k == "south" else -1); v[i].v = v[i].vm
 		put(v[i]); v[i].b.reset_physics_interpolation()
 
 func put(r: Dictionary) -> void:
+	r.off = main.lane(r.k, r.s, r.ln) + r.jit; r.fwd = main.lane(r.k, r.s + 35, r.ln) + r.jit   # now, and where the lane will be a little further on
 	var i := int(r.s / main.step); var a: Vector3 = main.at(r.k, r.s - r.len * .35, r.off); var b: Vector3 = main.at(r.k, r.s + r.len * .35, r.off)
 	if a.distance_squared_to(b) < .5: b = a + main.dir_at(r.k, i)
 	r.b.global_transform = Transform3D(Basis.looking_at(b - a, Vector3.UP), (a + b) / 2)
@@ -50,22 +50,24 @@ func clear_beside(k: String, s: float, off: float) -> bool:
 		if r.k == k and absf(r.off - off) < 1.5 and r.s > s - 16 - r.v and r.s < s + 9 + r.len / 2: return false
 	return true
 
-func gap_ahead(k: String, s: float, off: float) -> float:
+func gap_ahead(k: String, s: float, off: float, fwd := 1e9) -> float:
 	var g := 999.0
 	for r in v:
-		if r.k == k and absf(r.off - off) < 2.3 and r.s > s: g = minf(g, r.s - s - r.len / 2)
+		if r.k == k and (absf(r.off - off) < 2.3 or absf(r.fwd - fwd) < 2.0) and r.s > s: g = minf(g, r.s - s - r.len / 2)
 	return g
 
 func _physics_process(dt: float) -> void:
 	var c: Node3D = main.car
+	if c.held: return
 	var ps := {"south": c.along("south")[0], "north": c.along("north")[0]}; tick += 1
 	for j in v.size():
 		var r: Dictionary = v[j]; var n: float = main.routes[r.k].size() * main.step; var gap: float = r.gap - (r.v - r.gv) * dt; r.gap = gap
 		if (tick + j) % 4 == 0:   # look for the vehicle ahead in turns, coast on the last reading in between
 			gap = 999.0; r.gv = 0.0
 			for o in v:
-				if o.k == r.k and o.s > r.s and o.s < r.s + 90 and absf(o.off - r.off) < 1.9:
+				if o.k == r.k and o.s > r.s and o.s < r.s + 90 and minf(absf(o.off - r.off), absf(o.fwd - r.fwd)) < 1.9:
 					var g: float = o.s - r.s - (o.len + r.len) / 2
+					if absf(o.off - r.off) >= 1.9: g = maxf(g, 3 + o.v * .7)   # lanes about to merge: fall back behind, do not stop dead
 					if g < gap: gap = g; r.gv = o.v
 			r.gap = gap
 		var rel: Vector3 = r.b.global_transform.basis.inverse() * (c.global_position - r.b.global_position)
@@ -76,12 +78,12 @@ func _physics_process(dt: float) -> void:
 		for w in r.w: w.rotate_object_local(Vector3.RIGHT, -r.v * dt / (.30 if r.len < 3 else .4))
 		var d: float = r.s - ps[r.k]; var jump := false
 		if r.s > n - 8 or absf(d) > 560:
-			for tr in 6:
+			for tr in 8:
 				var t: float = ps[r.k] + (1 if rng.randf() < .7 else -1) * rng.randf_range(300, 540)
-				if t < 10 or t > n - 30: continue
+				if t < 10 or t > n - 60: continue
 				var ok := true
 				for o in v:
-					if o != r and o.k == r.k and absf(o.off - r.off) < 2.4 and absf(o.s - t) < 20: ok = false
+					if o != r and o.k == r.k and absf(o.s - t) < 20: ok = false
 				if ok: r.s = t; r.v = r.vm; jump = true; break
 			if not jump and r.s > n - 8: r.s = 12.0; r.v = 0.0; jump = true
 		put(r)

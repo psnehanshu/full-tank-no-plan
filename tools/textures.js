@@ -18,6 +18,7 @@ const rail='<div style="position:relative;width:128px;height:128px;background:#7
 const kerb='<div style="width:128px;height:32px;background:linear-gradient(#f2c510 0 50%,#1c1c1c 50%)"></div>';
 const ground=`<div style="position:relative;width:512px;height:512px;background:#e8e8e8;overflow:hidden">${spk(512,512,9000,.22)}</div>`;
 const sg=(rows,w=1024,h=320)=>`<div style="width:${w}px;height:${h}px;box-sizing:border-box;background:#0a6b3d;border:10px solid #fff;outline:6px solid #0a6b3d;outline-offset:-6px;color:#fff;font:700 74px/1.25 B,Arial;display:flex;flex-direction:column;justify-content:center;padding:0 40px">${rows.map(r=>`<div style="display:flex;justify-content:space-between"><span>${r[0]}</span><span>${r[1]}</span></div><div style="font:700 36px/1.2 Arial;opacity:.95">${r[2]}</div>`).join('')}</div>`;
+const blu=rows=>`<div style="width:640px;height:320px;box-sizing:border-box;background:#174f8f;border:9px solid #fff;color:#fff;font:700 92px/1.3 B,Arial;display:flex;flex-direction:column;justify-content:center;padding:0 38px">${rows.map((r,i)=>`<div style="display:flex;justify-content:space-between;${i?'font:700 58px/1.2 Arial':''}"><span>${r[0]}</span><span>${r[1]}</span></div>`).join('')}</div>`;
 const cir=n=>`<div style="width:300px;height:300px;box-sizing:border-box;border-radius:50%;background:#fff;border:38px solid #c8161d;color:#111;font:700 130px/224px Arial;text-align:center">${n}</div>`;
 // invented hoardings, no real brands
 const ad=(bg,big,small,c,ex='',w=800,h=720)=>`<div style="position:relative;width:${w}px;height:${h}px;overflow:hidden;background:${bg};color:${c}">${ex}<div style="position:absolute;left:0;right:0;top:${h*.10}px;text-align:center;font:700 ${w*.11}px/1.25 B,Arial">${big}</div><div style="position:absolute;left:0;right:0;bottom:${h*.05}px;text-align:center;font:700 ${w*.055}px/1.3 B,Arial">${small}</div></div>`;
@@ -35,6 +36,20 @@ const T={ad0:ad('linear-gradient(#0d5a36,#1f8a4c)','লুইত চাহ','স
  sign_airport:sg([['বৰঝাৰ বিমানবন্দৰ','↖','Airport'],['গড়চুক','↑','Garchuk']]),
  sign_ahead:sg([['বড়াগাঁও','↑','Boragaon'],['খানাপাৰা','↑','Khanapara']]),
  sign_jalukbari:sg([['জালুকবাৰী','↑','Jalukbari'],['শৰাইঘাট দলং','↑','Saraighat Bridge']]),
+ sign_isbt:sg([['আন্তঃৰাজ্যিক বাছ আস্থান','↑','ISBT']]),
+ sign_khanapara2:sg([['খানাপাৰা','↑','Khanapara'],['শ্বিলং','↑','Shillong']]),
+ sign_jorabat:blu([['জোৰাবাট','09'],['Jorabat','']]),sign_sonapur:blu([['সোণাপুৰ','20'],['Sonapur','']]),sign_shillong:blu([['শ্বিলং','88'],['Shillong','']]),
+ sign_garchuk_n:blu([['গড়চুক','11'],['Garchuk','']]),
+ sign_jaluk_s:sg([['জালুকবাৰী','↑','Jalukbari'],['খানাপাৰা','↑','Khanapara']]),
+ sign_saraighat:sg([['শৰাইঘাট দলং','↑','Saraighat Bridge'],['আমিনগাঁও','↑','Amingaon']]),
+ sign_bridge:sg([['শৰাইঘাট দলং','','Saraighat Bridge'],['ব্ৰহ্মপুত্ৰ','','River Brahmaputra']],1024,568),
+ sign_basistha:sg([['খানাপাৰা','↗','Khanapara'],['বশিষ্ঠ','←','Basistha']],900,1000),
+ sign_isbtbig:`<div style="width:1320px;height:288px;box-sizing:border-box;background:#f4f1e6;color:#123a78;text-align:center;font:700 118px/1.2 B,Arial;padding-top:14px">আন্তঃৰাজ্যিক বাছ আস্থান<div style="font:700 78px/1.1 Arial;letter-spacing:6px">ISBT GUWAHATI</div></div>`,
+ sign_isbtin:`<div style="width:1200px;height:150px;background:#1d4a8c;color:#fff;font:700 84px/150px B,Arial;text-align:center">আন্তঃৰাজ্যিক বাছ আস্থান · ISBT</div>`,
+ sign_campus:`<div style="width:1000px;height:122px;background:#efe6d2;color:#6b2415;font:700 72px/122px B,Arial;text-align:center">বিশ্ববিদ্যালয় চৌহদ</div>`,
+ sign_60:cir(60),
+ sign_warn:`<div style="width:300px;height:300px;position:relative"><svg width=300 height=300><path d="M150 14 290 272H10z" fill="#fff" stroke="#c8161d" stroke-width=30 stroke-linejoin=round /><path d="M150 100v88M150 210v18" stroke="#111" stroke-width=20 /></svg></div>`,
+ sign_chev:`<div style="width:240px;height:600px;background:#f2b90c;position:relative"><svg width=240 height=600>${[0,1,2].map(i=>`<path d="M30 ${40+i*185}h90l90 80-90 80H30l90-80z" fill="#111"/>`).join('')}</svg></div>`,
  sign_nh:sg([['ৰাষ্ট্ৰীয় ঘাইপথ ২৭','','National Highway 27'],['গুৱাহাটী','','Guwahati']]),
 };
 (async()=>{const b=await chromium.launch(),p=await b.newPage({viewport:{width:1100,height:600},deviceScaleFactor:2});

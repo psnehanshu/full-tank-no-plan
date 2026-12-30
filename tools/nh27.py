@@ -1,24 +1,61 @@
-"""What the road looks like, written down station by station (one station every 50 m, 1 = Jalukbari flyover, 149 = Garchuk flyover).
-Observed from street-level photos; only measurements and descriptions are kept here, no imagery."""
-LIFT=[(-9,7),(1,7),(7.8,7),(13.2,0),(89.6,0),(92.6,6.4),(107.2,6.4),(110,0),(138.7,0),(141.6,6.4),(170,6.4)]   # deck height above ground
-OPENINGS=[(6.9,8.1),(99.7,101.2),(148.6,150.2)]                                                                       # roads pass underneath here
-MEDIAN=[(-9,.55),(8.3,.55),(9.3,2.4),(13.3,2.4),(14.3,.8),(15.6,1.4),(16.6,2.1),(32.0,2.1),(33.2,.55),(170,.55)]     # half width
-SERVICE_L=[(-9,13.6),(15.4,58.5),(62.9,170)]                                                                       # service roads
-SERVICE_R=[(-9,13.2),(16.4,170)]
-# edge treatments: (from, to, kind)
-LEFT=[(-9,12.7,'jersey pipe'),(12.9,14.7,'jersey'),(15.9,20.1,'jersey'),(20.2,23.4,'kerb'),(23.5,25,'jersey'),(25,28.6,'kerb'),(28.6,32.3,'kerb wbeam'),(32.3,57,'kerb'),(57,57.8,'kerb hoard'),
- (58.9,62.6,'jersey'),(62.6,71.4,'kerb'),(73.3,74.9,'jersey'),(74.9,89.2,'kerb'),(89.2,90.6,'kerb wbeam'),(90.6,109.5,'jersey panel'),(109.5,111.7,'kerb wbeam'),(112.8,137.3,'kerb'),(138.7,139.8,'kerb wbeam'),(139.8,170,'jersey panel')]
-MID=[(-9,3.4,'faded'),(3.4,8.5,'faded pipe'),(9.6,13.4,'planted trees'),(13.4,14.7,'planted posts'),(16,17,'planted fence'),(17,22.4,'planted guards'),(22.4,28.2,'planted guards wbeamR'),(28.2,32.4,'planted guards'),
- (33,36.4,'plain'),(36.4,58,'jersey railing tan'),(58,75,'jersey railing brown'),(75,89.5,'jersey railing dark'),(89.5,110.7,'jersey posts'),(110.7,138.7,'jersey railing dark'),(138.7,170,'jersey posts')]
-RIGHT=[(-9,12.6,'jersey pipe'),(16.4,36,'jersey'),(36,89.4,'kerb'),(90.6,109.5,'jersey panel'),(110.5,137.6,'kerb'),(139.8,170,'jersey panel')]
-WATER=[(41.4,42.6),(46.7,51.8),(74.6,76),(6,6.6)]                       # standing water along the left kerb
-GUARDS=[(20.2,23.4,.6),(25,28.6,.5),(37.5,56,1.),(63.5,71,1.),(74.9,87,1.),(113.3,137,.9)]   # green tree guards on the left verge, density
-FOREST=[(9.5,14.2,'R'),(43.6,45,'L'),(50,63,'L')]                        # trees or a wooded hill right beside the road
-GANTRY=[(9.85,'S','green',['sign_nh','sign_airport']),(16.55,'S','green',['sign_garchuk','sign_ahead']),(16.75,'N','blue',['sign_jalukbari'])]   # station, carriageway, frame colour, boards
-SIGNS=[(13.45,'M','board'),(85.7,'L','board'),(86.35,'L','blue'),(106.6,'L','s80'),(135.4,'L','s40')]
+"""What the road looks like, written down station by station: one station every 50 m, 1 = Jalukbari flyover, 149 = Garchuk
+flyover, 173-184 = ISBT flyover, 370 = Khanapara; -17 to -50 = the Saraighat bridges, -64 = Amingaon.
+Observed from street-level photos; only measurements and descriptions are kept here, no imagery.
+L is the carriageway driven from Amingaon towards Khanapara, R the one driven back."""
+K=148                                                                     # photo k of the Garchuk-Khanapara survey is station K+k
+B=lambda b:-16.35-.9976*b                                                 # photo b of the bridge survey, driven north
+sh=lambda l:[(a[0]+K,a[1]+K)+tuple(a[2:]) for a in l];s1=lambda l:[(a[0]+K,)+tuple(a[1:]) for a in l]
+# ---------- heights.  deck above ground; the two carriageways part company at ISBT
+_a=[(-70,0),(-2.7,0),(.9,6.7),(1.8,7),(7.8,7),(13.2,0),(89.6,0),(92.6,6.4),(107.2,6.4),(110,0),(138.7,0),(141.6,6.4)]+s1([(9.3,6.4),(12.2,0)])
+_c=s1([(73.4,0),(76.2,6.4),(90.8,6.4),(93.6,0),(119.6,0),(122.5,6.4),(134.6,6.4),(137.4,0),(170.6,0),(173.6,6.4),(200.8,6.4),(204.3,0),(223.6,0),(227.4,6.8),(235.4,6.8),(238.4,0),(250,0)])
+LIFT_L=_a+s1([(24.7,0),(27.9,6.4),(32.4,6.4),(35.7,0)])+_c
+LIFT_R=_a+s1([(19.3,0),(21.6,2.),(24.4,2.2),(26.4,0)])+_c
+# north of Jalukbari the deck is given in metres above the sea instead: the old truss bridge rides 2 m above the new one
+DECK_L=[(-70,53.4),(-63,53.6),(-60.5,54.8),(-51,66.2),(-47,67.2),(-20.5,67.2),(-17.5,66.3),(-5.6,52.2),(0,51.6)]
+DECK_R=[(-70,53.4),(-63,53.6),(-60.5,54.8),(-51.5,65.0),(-47,65.2),(-34,65.9),(-20.5,65.2),(-17.5,65.0),(-5.6,52.2),(0,51.6)]
+GROUND=[(-70,53.0),(-62,53.),(-54,52.2),(-47.5,50.5),(-46,44.),(-23.4,44.),(-21.8,50.5),(-18,52.3),(-9,52.),(-4,51.4),(1,51.3)]
+WATERZ=44.0                                                               # the Brahmaputra
+BANK_L=[(-63,-46.6),(-20.75,-5.2)];BANK_R=[(-63,-50.25),(-17.35,-5.2)]    # earth embankments; between them the bridges
+SPAN_L=(-46.6,-20.75);SPAN_R=(-50.25,-17.35);TRUSS=(B(29.66),B(5.05),10)  # the ten 123 m truss spans
+OPENINGS=[(-52.2,-50.9),(-17.35,-16.7),(-10.9,-9.5),(6.9,8.1),(99.7,101.2),(148.9,150.4)]+sh([(29.9,31.6),(83.5,85.1),(129.6,131.0),(180.1,181.5),(196.9,199.3),(231.8,234.2)])   # roads pass underneath
+OPEN_R=[(170.6,172.0)]                                                    # small bridge under the opposite carriageway only
+# ---------- widths
+MEDIAN=[(-9,.55),(8.3,.55),(9.3,2.4),(13.3,2.4),(14.3,.8),(15.6,1.4),(16.6,2.1),(32.0,2.1),(33.2,.55),(141,.55)]+s1([(19.2,.55),(20,2.7),(24.4,2.7),(25.2,1.3),(35.2,1.2),(37.8,1.),(38.6,.55),(166.4,.55),(167.2,1.),(169.2,1.),(170,.55),(204.8,.55),(205.8,1.7),(209.2,1.9),(211.2,2.1),(216.6,2.1),(218,1.5),(220.2,1.5),(222.2,.5),(224,.45),(250,.45)])   # half width
+WIDTH_L=[(-70,9.8),(-52,9.6),(-48.5,7.6),(-20,7.6),(-17,9.6),(-4,10.4),(-.5,13.5)]+s1([(23.6,13.5),(25.4,10.4),(34.8,10.4),(37,13.5),(205.2,13.5),(207,10.),(221,10.),(222.4,9.),(250,8.8)])
+WIDTH_R=[(-70,9.8),(-52,9.8),(-50.6,12.6),(-16.8,12.6),(-14.5,10.4),(-4,10.4),(-.5,13.5)]+s1([(18.6,13.5),(20.4,10.4),(35.4,10.4),(37,13.5),(205.2,13.5),(207,10.),(221,10.),(222.4,9.),(250,8.8)])
+SERVICE_L=[(-1.6,13.6),(15.4,58.5),(62.9,384)];SERVICE_R=[(-1.6,13.2),(16.4,384)]
+# ---------- edge treatments: (from, to, kind)
+LEFT=[(-64,-46.8,'kerb wbeam'),(-46.6,-20.75,'truss'),(-20.75,-17,'jersey pipe'),(-17,-5.4,'kerb wbeam'),(-5.4,-3.2,'kerb'),(-2.4,12.7,'jersey pipe'),(12.9,14.7,'jersey'),(15.9,20.1,'jersey'),(20.2,23.4,'kerb'),(23.5,25,'jersey'),(25,28.6,'kerb'),(28.6,32.3,'kerb wbeam'),(32.3,57,'kerb'),(57,57.8,'kerb hoard'),
+ (58.9,62.6,'jersey'),(62.6,71.4,'kerb'),(73.3,74.9,'jersey'),(74.9,89.2,'kerb'),(89.2,90.6,'kerb wbeam'),(90.6,109.5,'jersey panel'),(109.5,111.7,'kerb wbeam'),(112.8,137.3,'kerb'),(138.7,139.8,'kerb wbeam'),(139.8,149,'jersey panel')]+sh([
+ (1,11.6,'jersey panel'),(11.6,12.9,'kerb wbeam'),(12.9,13.8,'kerb'),(14.4,22.7,'kerb'),(22.7,23.7,'jersey'),(25,35.7,'jersey rail'),(35.7,36.6,'kerb wbeam'),(37.7,69.6,'kerb'),(70.8,72,'kerb'),(72,73.4,'kerb wbeam'),(73.4,93.6,'jersey panel'),(93.6,95.2,'kerb wbeam'),
+ (95.2,100.7,'kerb'),(102.8,115.6,'kerb'),(116.7,118.7,'kerb'),(118.7,119.6,'kerb wbeam'),(119.6,137.4,'jersey panel'),(137.4,138.6,'kerb wbeam'),(138.6,139.7,'kerb'),(140.9,159.6,'kerb'),(159.6,161.7,'dirt'),(161.8,169.4,'kerb'),(169.4,170.7,'kerb wbeam'),
+ (170.7,193.6,'jersey panel'),(193.6,204.3,'jersey'),(204.3,209.6,'kerb'),(210.8,211.7,'wbeam'),(211.7,216.4,'dirt'),(216.4,220.1,'kerb'),(221.8,244,'jersey')])
+MID=[(-50.35,-17.25,'open'),(-61,-50.35,'verge trees'),(-17.25,-9,'verge trees'),(-9,-4.2,'verge'),(-4.2,-1.8,'plain'),(-1.8,3.4,'faded'),(3.4,8.5,'faded pipe'),(9.6,13.4,'planted trees'),(13.4,14.7,'planted posts'),(16,17,'planted fence'),(17,22.4,'planted guards'),(22.4,28.2,'planted guards wbeamR'),(28.2,32.4,'planted guards'),
+ (33,36.4,'plain'),(36.4,58,'jersey railing tan'),(58,75,'jersey railing brown'),(75,89.5,'jersey railing dark'),(89.5,110.7,'jersey posts'),(110.7,138.7,'jersey railing dark'),(138.7,149,'jersey posts')]+sh([
+ (1,12.4,'jersey posts'),(12.4,19.3,'jersey railing dark'),(19.6,20.8,'planted trees wbeamR'),(20.8,24.8,'pitched trees wbeamR'),(24.8,35.6,'open'),(35.6,37.9,'planted wbeamR'),(38.2,66.6,'jersey railing dark'),(66.6,73.6,'jersey'),(73.6,93.6,'double'),(93.6,96,'jersey'),
+ (96,119.8,'jersey railing dark'),(119.8,137.4,'double'),(137.4,152.4,'jersey railing dark'),(152.4,159.8,'jersey'),(159.8,166.4,'jersey railing brown'),(166.8,169.4,'planted guards'),(169.6,170.9,'jersey'),(170.9,205.2,'double'),(205.6,209.2,'planted guards'),(210.9,220.2,'planted trees'),(221.9,244,'jersey')])
+RIGHT=[(-64,-50.4,'kerb wbeam'),(-50.25,-17.35,'jersey brack tall'),(-17.35,-5.4,'kerb wbeam'),(-5.4,-3.2,'kerb'),(-2.4,12.6,'jersey pipe'),(16.4,36,'jersey'),(36,89.4,'kerb'),(90.6,109.5,'jersey panel'),(110.5,137.6,'kerb'),(139.8,149,'jersey panel')]+sh([
+ (1,11.6,'jersey panel'),(12.4,19.4,'kerb'),(19.4,26.4,'kerb wbeam'),(26.6,72.6,'kerb'),(73.4,93.6,'jersey panel'),(94.4,118.8,'kerb'),(119.6,137.4,'jersey panel'),(138.4,169.8,'kerb'),(170.7,193.6,'jersey panel'),(193.6,204.3,'jersey'),(204.8,209.2,'kerb'),(210.6,216.4,'kerb'),(216.4,220.2,'kerb wbeam'),(221.8,244,'jersey')])
+INNER_L=[(-50.35,-46.6,'kerb wbeam'),(-20.75,-17.25,'kerb wbeam')]+sh([(24.8,35.6,'jersey rail')]);INNER_R=[(-50.25,-17.35,'jersey brack')]+sh([(24.8,35.6,'kerb')])   # where the decks are apart
+WALLED=[(-48.9,-46.6),(-20.75,-18.6)]                                     # retaining wall beside the railway instead of a slope
+WATER=[(41.4,42.6),(46.7,51.8),(74.6,76),(6,6.6)]+sh([(212.4,213.6)]);WATER_R=[(B(12.6),B(11.6)),(B(19.4),B(13.6)),(B(26.4),B(23.6))]   # standing water along the outer kerb
+GUARDS=[(20.2,23.4,.6),(25,28.6,.5),(37.5,56,1.),(63.5,71,1.),(74.9,87,1.),(113.3,137,.9)]+sh([(17,20,1.),(20,23,.7),(38,60,.95),(65,69,.9),(96,100,.8),(103,115.4,.9),(141,159.4,1.),(162,168.4,1.),(204.6,208.6,1.)])   # green tree guards, density
+GUARDS_R=[(36.5,89),(111,137.5)]+sh([(38,72),(96,118.6),(139,166),(204.8,209)])
+FOREST=[(9.5,14.2,'R'),(43.6,45,'L'),(50,63,'L')]+sh([(88,93,'R'),(218.6,236,'R'),(221.6,227,'L')])+[(-56,-47.6,'L')]     # trees or a wooded hill right beside the road
+WOODS=[(-46,-20)];LUSH=[(-64,-46),(-21.5,-1),(3.6,14)]+sh([(24,36),(88,96),(196,238)])      # plenty of trees between the houses
+GANTRY=[(9.85,'S','green',['sign_nh','sign_airport']),(16.55,'S','green',['sign_garchuk','sign_ahead']),(16.75,'N','blue',['sign_jalukbari'])]+s1([(16.5,'S','green',['sign_isbt','sign_khanapara2']),(17.1,'N','green',['sign_jalukbari']),(206.35,'S','blue',['sign_jorabat','sign_sonapur','sign_shillong']),(206.95,'N','blue',['sign_garchuk_n'])])+[(-4.6,'S','green',['sign_jaluk_s']),(-5.2,'N','green',['sign_saraighat'])]
+SIGNS=[(13.45,'M','board'),(85.7,'L','board'),(86.35,'L','blue'),(106.6,'L','s80'),(135.4,'L','s40')]+s1([(2.2,'M','chev'),(20.3,'L','s40'),(36.2,'L','warn'),(56.2,'L','s60'),(61.3,'L','warn'),(91.2,'L','warn'),(112.3,'L','s60'),(114.3,'L','s40'),(115.3,'L','warn'),(116.3,'L','isbt'),(140.2,'L','chev'),(159.2,'L','khan'),(164.9,'L','s40'),(166.2,'L','warn'),(167.3,'L','basistha'),(168.4,'L','warn'),(170.2,'L','chev'),(211.3,'L','blue')])+[(-18.6,'R','sara'),(-50.9,'L','sara'),(-3.6,'L','s60')]
 BILL=[   # billboards: station, side, offset, width, height, height of the lower edge, face
  (4.2,'L',30,13,9,9,'black'),(5.45,'L',28,12,9,10,'black'),(5.05,'L',27,12,6,5,'ad2'),(14.75,'L',30,8,6,9,'ad0'),(15.35,'L',27,9,14,3,'lattice'),(16.1,'L',30,7,9,10,'ad3'),(16.45,'L',27,10,8,9,'ad1'),(19.0,'M',0,9,4.6,8,'ad4'),(21.3,'M',0,7,4,9,'lattice'),
  (26.6,'M',0,8,4,9,'lattice'),(31.9,'L',29,7,6,8,'ad5'),(32.35,'L',27,6,8,6,'ad2'),(55.9,'R',34,8,6,12,'ad0'),(56.75,'R',31,8,7,14,'ad4'),(71.7,'R',30,7,10,10,'ad3'),(70.9,'R',31,6,9,9,'ad0'),(69.6,'R',36,7,10,9,'black'),(78.6,'R',31,9,14,4,'ad5'),
- (88.9,'L',29,7,4,9,'lattice'),(97.6,'L',29,15,9,10,'ad1'),(101.0,'L',36,14,10,12,'lattice'),(102.75,'L',33,13,9,13,'lattice'),(102.8,'L',30,6,7,11,'ad3'),(103.6,'L',28,8,12,9,'ad0'),(113.7,'L',31,13,10,6,'lattice'),(143.9,'R',34,13,12,8,'lattice'),(149.8,'R',36,10,10,8,'lattice')]
-RED=[(107.2,'go'),(108.13,'go'),(109.12,'goslow')];BARS=(110.1,111.7);HATCH=(113.05,113.9);GORE=(9.1,9.75)
-SHEDWALL=[(118.3,119.6,'L','red'),(119.7,126,'L','ads'),(75.05,75.7,'L','blue')]
+ (88.9,'L',29,7,4,9,'lattice'),(97.6,'L',29,15,9,10,'ad1'),(101.0,'L',36,14,10,12,'lattice'),(102.75,'L',33,13,9,13,'lattice'),(102.8,'L',30,6,7,11,'ad3'),(103.6,'L',28,8,12,9,'ad0'),(113.7,'L',31,13,10,6,'lattice'),(143.9,'R',34,13,12,8,'lattice')]+s1([
+ (1.8,'R',36,10,10,8,'lattice'),(23.4,'L',28,10,7,8,'lattice'),(24.3,'L',30,9,7,8,'lattice'),(26.35,'L',27,9,6,6.5,'ad2'),(26.9,'L',31,10,6,7,'ad0'),(27.5,'L',29,10,6,8,'ad4'),(28.3,'L',28,8,4.5,8,'ad5'),(30.4,'L',30,10,5,7,'ad3'),(32.2,'L',27,8,4.4,7,'ad5'),(33.2,'L',30,8,4.4,7,'ad0'),
+ (60.6,'R',32,9,7,13,'ad1'),(61.1,'R',33,9,7,13,'ad2'),(66.4,'L',29,10,6,8,'ad4'),(94.6,'L',30,10,7,8,'ad1'),(104.7,'L',30,9,7,12,'ad3'),(109.8,'L',31,12,5,10,'ad4'),(117.6,'R',31,11,8,10,'ad0'),(118.2,'R',31,11,8,10,'ad2'),(124.8,'L',31,11,7,11,'ad4'),(129.4,'L',31,11,7,11,'ad1'),
+ (161.1,'L',34,7,9,8,'black'),(162.6,'L',32,10,5,7,'ad3'),(179.8,'L',32,11,8,12,'ad5'),(202.7,'R',33,11,7,12,'ad1'),(203.6,'R',34,12,7,12,'ad2'),(211.75,'M',0,9,5,7.5,'lattice'),(215.2,'M',0,9,5,7.5,'lattice'),(218.0,'M',0,9,5,7.5,'lattice'),
+ (221.9,'R',24,12,5.5,2.4,'ad4'),(222.25,'R',24,8,5.5,2.2,'black'),(222.55,'R',24,10,6,1.8,'ad0'),(221.6,'L',27,8,4.2,2.6,'ad1'),(221.95,'L',28,6,3.6,3,'ad5'),(229.4,'L',27,10,6,8,'ad2'),(236.2,'L',26,10,6,8,'ad3')])
+# road paint: (from, to, kind)
+RED=[(107.2,'go'),(108.13,'go'),(109.12,'goslow')]+s1([(57.3,'60'),(114.6,'60')])
+BARS=[(110.1,111.7,'y')]+sh([(58.2,58.6,'y'),(60.2,60.6,'y'),(61.2,61.6,'y'),(141.2,142.6,'w'),(163.5,163.9,'w'),(184.3,184.4,'w')]);HATCH=[(113.05,113.9)]+sh([(62.4,63.1)]);GORE=[(9.1,9.75)]
+SHEDWALL=[(118.3,119.6,'L','red'),(119.7,126,'L','ads'),(75.05,75.7,'L','blue')]+sh([(15.1,16.4,'L','blue'),(50.1,51.6,'L','blue'),(70.6,71.9,'L','blue'),(95.6,96.8,'L','white'),(155.2,158.4,'R','ads'),(217.6,219.6,'L','green')])
+HEAPS=s1([(15.3,'L',1.),(16.1,'L',.8),(100.2,'L',.9),(160.1,'L',1.3),(160.7,'R',.9),(161.0,'L',.8),(210.2,'M',.6),(222.7,'R',.8)])   # dug earth beside the road
+BAMBOO=sh([(37.0,37.7),(118.0,118.9),(168.3,170.9),(207.6,209.8),(210.9,211.9)])                                                    # makeshift bamboo rails on the left verge

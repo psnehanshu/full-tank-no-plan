@@ -2,7 +2,7 @@ import sys,time,re,urllib.request,urllib.parse,io
 from concurrent.futures import ThreadPoolExecutor
 import pyarrow as pa,pyarrow.parquet as pq,fsspec
 theme,typ=sys.argv[1:3];t=time.time()
-W,So,E_,N=91.645,26.088,91.735,26.172
+W,So,E_,N=91.640,26.088,91.845,26.205
 B='https://overturemaps-us-west-2.s3.amazonaws.com/'
 pre=f'release/2026-12-16.0/theme={theme}/type={typ}/'
 keys=[];tok=None

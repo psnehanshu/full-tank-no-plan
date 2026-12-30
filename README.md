@@ -1,16 +1,19 @@
 # Full Tank, No Plan
 
 A browser driving game through real places, built with Blender and Godot 4.8 (wasm).
-First stretch: National Highway 27 in Guwahati, from the Jalukbari flyover to Garchuk, 7.4 km each way.
+So far: National Highway 27 in Guwahati, 21 km each way, from the Saraighat bridge over the Brahmaputra past Jalukbari, Garchuk, ISBT, Lokhra and Basistha to Khanapara. Pick where to start: Saraighat, Jalukbari, ISBT or Khanapara.
 
 - `game/` is the Godot project, `web/` the page around it, `tools/` generates everything in `game/assets/`
-- `tools/build.sh <godot>` exports the web build to `build/`
+- `tools/build.sh <godot>` exports the web build to `build/`: the game itself plus six map packs (`w0.pck` to `w5.pck`) that download while you drive
 - Test drive: `godot --headless --fixed-fps 60 --path game -- --drive-test`, or one part of it with `--drive-test=south:0-0.5`
 
 ## How the world is made
 - `tools/nh27.py` describes the road station by station, every 50 m: flyovers, medians, barriers, railings, verges, billboards, gantries, standing water. It was written by looking at street-level photos. No photos are stored here or used as textures, and all signs and hoardings in the game are invented.
 - `tools/corridor.json` (made by `tools/corridor.py`) holds the centre line, service roads and landmark buildings
-- `tools/world.py` builds the road, ramps, railway bridge, buildings, terrain and planting from those, plus Overture roads and buildings and open elevation tiles
+- `tools/world.py` builds the road, ramps, railway, river, buildings, terrain and planting from those, plus Overture roads and buildings and open elevation tiles. It writes one set of files per 400 m of road (`game/assets/sec/`) and one for the river and far hills (`base.glb`)
+- `tools/landmarks.py` builds the places that need more than the general rules: both Saraighat bridges, the Jalukbari interchange, ISBT and Khanapara
+- `tools/fetch_map.py` and `tools/fetch_terrain.sh` download the open map data
+- `game/stream.gd` loads the road ahead and drops what is behind; `tools/pack.gd` makes the map packs
 - `tools/models.py` makes vehicles, trees and street furniture; `tools/textures.js` signs and boards; `tools/pbr.py` surfaces (run it after `textures.js`); `tools/sky.py` the hazy HDR sky; `tools/sounds.py` the crash sound
 
 ## Look
