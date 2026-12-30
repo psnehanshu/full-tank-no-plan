@@ -1,12 +1,15 @@
 extends CanvasLayer
 var main; var car
-var root: Control; var spd: Label; var info: Label; var msg: Label; var sub: Label; var map: Control; var start: Control; var hint: Label
+var root: Control; var spd: Label; var msg: Label; var sub: Label; var map: Control; var start: Control; var hint: Label
 var pts := {}; var font: Font; var pad: Control; var rear: Control
 var fingers := {}       # finger index -> {role, o: where it landed, p: where it is}
 var touchy := OS.has_feature("web_android") or OS.has_feature("web_ios")
 const PLACES := [[-34, "Saraighat", Vector2(12, 2)], [7, "Jalukbari", Vector2(12, 0)], [149, "Garchuk", Vector2(-34, -12)], [176, "ISBT", Vector2(-20, 26)], [232, "Lokhra", Vector2(-26, -12)], [346, "Basistha", Vector2(-58, -12)], [370, "Khanapara", Vector2(-78, 26)]]   # survey station, name, where the label sits
 const HORN := 58.0       # radius of the horn button
 var mouse_horn := false
+var note := ""; var noted := 0.0; var keyed := false
+var idle := 0.0; var told := 0.0; var here := ""; var ended := false; var stay := false   # seconds standing still; how long the big text has been up; the place we are in; Khanapara has been announced; its text stays until the player drives on
+const STOPS := [[-50, -17, "শৰাইঘাট", "Saraighat bridge"], [1, 14, "জালুকবাৰী", "Jalukbari"], [145, 153, "গড়চুক", "Garchuk"], [171, 187, "আই এছ বি টি", "ISBT"], [227, 237, "লোখৰা", "Lokhra"], [306, 314, "গেমছ ভিলেজ", "Games Village"], [342, 350, "বশিষ্ঠ", "Basistha"], [366, 390, "খানাপাৰা", "Khanapara"]]   # from station, to station, names
 const REACH := 110.0    # sideways thumb travel for full steering
 
 func lab(sz: int, pos: Vector2, preset: int, al := HORIZONTAL_ALIGNMENT_LEFT, p: Control = null) -> Label:
@@ -19,7 +22,6 @@ func _ready() -> void:
 	font = FontVariation.new(); var sy := SystemFont.new(); font.base_font = ThemeDB.fallback_font; font.fallbacks = [load("res://assets/bengali.woff2"), sy]
 	root = Control.new(); root.set_anchors_preset(Control.PRESET_FULL_RECT); root.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(root)
 	spd = lab(54, Vector2(24, 8), Control.PRESET_TOP_LEFT)
-	info = lab(22, Vector2(26, 84), Control.PRESET_TOP_LEFT)
 	map = Control.new(); map.size = Vector2(340, 214); map.mouse_filter = Control.MOUSE_FILTER_IGNORE; map.draw.connect(_draw_map); root.add_child(map)
 	var lo := Vector2.INF; var hi := -Vector2.INF
 	for p in main.routes.south: lo = lo.min(Vector2(p.x, p.z)); hi = hi.max(Vector2(p.x, p.z))
@@ -34,11 +36,14 @@ func _ready() -> void:
 	pad = Control.new(); pad.set_anchors_preset(Control.PRESET_FULL_RECT); pad.mouse_filter = Control.MOUSE_FILTER_IGNORE; pad.draw.connect(_draw_pad); root.add_child(pad); root.move_child(pad, 0)
 
 func _title() -> void:
-	start.visible = true; for c in [spd, info, map, rear]: c.visible = false
+	start.visible = true; for c in [spd, map, rear]: c.visible = false
 	msg.text = "Full Tank, No Plan"; sub.text = ("Tap to start\n\nLeft side: top half is race, bottom half is brake\nRight side: slide your thumb left or right to steer" if touchy
 		else "Press any key to start\n\nArrows / WASD drive    Space handbrake    C camera    H horn\nR back to road    P autopilot    G graphics")
 
 func horn_at() -> Vector2: return Vector2(root.size.x - 86, 350)
+
+func again() -> bool: return car.finished and idle > .5   # the restart button is there only while the car stands still
+func again_at() -> Rect2: return Rect2(root.size.x / 2 - 90, root.size.y / 2 - 24, 180, 54)
 
 func _draw_horn() -> void:
 	var c := horn_at(); var on: bool = car.honk; var ink := Color(1, 1, 1, .95 if on else .7); pad.draw_circle(c, HORN, Color(0, 0, 0, .5 if on else .3), true, -1, true)
@@ -49,6 +54,7 @@ func _draw_horn() -> void:
 func _draw_pad() -> void:   # left half: race above, brake below.  right half: a steering stick that appears under the thumb
 	if not car.started: return
 	_draw_horn()
+	if again(): pad.draw_style_box(_bg(.66), again_at()); pad.draw_string(font, again_at().position + Vector2(0, 35), "RESTART", HORIZONTAL_ALIGNMENT_CENTER, 180, 22, Color(1, 1, 1, .95))
 	if not touchy: return
 	var z := root.size; var h := z.y / 2
 	for a in [["RACE", Vector2(z.x * .155, h * .62), car.touch.gas, -1.0], ["BRAKE", Vector2(z.x * .155, h * 1.5), car.touch.brake, 1.0]]:
@@ -71,16 +77,16 @@ func _draw_map() -> void:
 		map.draw_string_outline(font, t, a[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 19, 5, Color(0, 0, 0, .6)); map.draw_string(font, t, a[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(1, 1, 1, .95))
 	map.draw_circle(mp(car.global_position), 7, Color.WHITE); map.draw_circle(mp(car.global_position), 5, Color(.85, .1, .1))
 
-func _bg() -> StyleBoxFlat:
-	var s := StyleBoxFlat.new(); s.bg_color = Color(0, 0, 0, .42); s.set_corner_radius_all(12); return s
+func _bg(k := .42) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new(); s.bg_color = Color(0, 0, 0, k); s.set_corner_radius_all(12); return s
 
 func _input(e: InputEvent) -> void:
+	if e is InputEventKey: keyed = e.physical_keycode in [KEY_G, KEY_P]
 	var tap: bool = (e is InputEventScreenTouch or e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT) and e.pressed
 	if not car.started:
 		if not main.warm and (tap or e is InputEventKey and e.pressed and not e.echo): _go()
 		return
-	if car.finished and (e is InputEventScreenTouch or e is InputEventMouseButton) and e.pressed:
-		if Rect2(msg.global_position, msg.size + Vector2(0, 200)).has_point(e.position): car.restart(); return
+	if tap and again() and again_at().grow(12).has_point(e.position): car.restart(); return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.device != InputEvent.DEVICE_ID_EMULATION:
 		mouse_horn = e.pressed and e.position.distance_to(horn_at()) < HORN
 		if mouse_horn: car.honk_left = .3
@@ -104,19 +110,32 @@ func _input(e: InputEvent) -> void:
 	car.touch = t
 
 func _go() -> void:
-	car.started = true; start.visible = false; for c in [spd, info, map, rear]: c.visible = true
-	msg.text = ""; sub.text = ""; car.engine.play()
+	car.started = true; start.visible = false; for c in [spd, map, rear]: c.visible = true
+	msg.text = ""; sub.text = ""; msg.modulate.a = 0.0; sub.modulate.a = 0.0; car.engine.play()
+	sub.position.y -= 112   # from now on right below the big text
 	if OS.has_feature("web"): JavaScriptBridge.eval("document.body.classList.add('driving')")   # the page hides the map credit
 
-func _process(_dt: float) -> void:
+func _announce(dt: float) -> void:   # the name of each place on the way, big, for a moment
+	var st: float = main.sta_of("south", car.s_along); told += dt
+	if car.finished and not ended:
+		ended = true; stay = true; here = "Khanapara"; told = 0.0; msg.text = "খানাপাৰা!"; sub.text = "%d:%02d from the Saraighat bridge, %d bumps\nDrive on, or turn around and come back" % [int(car.time) / 60, int(car.time) % 60, car.hits]
+	elif not car.finished: ended = false; stay = false
+	if stay and told > 5 and absf(car.speed) > 2: stay = false; told = 99.0
+	for p in STOPS:
+		if p[3] == here:
+			if st < p[0] - 3 or st > p[1] + 3: here = ""   # gone: next time it is announced again
+		elif st > p[0] and st < p[1] and not stay and (p[3] != "Khanapara" or car.finished): here = p[3]; told = 0.0; msg.text = p[2]; sub.text = p[3]
+	var a := move_toward(msg.modulate.a, 1.0 if stay or told < 3.5 and here else 0.0, dt * 2); msg.modulate.a = a; sub.modulate.a = a
+
+func _process(dt: float) -> void:
 	pad.queue_redraw(); map.position = Vector2(root.size.x - map.size.x - 20, 18)
 	spd.text = "%d km/h" % roundi(absf(car.speed) * 3.6)
-	var left: float = maxf(0, main.data.marks.south[1] - car.s_along) / 1000
-	info.text = "খানাপাৰা  %.1f km\n%d:%02d%s" % [left, int(car.time) / 60, int(car.time) % 60, ("   autopilot" if car.auto else "") + "   " + main.fx.label()]
-	hint.text = "The road ends here for now, so you have been turned around" if car.turned > 0 else "Loading the road…" if car.held and car.started else ""
+	hint.text = "The road ends here for now, so you have been turned around" if car.turned > 0 else "Loading the road…" if car.held and car.started else note if noted > 0 else ""
+	noted -= dt; var now: String = main.fx.label() + ("   Autopilot" if car.auto else "")   # G and P: say so for a moment
+	if now != note: noted = 2.0 if note and keyed and car.started else 0.0; note = now
 	map.queue_redraw()
-	if car.finished and msg.text == "": msg.text = "খানাপাৰা!"; sub.text = "%d:%02d from the Saraighat bridge, %d bumps\nBackspace or tap here to restart. Or drive on, turn around and come back." % [int(car.time) / 60, int(car.time) % 60, car.hits]
-	elif not car.finished and car.started and msg.text != "": msg.text = ""; sub.text = ""
+	idle = idle + dt if absf(car.speed) < 1 else 0.0
+	if car.started: _announce(dt)
 	if OS.has_feature("web") and Engine.get_process_frames() % 4 == 0:
 		JavaScriptBridge.eval("window.gd={s:%f,v:%f,x:%f,y:%f,z:%f,f:%d,fin:%s,hits:%d,g:%s,t:%s,yaw:%f,w:%d,h:%d,horn:%s,honks:%d,crashes:%d,plate:'%s',held:%s,todo:%d,sec:%d,way:'%s',st:%f,menu:%s,warm:%s,down:%d,passed:%d,toots:%d,spits:%d}" % [car.s_along, car.speed, car.global_position.x, car.global_position.y, car.global_position.z, Engine.get_frames_per_second(), car.finished, car.hits, car.grounded, JSON.stringify(car.touch), car.yaw, root.size.x, root.size.y, car.horn.playing, car.honks, car.crashes, car.plate, car.held, main.stream.left(), main.stream.here, car.near_route, main.sta_of("south", car.s_along), start.visible, main.warm != null, car.traffic.v.filter(func(r): return not r.f.is_empty()).size(), car.traffic.passed, car.traffic.toots, main.paan.spits])
 		var q = JavaScriptBridge.eval("var q=window.gq;window.gq=null;q")
