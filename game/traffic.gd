@@ -17,7 +17,7 @@ const HELM := [Color(.03, .03, .035), Color(.03, .03, .035), Color(.45, .05, .05
 const MANY := 46
 const AHEAD := 430.0; const BEHIND := 235.0; const GONE := 90.0   # everybody lives this close to the player; on the other carriageway they leave soon after passing
 const NEVER := 1e9; const NEAR := 55.0
-var horns := []; var sounds := {}; var toots := 0; var passed := 0   # passed: how often someone overtook the player
+var horns := []; var sounds := {}; var toots := 0; var hush := 12.0; var passed := 0   # passed: how often someone overtook the player
 var me := {"b": null, "k": "", "s": 0.0, "off": 0.0, "fwd": 0.0, "want": 0.0, "v": 0.0, "len": 4.2, "wd": 1.66, "f": {}, "me": true}   # the player as the others see it
 
 func _ready() -> void:
@@ -123,15 +123,16 @@ func clear_near(p: Vector3) -> void:
 	for r in v:
 		if r.b.global_position.distance_to(p) < 30: get_up(r); r.s = fposmod(r.s + 200, main.routes[r.k].size() * main.step - 20); r.nb = []; measure(r, 1); put(r); r.b.reset_physics_interpolation()
 
-func toot(r: Dictionary, n := 1, long := false) -> void:   # n short ones, or a long one
+func toot(r: Dictionary, n := 1, long := false, again := false) -> void:   # n short ones, or a long one; between two honks there is a pause for everybody
 	var far: float = r.b.global_position.distance_to(main.car.global_position)
-	if far > 130 or not main.car.started: return
+	if far > 90 or not main.car.started or (hush > 0 and not again): return
+	if not again: hush = rng.randf_range(14, 32)
 	var h = null
 	for q in horns:
 		if q.b == r.b and q.l.playing: return
 		if not q.l.playing: h = q
 	if h == null: return
-	var k: String = TOOT.get(r.t, "h_long" if long else "h_car"); h.b = r.b; h.v = -19.5 + main.car.LOUD + (2 if r.kind == 3 else 0); toots += 1
+	var k: String = TOOT.get(r.t, "h_long" if long else "h_car"); h.b = r.b; h.v = -26.0 + main.car.LOUD + (2 if r.kind == 3 else 0); toots += 1
 	var to: Vector3 = (main.car.global_position - r.b.global_position) / maxf(far, 1); var close_in: float = (-r.b.global_transform.basis.z * r.v).dot(to) + (-main.car.global_transform.basis.z * main.car.speed).dot(-to); var tone: float = r.pit * 343 / (343 - clampf(close_in, -60, 60))   # higher when it comes nearer
 	place_horn(h); h.l.stream = sounds[k][0]; h.r.stream = sounds[k][1]
 	for p in [h.l, h.r]: p.pitch_scale = tone; p.play()
@@ -184,10 +185,10 @@ func slide(r: Dictionary, dt: float) -> void:   # a fallen two-wheeler and its p
 	var fw := Vector3(-sin(f.yaw), 0, -cos(f.yaw)); b.global_transform = Transform3D(Basis.looking_at(fw - n * fw.dot(n), n) * Basis(Vector3.BACK, f.tilt * f.side), to + n * .035 * f.tilt)
 	var d: Vector3 = main.dir_at(r.k, int(r.s / main.step)); r.v = maxf(0, v.dot(d)); r.s += v.dot(d) * dt
 
-func _process(_dt: float) -> void:
-	var duck := 0.0
+func _process(dt_: float) -> void:
+	var duck := 0.0; hush -= dt_
 	for h in horns:
-		if h.b and h.l.playing: place_horn(h); duck = maxf(duck, 5.0 if h.b.global_position.distance_to(main.car.global_position) < 35 else 0.0)
+		if h.b and h.l.playing: place_horn(h); duck = maxf(duck, 2.5 if h.b.global_position.distance_to(main.car.global_position) < 35 else 0.0)
 	main.car.duck = duck
 	var k := Engine.get_physics_interpolation_fraction()
 	for r in v:
@@ -273,7 +274,7 @@ func think(r: Dictionary) -> void:   # a few times a second: who is around, is t
 	var close: bool = me.k == r.k and me.s > r.s and me.s - r.s < 22 + r.v * .6; var now := close and absf(me.off - r.off) < 2.2
 	r.ang = r.ang + (.45 if now else .25) if held else maxf(0, r.ang - .15)
 	if r.ang > r.pat or (now and r.v > me.v + 3 and rng.randf() < .35) or rng.randf() < .004:
-		toot(r, rng.randi_range(1, 3), r.ang > 90 or rng.randf() < .3); r.ang = 0.0; r.pat = rng.randf_range(1.2, 6)
+		toot(r, 2 if rng.randf() < .3 else 1, rng.randf() < .08); r.ang = 0.0; r.pat = rng.randf_range(1.2, 6)
 	if r.kind == 1 and rng.randf() < .0016: r.park = rng.randf_range(5, 11)   # someone wants to get in, right here
 
 func top(r: Dictionary) -> float:   # those in a hurry will not stay behind the player
@@ -287,7 +288,7 @@ func _physics_process(tick_: float) -> void:
 		var r: Dictionary = v[j]; var dt := tick_; var away: float = absf(r.s - ps[r.k])
 		if r.hn > 0:
 			r.ht -= dt
-			if r.ht <= 0: toot(r, r.hn)
+			if r.ht <= 0: toot(r, r.hn, false, true)
 		if not r.f.is_empty():
 			slide(r, dt)
 			if absf(r.s - ps[r.k]) < 90 and (r.f.t < 25 or main.car.cam.is_position_in_frustum(r.b.global_position) and absf(r.s - ps[r.k]) < 45): continue   # back on the road once nobody is looking
