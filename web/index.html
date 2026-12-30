@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<title>Guwahati highway drive</title>
+<title>Full Tank, No Plan</title>
 <meta name="claude:search" content="A 3D driving game in the browser. The player drives a small white hatchback along National Highway 27 in Guwahati, Assam, from Jalukbari to Garchuk, through traffic, flyovers, low-rise buildings, palms and green hills. Keyboard and touch controls, minimap, timer and autopilot. Similar to an open-road driving simulator.">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <style>
@@ -13,7 +13,7 @@ canvas{display:block;width:100%;height:100%;outline:0}
 #credit a{color:inherit;pointer-events:auto}
 </style></head><body>
 <canvas id="canvas" tabindex="0"></canvas>
-<div id="load"><h1 lang="as">জালুকবাৰী → গড়চুক</h1><p id="st">Loading Guwahati…</p><div class="bar"><i id="b"></i></div></div>
+<div id="load"><h1>Full Tank, No Plan</h1><p lang="as">জালুকবাৰী → গড়চুক</p><p id="st">Loading…</p><div class="bar"><i id="b"></i></div></div>
 <div id="credit">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, Overture Maps</div>
 <script src="index.js"></script>
 <script>{
@@ -23,7 +23,7 @@ const total=sizes['index.pck']+sizes['index.wasm'];
 const missing=Engine.getMissingFeatures({threads:false});
 if(missing.length)fail(missing.join(', '));
 else new Engine({executable:'index',canvas:$('canvas'),canvasResizePolicy:2,focusCanvas:true,fileSizes:sizes,args:[],experimentalVK:false,gdextensionLibs:[],serviceWorker:''})
- .startGame({onProgress:c=>{const r=Math.min(1,c/total);$('b').style.width=r*100+'%';$('st').textContent=r<1?`Loading Guwahati… ${(c/1048576).toFixed(0)} of ${(total/1048576).toFixed(0)} MB`:'Building the city…'}})
+ .startGame({onProgress:c=>{const r=Math.min(1,c/total);$('b').style.width=r*100+'%';$('st').textContent=r<1?`Loading… ${(c/1048576).toFixed(0)} of ${(total/1048576).toFixed(0)} MB`:'Building the city…'}})
  .then(()=>{$('load').remove();$('canvas').focus();setTimeout(()=>$('credit').style.opacity=.6,4000)},fail);
 addEventListener('pointerdown',()=>$('canvas').focus());
 }</script></body></html>

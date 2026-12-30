@@ -21,9 +21,9 @@ func _ready() -> void:
 	pts = {"lo": lo, "k": k, "l": PackedVector2Array()}
 	for i in range(0, main.routes.south.size(), 8): pts.l.append(mp(main.routes.south[i]))
 	start = ColorRect.new(); start.color = Color(.02, .07, .05, .45); start.set_anchors_preset(Control.PRESET_FULL_RECT); start.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(start)
-	msg = lab(64, Vector2(0, -120), Control.PRESET_CENTER, HORIZONTAL_ALIGNMENT_CENTER); msg.text = "জালুকবাৰীৰ পৰা গড়চুকলৈ"
+	msg = lab(64, Vector2(0, -120), Control.PRESET_CENTER, HORIZONTAL_ALIGNMENT_CENTER); msg.text = "Full Tank, No Plan"
 	sub = lab(24, Vector2(0, -20), Control.PRESET_CENTER, HORIZONTAL_ALIGNMENT_CENTER)
-	sub.text = "Tap or press Enter to drive\n\nArrows / WASD drive    Space handbrake    C camera\nH horn    R back to road    P autopilot"
+	sub.text = "জালুকবাৰীৰ পৰা গড়চুকলৈ\n\nTap or press Enter to drive\n\nArrows / WASD drive    Space handbrake    C camera\nH horn    R back to road    P autopilot"
 	for b in [["left", "◀", 0], ["right", "▶", 1], ["brake", "■", 2], ["gas", "▲", 3]]:
 		var c := Panel.new(); var st := StyleBoxFlat.new(); st.bg_color = Color(0, 0, 0, .32); st.set_corner_radius_all(20); st.border_color = Color(1, 1, 1, .5); st.set_border_width_all(2)
 		c.add_theme_stylebox_override("panel", st); c.size = Vector2(120, 120); c.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(c)
