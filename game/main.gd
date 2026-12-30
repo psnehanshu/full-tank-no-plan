@@ -112,7 +112,7 @@ func _materials() -> void:
 		"tin": pbr("tin", {"grime": .7, "bump_k": 1.2}), "plain": mat(Color.WHITE, .5, "", true),
 		"house": pbr("house", {"grime": .35, "bump_k": 1.3}), "flats": pbr("flats", {"grime": .35, "bump_k": 1.3}), "shop": pbr("shop", {"grime": .4, "bump_k": 1.2}),
 		"paint": car_paint(Color(.80, .81, .82)), "glass": mat(Color(.025, .03, .035), .04, "", false, .0), "dark": mat(Color(.025, .025, .027), .75),
-		"lamp": mat(Color(.93, .93, .9), .1), "tail": mat(Color(.42, .012, .01), .12), "chrome": mat(Color(.75, .75, .76), .16, "", false, 1),
+		"lamp": mat(Color(.93, .93, .9), .1), "amber": mat(Color(.78, .26, .02), .14), "tail": mat(Color(.42, .012, .01), .12), "chrome": mat(Color(.75, .75, .76), .16, "", false, 1),
 		"plate": mat(Color(.88, .88, .84), .5), "tyre": mat(Color(.028, .028, .028), .88), "rim": mat(Color(.62, .63, .65), .25, "", false, .9),
 		"autogreen": car_paint(Color(.02, .22, .08)), "autotop": mat(Color(.80, .52, .03), .75), "truckwood": mat(Color(.52, .20, .05), .8),
 		"tarp": mat(Color(.09, .16, .27), .85), "stripe": mat(Color(.85, .85, .82), .5), "concrete2": mat(Color(.5, .49, .46)),

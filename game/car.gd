@@ -15,13 +15,13 @@ var body_n := Vector3.UP
 var plate := ""; var honk := false; var honk_left := 0.0; var honks := 0; var crash: AudioStreamPlayer; var crash_wait := 0.0; var crashes := 0   # honk: horn button held; honk_left: how long it keeps sounding, so a quick tap is heard
 const LOUD := 12.04   # overall level in dB: 4x the original amplitude
 var near_route := "south"; var held := false; var start_at := 0; var at_start := 0   # held: the road here is still loading; start_at: index into main.PLACES
-const WB := 1.15; const TW := .75
+const WB := 1.225; const TW := .70
 
 func _ready() -> void:
-	var c := CollisionShape3D.new(); c.shape = BoxShape3D.new(); c.shape.size = Vector3(1.75, .85, 3.8); c.position.y = .95; add_child(c)
+	var c := CollisionShape3D.new(); c.shape = BoxShape3D.new(); c.shape.size = Vector3(1.66, .85, 4.05); c.position.y = .95; add_child(c)
 	collision_layer = 2; collision_mask = 1 | 4; motion_mode = MOTION_MODE_FLOATING
-	model = main.models.get_node("hatch").duplicate(); model.transform = Transform3D(); add_child(model); main.skin(model)
-	for n in ["fl", "fr", "rl", "rr"]: wheels.append(model.get_node("hatch_w" + n))
+	model = main.models.get_node("indigo").duplicate(); model.transform = Transform3D(); add_child(model); main.skin(model)
+	for n in ["fl", "fr", "rl", "rr"]: wheels.append(model.get_node("indigo_w" + n))
 	cam = Camera3D.new(); cam.far = 14500; cam.near = .15; cam.fov = 68; cam.top_level = true; cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(cam); cam.make_current()
 	engine = AudioStreamPlayer.new(); var w: AudioStreamWAV = load("res://assets/engine.wav"); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_end = int(w.get_length() * w.mix_rate); engine.stream = w; engine.volume_db = -20 + LOUD; add_child(engine)
 	horn = AudioStreamPlayer.new(); horn.stream = load("res://assets/horn.wav"); horn.volume_db = -10 + LOUD; add_child(horn)
@@ -44,7 +44,7 @@ func _plate() -> void:   # a random Guwahati (AS 01) number, painted once into a
 	await RenderingServer.frame_post_draw; await RenderingServer.frame_post_draw
 	var im := v.get_texture().get_image(); v.queue_free(); im.generate_mipmaps()
 	var m := StandardMaterial3D.new(); m.albedo_texture = ImageTexture.create_from_image(im); m.roughness = .5; m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	for a in [[Vector3(0, .70, 1.95), 0.0, Vector2(.62, .155)], [Vector3(0, .40, -1.956), PI, Vector2(.50, .125)]]:
+	for a in [[Vector3(0, .785, 2.021), 0.0, Vector2(.54, .135)], [Vector3(0, .505, -2.091), PI, Vector2(.50, .125)]]:
 		var q := MeshInstance3D.new(); q.mesh = QuadMesh.new(); q.mesh.size = a[2]; q.material_override = m; q.position = a[0]; q.rotation.y = a[1]; model.add_child(q)
 
 func _crash(v: float) -> void:   # v: speed into the obstacle in m/s.  brushing along a barrier stays silent
@@ -143,7 +143,7 @@ func _physics_process(dt: float) -> void:
 		if hb: speed = move_toward(speed, 0, 7 * dt)
 	steer = move_toward(steer, st, (3.2 if st != 0 else 4.5) * dt)
 	var ang := steer * lerpf(.56, .075, clampf(absf(speed) / 33, 0, 1) ** .6)
-	var yr := speed * tan(ang) / 2.3
+	var yr := speed * tan(ang) / 2.45
 	if grounded:
 		if hb and absf(speed) > 6: yr *= 1.7
 		yaw = wrapf(yaw + yr * dt, -PI, PI); slip += yr * speed * dt * (.75 if hb else .16)
@@ -187,7 +187,7 @@ func _physics_process(dt: float) -> void:
 		pitch = lerpf(pitch, a, 1 - exp(-12 * dt)); roll = lerpf(roll, atan2((h[1] + h[3] - h[0] - h[2]) / 2, TW * 2), 1 - exp(-12 * dt))
 	model.rotation = Vector3(pitch + clampf(-gas, -1, 1) * -.012, 0, roll + clampf(yr * speed * .004, -.05, .05) * -1)
 	for i in 4:
-		wheels[i].rotation = Vector3(wheels[i].rotation.x - speed * dt / .31, ang if i < 2 else 0.0, 0)
+		wheels[i].rotation = Vector3(wheels[i].rotation.x - speed * dt / .292, ang if i < 2 else 0.0, 0)
 	turned = maxf(0, turned - dt)
 	engine.pitch_scale = clampf(.75 + fmod(absf(speed), 11.5) / 11.5 * .75 + absf(speed) * .018, .5, 3); engine.volume_db = -21 + LOUD + absf(gas) * 5 - (16.0 if horn.playing else 6.0 if crash.playing else 0.0)   # dips under the horn and crashes so the sum does not clip
 	if Engine.get_physics_frames() % 10 == 0:

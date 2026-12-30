@@ -91,6 +91,7 @@ def car(name,L,hw,H,boot):
     obj(name+'_trim',bm,MA,r,bevel=.006)
     for n,x,y in(('fl',-1,fy),('fr',1,fy),('rl',-1,ry),('rr',1,ry)):wheel(f'{name}_w{n}',r,x*(hw-.115),y,R,.205,True)
 car('hatch',3.85,.86,1.50,False);car('sedan',4.35,.88,1.46,True)
+import indigo;indigo.build(globals())   # the player's car
 def lights(bm,w,yf,yr,z,mi):
     for s in(-1,1):box(bm,(s*w,yf,z),(.30,.05,.20),mi);box(bm,(s*w,yr,z+.08),(.22,.05,.24),mi+1)
 r=empty('auto');bm=bmesh.new()

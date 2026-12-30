@@ -14,7 +14,8 @@ So far: National Highway 27 in Guwahati, 21 km each way, from the Saraighat brid
 - `tools/landmarks.py` builds the places that need more than the general rules: both Saraighat bridges, the Jalukbari interchange, ISBT and Khanapara
 - `tools/fetch_map.py` and `tools/fetch_terrain.sh` download the open map data
 - `game/stream.gd` loads the road ahead and drops what is behind; `tools/pack.gd` makes the map packs
-- `tools/models.py` makes vehicles, trees and street furniture; `tools/textures.js` signs and boards; `tools/pbr.py` surfaces (run it after `textures.js`); `tools/sky.py` the hazy HDR sky; `tools/sounds.py` the crash sound
+- `tools/indigo.py` models the player's car, a Tata Indigo sedan, from its published size
+- `tools/models.py` makes the other vehicles, trees and street furniture; `tools/textures.js` signs and boards; `tools/pbr.py` surfaces (run it after `textures.js`); `tools/sky.py` the hazy HDR sky; `tools/sounds.py` the crash sound
 
 ## Look
 `game/shaders/` has dusty asphalt with puddles and planar reflections, leaf translucency, and one post pass for motion blur, haze, light shafts and colour grade.
