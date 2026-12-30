@@ -45,7 +45,7 @@ func _plate() -> void:   # a random Guwahati (AS 01) number, painted once into a
 	await RenderingServer.frame_post_draw; await RenderingServer.frame_post_draw
 	var im := v.get_texture().get_image(); v.queue_free(); im.generate_mipmaps()
 	var m := StandardMaterial3D.new(); m.albedo_texture = ImageTexture.create_from_image(im); m.roughness = .5; m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	for a in [[Vector3(0, .785, 2.021), 0.0, Vector2(.54, .135)], [Vector3(0, .505, -2.091), PI, Vector2(.50, .125)]]:
+	for a in [[Vector3(0, .838, 2.021), 0.0, Vector2(.52, .130)], [Vector3(0, .468, -2.105), PI, Vector2(.50, .125)]]:
 		var q := MeshInstance3D.new(); q.mesh = QuadMesh.new(); q.mesh.size = a[2]; q.material_override = m; q.position = a[0]; q.rotation.y = a[1]; model.add_child(q)
 
 func _crash(v: float) -> void:   # v: speed into the obstacle in m/s.  brushing along a barrier stays silent

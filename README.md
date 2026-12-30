@@ -16,7 +16,7 @@ So far: National Highway 27 in Guwahati, 21 km each way, from the Saraighat brid
 - `game/warm.gd` draws one of everything behind the loading page, so the browser builds all shaders before the drive instead of freezing during it. Settings that would change shaders (fog, shadow splits and filter) stay the same on every quality level for the same reason
 - `game/stream.gd` loads the road ahead and drops what is behind; `tools/pack.gd` makes the map packs
 - `tools/people.py` seats the riders and gives them helmets, starting from Microsoft Rocketbox avatars; `tools/twowheel.py` models their motorbike and scooter; `game/tumble.gd` makes them fall off when bumped
-- `tools/indigo.py` models the player's car, a Tata Indigo sedan, from its published size
+- `tools/indigo.py` models the player's car, a Tata Indigo sedan, from curves and outlines measured on photos of the real one
 - `tools/models.py` makes the other vehicles, trees and street furniture; `tools/textures.js` signs and boards; `tools/pbr.py` surfaces (run it after `textures.js`); `tools/sky.py` the hazy HDR sky; `tools/sounds.py` the crash sound and the padding of the engine loop
 
 ## Look
