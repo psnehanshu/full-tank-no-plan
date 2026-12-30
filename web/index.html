@@ -13,7 +13,8 @@ canvas{display:block;width:100%;height:100%;outline:0}
 #credit{position:fixed;left:50%;transform:translateX(-50%);bottom:4px;font-size:13px;color:#fffc;text-shadow:0 1px 2px #000;pointer-events:none;white-space:nowrap}
 #credit a{color:inherit;pointer-events:auto}
 .driving #credit{display:none}
-#full{display:none;position:absolute;top:10px;left:50%;width:48px;height:48px;margin-left:-24px;padding:12px;border:0;border-radius:12px;background:#0000006b;color:#fff;cursor:pointer}
+/* just left of the rear-view mirror, whose size follows the height of the stage (--h) */
+#full{display:none;position:absolute;top:10px;right:calc(50% + var(--h)*.257 + 10px);width:48px;height:48px;padding:12px;border:0;border-radius:12px;background:#0000006b;color:#fff;cursor:pointer}
 #full svg{display:block}.left #full{display:block}
 </style></head><body>
 <!-- The riders come from the Microsoft Rocketbox Avatar Library, changed for this game:
@@ -31,15 +32,17 @@ const $=i=>document.getElementById(i),fail=e=>{$('st').textContent='Could not st
 // Phones always get landscape: held upright, the whole stage is turned a quarter turn. build.sh makes the engine
 // read window.sideways, so its canvas size and touch positions follow.
 const phone=matchMedia('(pointer:coarse)').matches&&navigator.maxTouchPoints>0;
-const fit=()=>{const s=window.sideways=phone&&innerHeight>innerWidth;$('stage').style.cssText=s?`inset:auto;top:0;left:${innerWidth}px;width:${innerHeight}px;height:${innerWidth}px;transform-origin:0 0;transform:rotate(90deg)`:''};
+const fit=()=>{const s=window.sideways=phone&&innerHeight>innerWidth;$('stage').style.cssText=s?`inset:auto;top:0;left:${innerWidth}px;width:${innerHeight}px;height:${innerWidth}px;transform-origin:0 0;transform:rotate(90deg);--h:${innerWidth}px`:`--h:${innerHeight}px`};
 fit();addEventListener('resize',fit);
 // The tap or key that starts the drive also opens full screen (browsers allow it only from the player's own action), and
 // there a phone can really be held in landscape. Whoever leaves full screen gets a button to come back. iPhones and pages
 // that are not allowed to do this just go on filling the window.
-const doc=document.documentElement,full=()=>doc.requestFullscreen({navigationUI:'hide'}).then(()=>phone&&screen.orientation.lock('landscape')).catch(e=>console.log('full screen:',e.message));
-const begin=e=>{if($('load')||e.target.closest?.('a')||navigator.userActivation&&!navigator.userActivation.isActive)return;for(const t of['pointerup','keydown'])removeEventListener(t,begin,true);full()};
-if(document.fullscreenEnabled){for(const t of['pointerup','keydown'])addEventListener(t,begin,true);
- addEventListener('fullscreenchange',()=>document.body.classList.toggle('left',!document.fullscreenElement));$('full').onclick=()=>{full();$('canvas').focus()}}
+// If the browser says no, the next taps ask again and the button shows as well.
+const taps=['pointerup','keydown'],left=()=>document.body.classList.toggle('left',!document.fullscreenElement);
+const full=async()=>{try{await doc.requestFullscreen({navigationUI:'hide'});for(const t of taps)removeEventListener(t,begin,true);if(phone)await screen.orientation.lock('landscape')}catch(e){console.log('full screen:',e.message);left()}};
+const doc=document.documentElement,begin=e=>{if($('load')||e.target.closest?.('a,button')||navigator.userActivation&&!navigator.userActivation.isActive||document.fullscreenElement)return;full()};
+if(document.fullscreenEnabled){for(const t of taps)addEventListener(t,begin,true);
+ addEventListener('fullscreenchange',left);$('full').onclick=()=>{full();$('canvas').focus()}}
 const sizes={'index.pck':__PCK__,'index.wasm':__WASM__};
 const parts=[__PARTS__];   // the road, ten 400 m sections to a file; the first comes with the game, the rest while driving
 const total=sizes['index.pck']+sizes['index.wasm']+parts[0];
