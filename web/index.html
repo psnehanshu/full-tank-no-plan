@@ -30,8 +30,10 @@ fit();addEventListener('resize',fit);if(phone)try{screen.orientation.lock('lands
 const sizes={'index.pck':__PCK__,'index.wasm':__WASM__};
 const parts=[__PARTS__];   // the road, ten 400 m sections to a file; the first comes with the game, the rest while driving
 const total=sizes['index.pck']+sizes['index.wasm']+parts[0];
+// the game calls this while it prepares everything behind this page, so nothing has to be built mid-drive
+window.warm=f=>{if(f<1){$('st').textContent='Getting the road ready…';$('b').style.width=f*100+'%'}else{$('load').remove();$('canvas').focus();window.warm=null}};
 window.packs=[];window.want=0;let main=0,first=0;
-const show=()=>{if(!$('load'))return;const c=main+first,r=Math.min(1,c/total);$('b').style.width=r*100+'%';$('st').textContent=r<1?`Loading… ${(c/1048576).toFixed(0)} of ${(total/1048576).toFixed(0)} MB`:'Building the city…'};
+const show=()=>{if(!$('load')||window.packs.length)return;const c=main+first,r=Math.min(1,c/total);$('b').style.width=r*100+'%';$('st').textContent=r<1?`Loading… ${(c/1048576).toFixed(0)} of ${(total/1048576).toFixed(0)} MB`:'Building the city…'};
 const part=async i=>{const r=await fetch(`w${i}.pck`);if(!r.ok)throw Error(`part ${i}: ${r.status}`);if(i)return new Uint8Array(await r.arrayBuffer());
  const b=new Uint8Array(parts[0]),d=r.body.getReader();for(let o=0;;){const {done,value}=await d.read();if(done)return b;b.set(value,o);o+=value.length;first=o;show()}};
 const rest=async e=>{for(let miss=0;window.packs.length<parts.length;){const w=window.want,i=window.packs.includes(w)?parts.findIndex((_,k)=>!window.packs.includes(k)):w;
@@ -39,6 +41,6 @@ const rest=async e=>{for(let miss=0;window.packs.length<parts.length;){const w=w
 const missing=Engine.getMissingFeatures({threads:false});
 if(missing.length)fail(missing.join(', '));
 else{const e=new Engine({executable:'index',canvas:$('canvas'),canvasResizePolicy:2,focusCanvas:true,fileSizes:sizes,args:[],experimentalVK:false,gdextensionLibs:[],serviceWorker:''}),w0=part(0);
- Promise.all([w0,e.startGame({onProgress:c=>{main=c;show()}})]).then(([b])=>{e.copyToFS('/w0.pck',b);window.packs.push(0);$('load').remove();$('canvas').focus();rest(e)}).catch(fail)}
+ Promise.all([w0,e.startGame({onProgress:c=>{main=c;show()}})]).then(([b])=>{e.copyToFS('/w0.pck',b);window.packs.push(0);rest(e)}).catch(fail)}
 addEventListener('pointerdown',()=>$('canvas').focus());
 }</script></body></html>

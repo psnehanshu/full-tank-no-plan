@@ -1,5 +1,9 @@
-"""Synthesises the collision sound: python tools/sounds.py game/assets/crash.wav"""
+"""Synthesises the collision sound: python tools/sounds.py game/assets/crash.wav
+or pads a seamless one-second loop with a quarter second of itself on both sides: python tools/sounds.py loop <in> <out>"""
 import sys,wave,numpy as np
+if sys.argv[1]=='loop':
+    w=wave.open(sys.argv[2]);q=w.getparams();x=np.frombuffer(w.readframes(q.nframes),'<i2');n=q.framerate//4;assert len(x)==q.framerate
+    w=wave.open(sys.argv[3],'wb');w.setparams(q);w.writeframes(np.concatenate([x[-n:],x,x[:n]]).tobytes());w.close();sys.exit()
 SR=22050;t=np.arange(int(SR*.95))/SR;g=np.random.default_rng(7);n=g.standard_normal(t.size)
 def band(x,lo,hi):
     F=np.fft.rfft(x);f=np.fft.rfftfreq(x.size,1/SR);F*=1/(1+(lo/np.maximum(f,1))**6)/(1+(f/hi)**6);y=np.fft.irfft(F,x.size);return y/np.abs(y).max()

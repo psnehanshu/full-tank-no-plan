@@ -5,8 +5,10 @@ const PER_PACK := 10     # sections per download, see tools/pack.gd
 var live := {}           # section -> {"node", "todo": [Callable], "solid": bool}
 var want := []           # sections to keep, most urgent first
 var packs := {}; var web := OS.has_feature("web"); var tick := 0; var here := 0; var waiting := false; var span := [4, 3]   # sections kept ahead and behind
+var prof := false        # debug: ?prof in the address prints slow loading steps
 
-func _ready() -> void: process_priority = -5; aim(car.global_position); mount()
+func _ready() -> void:
+	process_priority = -5; prof = "--prof" in OS.get_cmdline_user_args() or web and bool(JavaScriptBridge.eval("location.search=='?prof'")); aim(car.global_position); mount()
 
 func pack_of(k: int) -> int: return k / PER_PACK
 func have(k: int) -> bool: return not web or packs.has(pack_of(k))
@@ -15,7 +17,9 @@ func mount() -> void:   # the page downloads the parts and drops them into the f
 	if not web or packs.size() * PER_PACK >= main.data.sections: return
 	JavaScriptBridge.eval("window.want=%d" % pack_of(here))
 	for i in JSON.parse_string(str(JavaScriptBridge.eval("JSON.stringify(window.packs||[])"))):
-		if not packs.has(int(i)): packs[int(i)] = ProjectSettings.load_resource_pack("/w%d.pck" % i, false)
+		if not packs.has(int(i)):
+			var t := Time.get_ticks_usec(); packs[int(i)] = ProjectSettings.load_resource_pack("/w%d.pck" % i, false)
+			if prof: print("JOB pack ", i, " ", (Time.get_ticks_usec() - t) / 1000.0)
 
 func section(p: Vector3) -> int:
 	var b := 0; var bd := INF
@@ -54,21 +58,23 @@ func _process(dt: float) -> void:
 		if not live.has(k): continue
 		var e: Dictionary = live[k]
 		while not e.todo.is_empty():
-			e.todo.pop_front().call()
+			var job: Callable = e.todo.pop_front(); var t1 := Time.get_ticks_usec(); job.call()
+			if prof: print("JOB ", k, " ", job.get_method(), " ", job.get_bound_arguments().slice(1), " ", (Time.get_ticks_usec() - t1) / 1000.0)
 			if Time.get_ticks_usec() - t0 > budget: return
 
 func open(k: int) -> void:
 	var n := Node3D.new(); n.name = "sec%d" % k; add_child(n); var e := {"node": n, "todo": [], "solid": false}; live[k] = e
-	e.todo = [part.bind(k, "c"), part.bind(k, "a"), func(): e.solid = true, props.bind(k), part.bind(k, "b")]
+	e.todo = steps(k, "c") + steps(k, "a") + [func(): e.solid = true, props.bind(k)] + steps(k, "b")
 
-func part(k: int, w: String) -> void:
-	var f := "res://assets/sec/s%02d%s.glb" % [k, w]
-	if ResourceLoader.exists(f): var n: Node = load(f).instantiate(); main.dress(n); live[k].node.add_child(n)
+func steps(k: int, w: String) -> Array:   # one file in small bites: read, build, dress, hand over
+	var f := "res://assets/sec/s%02d%s.glb" % [k, w]; var o := {}
+	if not ResourceLoader.exists(f): return []
+	return [func read(): o.r = load(f), func build(): o.n = o.r.instantiate(), func dress(): main.dress(o.n), func hand(): live[k].node.add_child(o.n)]
 
 func props(k: int) -> void:
 	var f := "res://assets/sec/s%02d" % k; var j: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(f + ".json")); var b := FileAccess.get_file_as_bytes(f + ".bin").to_float32_array(); var e: Dictionary = live[k]; var jobs := []
-	for i in range(0, j.mm.size(), 10): jobs.append(func(): for m in j.mm.slice(i, i + 10): group(e.node, m, b))
-	jobs.append(func(): main.wires(e.node, j.wires)); jobs.append(func(): main.parked(e.node, j.park)); e.todo.append_array(jobs)
+	for m in j.mm: jobs.append(func plants(): group(e.node, m, b))
+	jobs.append(func wires(): main.wires(e.node, j.wires)); jobs.append(func parked(): main.parked(e.node, j.park)); e.todo.append_array(jobs)
 
 func group(n: Node3D, m: Array, b: PackedFloat32Array) -> void:   # m: name, first float, count, floats per instance
 	var nm: String = m[0]; var buf := b.slice(int(m[1]), int(m[1] + m[2] * m[3]))

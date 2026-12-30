@@ -14,7 +14,7 @@ var wheels := []; var cam_yaw := 0.0; var peek := []   # debug: fixed camera, po
 var body_n := Vector3.UP
 var plate := ""; var honk := false; var honk_left := 0.0; var honks := 0; var crash: AudioStreamPlayer; var crash_wait := 0.0; var crashes := 0   # honk: horn button held; honk_left: how long it keeps sounding, so a quick tap is heard
 const LOUD := 12.04   # overall level in dB: 4x the original amplitude
-var near_route := "south"; var held := false; var start_at := 0; var at_start := 0   # held: the road here is still loading; start_at: index into main.PLACES
+var near_route := "south"; var held := false   # held: the road here is still loading
 const WB := 1.225; const TW := .70
 
 func _ready() -> void:
@@ -23,7 +23,8 @@ func _ready() -> void:
 	model = main.models.get_node("indigo").duplicate(); model.transform = Transform3D(); add_child(model); main.skin(model)
 	for n in ["fl", "fr", "rl", "rr"]: wheels.append(model.get_node("indigo_w" + n))
 	cam = Camera3D.new(); cam.far = 14500; cam.near = .15; cam.fov = 68; cam.top_level = true; cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(cam); cam.make_current()
-	engine = AudioStreamPlayer.new(); var w: AudioStreamWAV = load("res://assets/engine.wav"); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_end = int(w.get_length() * w.mix_rate); engine.stream = w; engine.volume_db = -20 + LOUD; add_child(engine)
+	engine = AudioStreamPlayer.new(); var w: AudioStreamWAV = load("res://assets/engine.wav"); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_begin = w.mix_rate / 4; w.loop_end = w.mix_rate * 5 / 4;   # one second, with spare sound on both sides: browsers click when a loop starts or ends at the edge of the file
+	engine.stream = w; engine.volume_db = -20 + LOUD; add_child(engine)
 	horn = AudioStreamPlayer.new(); horn.stream = load("res://assets/horn.wav"); horn.volume_db = -10 + LOUD; add_child(horn)
 	horn.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD; horn.stream.loop_begin = 2205; horn.stream.loop_end = 8820   # three whole periods, so holding it is seamless
 	crash = AudioStreamPlayer.new(); crash.stream = load("res://assets/crash.wav"); add_child(crash)
@@ -63,7 +64,7 @@ func _horn(dt: float) -> void:
 		if horn.volume_db < -50: horn.stop()
 
 func restart() -> void:
-	time = 0; finished = false; hits = 0; near_route = "south"; at_start = start_at; place("south", main.s_of("south", main.PLACES[start_at][2]))
+	time = 0; finished = false; hits = 0; near_route = "south"; place("south", main.s_of("south", main.START))
 
 func place(k: String, s: float) -> void:
 	var d: Vector3 = main.dir_at(k, int(s / main.step)); yaw = atan2(-d.x, -d.z); cam_yaw = yaw

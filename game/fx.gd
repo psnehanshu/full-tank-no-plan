@@ -29,10 +29,9 @@ func set_q(n: int) -> void:
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if q == 2 else SubViewport.UPDATE_DISABLED
 	for k in ROADS: main.mats[k].set_shader_parameter("refl_on", 1.0 if q == 2 else 0.0)
 	post.visible = q > 0; main.env.ssao_enabled = q == 2; main.env.glow_enabled = q > 0; motes.visible = q > 0
-	# with the post pass off, plain distance fog stands in for the haze
-	main.env.fog_enabled = q == 0; main.env.fog_light_color = Color(.82, .85, .88); main.env.fog_mode = Environment.FOG_MODE_DEPTH; main.env.fog_density = .84; main.env.fog_depth_begin = 20.0; main.env.fog_depth_end = 4200.0; main.env.fog_depth_curve = .62; main.env.fog_sky_affect = 0.0
-	main.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if q == 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS; main.sun.directional_shadow_max_distance = [70, 110, 170][q]
-	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 4096][q], true); RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][q])
+	# with the post pass off, plain distance fog stands in for the haze. Fog, split count and filter stay the same on every level, because changing them makes the browser rebuild all shaders mid-drive
+	main.env.fog_enabled = true; main.env.fog_light_color = Color(.82, .85, .88); main.env.fog_mode = Environment.FOG_MODE_DEPTH; main.env.fog_density = .84 if q == 0 else 0.0; main.env.fog_depth_begin = 20.0; main.env.fog_depth_end = 4200.0; main.env.fog_depth_curve = .62; main.env.fog_sky_affect = 0.0
+	main.sun.directional_shadow_max_distance = [70, 110, 140][q]; RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 4096][q], true)
 	get_viewport().scaling_3d_scale = [.75, .9, 1.0][q]; get_viewport().msaa_3d = Viewport.MSAA_DISABLED if q == 0 else Viewport.MSAA_2X
 	acc = 0; frames = 0; warm = 0
 
@@ -58,7 +57,7 @@ func _process(dt: float) -> void:
 	motes.global_position = ct.origin + fw * 12 + Vector3.UP * 2
 	dust.emitting = car.grounded and not car.on_tar and absf(car.speed) > 4 and q > 0
 	smoke.emitting = car.grounded and car.on_tar and absf(car.slip) > 1.6 and absf(car.speed) > 5
-	if car.finished or not car.started or locked: return
+	if car.finished or main.warm or locked: return
 	warm += dt; if warm < 3: return
 	acc += dt; frames += 1
 	if acc > 4: # step down when the device cannot keep up

@@ -1,7 +1,7 @@
 # Full Tank, No Plan
 
 A browser driving game through real places, built with Blender and Godot 4.8 (wasm).
-So far: National Highway 27 in Guwahati, 21 km each way, from the Saraighat bridge over the Brahmaputra past Jalukbari, Garchuk, ISBT, Lokhra and Basistha to Khanapara. Pick where to start: Saraighat, Jalukbari, ISBT or Khanapara.
+So far: National Highway 27 in Guwahati, 21 km each way, from the Saraighat bridge over the Brahmaputra past Jalukbari, Garchuk, ISBT, Lokhra and Basistha to Khanapara. You start at the far end of the bridge.
 
 - `game/` is the Godot project, `web/` the page around it, `tools/` generates everything in `game/assets/`
 - `tools/build.sh <godot>` exports the web build to `build/`: the game itself plus six map packs (`w0.pck` to `w5.pck`) that download while you drive
@@ -13,9 +13,10 @@ So far: National Highway 27 in Guwahati, 21 km each way, from the Saraighat brid
 - `tools/world.py` builds the road, ramps, railway, river, buildings, terrain and planting from those, plus Overture roads and buildings and open elevation tiles. It writes one set of files per 400 m of road (`game/assets/sec/`) and one for the river and far hills (`base.glb`)
 - `tools/landmarks.py` builds the places that need more than the general rules: both Saraighat bridges, the Jalukbari interchange, ISBT and Khanapara
 - `tools/fetch_map.py` and `tools/fetch_terrain.sh` download the open map data
+- `game/warm.gd` draws one of everything behind the loading page, so the browser builds all shaders before the drive instead of freezing during it. Settings that would change shaders (fog, shadow splits and filter) stay the same on every quality level for the same reason
 - `game/stream.gd` loads the road ahead and drops what is behind; `tools/pack.gd` makes the map packs
 - `tools/indigo.py` models the player's car, a Tata Indigo sedan, from its published size
-- `tools/models.py` makes the other vehicles, trees and street furniture; `tools/textures.js` signs and boards; `tools/pbr.py` surfaces (run it after `textures.js`); `tools/sky.py` the hazy HDR sky; `tools/sounds.py` the crash sound
+- `tools/models.py` makes the other vehicles, trees and street furniture; `tools/textures.js` signs and boards; `tools/pbr.py` surfaces (run it after `textures.js`); `tools/sky.py` the hazy HDR sky; `tools/sounds.py` the crash sound and the padding of the engine loop
 
 ## Look
 `game/shaders/` has dusty asphalt with puddles and planar reflections, leaf translucency, and one post pass for motion blur, haze, light shafts and colour grade.

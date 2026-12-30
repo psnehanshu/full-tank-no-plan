@@ -8,8 +8,9 @@ var models: Node
 var car: Node3D
 var fx: Node3D
 var stream: Node3D
+var warm: Node3D         # still preparing behind the loading page
 var mats := {}; var meshes := {}
-const PLACES := [["Saraighat Bridge", "শৰাইঘাট দলং", -57.0], ["Jalukbari", "জালুকবাৰী", 1.0], ["ISBT", "আন্তঃৰাজ্যিক বাছ আস্থান", 163.0], ["Khanapara", "খানাপাৰা", 338.0]]   # where a drive can start: survey station
+const START := -57.0     # the far end of the Saraighat bridge
 const FINISH := 370.0     # Khanapara; the other way ends past the bridge
 const FAR_END := -59.0
 
@@ -20,7 +21,7 @@ func _ready() -> void:
 		var p := PackedVector3Array(); var l := PackedFloat32Array(); var w := PackedFloat32Array()
 		for i in int(data.n[k]): p.append(Vector3(b[o], b[o + 1], b[o + 2])); l.append(b[o + 3]); w.append(b[o + 4]); w.append(b[o + 5]); w.append(b[o + 6]); o += 7
 		routes[k] = p; lifts[k] = l; lanes[k] = w
-	data.marks = {"south": [s_of("south", PLACES[0][2]), s_of("south", FINISH)], "north": [s_of("north", FINISH), s_of("north", FAR_END)]}
+	data.marks = {"south": [s_of("south", START), s_of("south", FINISH)], "north": [s_of("north", FINISH), s_of("north", FAR_END)]}
 	models = load("res://assets/models.glb").instantiate()
 	_materials(); _sky(); var w: Node = load("res://assets/base.glb").instantiate(); add_child(w); dress(w)
 	car = preload("res://car.gd").new(); car.main = self; add_child(car)
@@ -28,6 +29,7 @@ func _ready() -> void:
 	var t := preload("res://traffic.gd").new(); t.main = self; add_child(t); car.traffic = t
 	fx = preload("res://fx.gd").new(); fx.main = self; fx.car = car; add_child(fx)
 	var h := preload("res://hud.gd").new(); h.main = self; h.car = car; add_child(h)
+	if OS.has_feature("web"): warm = preload("res://warm.gd").new(); warm.main = self; add_child(warm); warm.run()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--drive-test"): _drive_test(["south", "north"] if not "=" in a else [a.get_slice("=", 1)])
 
@@ -148,8 +150,9 @@ func _sky() -> void:
 	e.adjustment_enabled = true; e.adjustment_contrast = 1.04; e.adjustment_saturation = 1.04
 	var w := WorldEnvironment.new(); w.environment = e; add_child(w)
 	sun = DirectionalLight3D.new(); sun.light_color = Color(1, .95, .86); sun.light_energy = 1.35; sun.light_specular = .6; add_child(sun); sun.look_at_from_position(Vector3.ZERO, -SUN)
-	sun.shadow_enabled = true; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS; sun.directional_shadow_max_distance = 170; sun.directional_shadow_blend_splits = true
-	sun.directional_shadow_split_1 = .07; sun.directional_shadow_split_2 = .2; sun.directional_shadow_split_3 = .48; sun.directional_shadow_fade_start = .8
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+	sun.shadow_enabled = true; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS; sun.directional_shadow_max_distance = 170; sun.directional_shadow_blend_splits = true
+	sun.directional_shadow_split_1 = .10; sun.directional_shadow_fade_start = .8
 	sun.shadow_normal_bias = 1.6; sun.shadow_bias = .06; sun.shadow_blur = 2.4; sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 
 func dress(w: Node) -> void:   # materials, collisions, draw distances for a freshly loaded piece of the world
