@@ -10,7 +10,7 @@ var started := false; var finished := false; var auto := false; var lane := 0
 var time := 0.0; var s_along := 0.0; var cam_mode := 0; var hits := 0; var turned := 0.0
 var touch := {"gas": false, "brake": false, "steer": 0.0}   # steer: -1 left to 1 right
 var engine: AudioStreamPlayer; var horn: AudioStreamPlayer
-var wheels := []; var cam_yaw := 0.0; var peek := []   # debug: fixed camera, position and target
+var wheels := []; var cam_yaw := 0.0; var cam_w := 0.0; var peek := []   # debug: fixed camera, position and target
 var body_n := Vector3.UP; var top_y := 0.0   # highest point of a jump or fall
 var plate := ""; var honk := false; var honk_left := 0.0; var honks := 0; var crash: AudioStreamPlayer; var crash_wait := 0.0; var crashes := 0   # honk: horn button held; honk_left: how long it keeps sounding, so a quick tap is heard
 var duck := 0.0   # quieter engine while someone honks close by, in dB
@@ -106,11 +106,13 @@ func restart() -> void:
 	time = 0; finished = false; hits = 0; near_route = "south"; place("south", main.s_of("south", main.START))
 
 func place(k: String, s: float) -> void:
-	var d: Vector3 = main.dir_at(k, int(s / main.step)); yaw = atan2(-d.x, -d.z); cam_yaw = yaw
+	var d: Vector3 = main.dir_at(k, int(s / main.step)); yaw = atan2(-d.x, -d.z); cam_yaw = yaw; cam_w = 0
 	lane_now = main.lane(k, s, 0); global_position = main.at(k, s, lane_now) + Vector3.UP * .1; near_route = k
 	speed = 0; slip = 0; vy = 0; grounded = true; top_y = global_position.y; tilt.fill(0.0); lane = 0; rotation = Vector3(0, yaw, 0); reset_physics_interpolation()
 	if traffic: traffic.arrive()
 
+const LAZY := .5   # seconds the camera is behind in a bend
+const LAZY_MAX := .75   # but never further round than this, in radians
 var near_i := {}   # last known sample on each carriageway, so that only a short window is searched
 func along(k: String) -> Array:   # [distance along, distance away squared]
 	var p: PackedVector3Array = main.routes[k]; var g := global_position; var c: int = near_i.get(k, -1); var bd := INF; var bi := 0
@@ -298,7 +300,9 @@ func _physics_process(dt: float) -> void:
 func _process(dt: float) -> void:
 	_horn(dt)
 	var t := get_global_transform_interpolated(); var p := t.origin
-	cam_yaw = lerp_angle(cam_yaw, yaw, 1 - exp(-6.5 * dt))
+	# The camera swings after the tail like something on a soft spring: it starts late, catches up and settles without overshooting
+	var late := clampf(wrapf(cam_yaw - yaw, -PI, PI), -LAZY_MAX, LAZY_MAX); var om := 2.0 / LAZY; var od := om * dt; var ease_ := 1.0 / (1 + od + .48 * od * od + .235 * od * od * od); var pull := (cam_w + om * late) * dt
+	cam_w = (cam_w - om * pull) * ease_; cam_yaw = wrapf(yaw + (late + pull) * ease_, -PI, PI)
 	var f := Vector3(-sin(cam_yaw), 0, -cos(cam_yaw)); var f0 := Vector3(-sin(yaw), 0, -cos(yaw)); var k := clampf(speed / 40, 0, 1)
 	var far := 1 + maxf(0, long_ - 2.05) * .20 - maxf(0, 2.0 - long_) * .10   # a long car is seen from further away
 	model.visible = cam_mode != 2
