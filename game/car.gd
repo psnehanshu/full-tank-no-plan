@@ -151,21 +151,31 @@ func ray(p: Vector3) -> float:
 # The ground under the four wheels and the height the car should have. A ray is thinner than a tyre: where kerbs, verges and
 # slabs meet it can slip through and find the ground metres below, which used to pull the car into the road for good.
 var tilt := [0.0, 0.0, 0.0, 0.0]   # each wheel's height compared with the car's
-func ground(f: Vector3, r: Vector3) -> Array:
-	var h := []; var low := []; var y := global_position.y; var i := 0
+var bare := [0.0, 0.0, 0.0, 0.0]   # for how long the ground has been missing under each wheel
+func ground(f: Vector3, r: Vector3, dt: float) -> Array:
+	var h := []; var low := []; var y := global_position.y; var P := []; var firm := INF; var t := false
 	for o: Vector3 in [f * wb - r * tw, f * wb + r * tw, -f * wb - r * tw, -f * wb + r * tw]:
-		var p := global_position + o; var g := ray(p); var at: float = y + tilt[i]
-		if g < at - .45:   # look around it, as wide as a tyre reaches
-			var t := tar
-			for q: Vector3 in [f, -f, r, -r]: g = maxf(g, ray(p + q * .35))
-			tar = t
-		if g < at - .6: low.append(i)
-		h.append(g); i += 1
+		P.append(global_position + o); h.append(ray(P[-1])); t = tar
+	for j in 4:
+		if h[j] >= y + tilt[j] - .45: firm = minf(firm, h[j])   # what surely carries the car
+	for j in 4:
+		var at: float = y + tilt[j]
+		if h[j] < at - .45:   # look around it, as wide as a tyre reaches, but do not take the top of the railing beside it for the road
+			for q: Vector3 in [f, -f, r, -r]:
+				var g := ray(P[j] + q * .35)
+				if g < firm + .35: h[j] = maxf(h[j], g)
+		# A wheel that comes off a railing or a kerb also finds its ground far below. That is no gap: it lies level with the ground under
+		# the other wheels, or a little lower and stays there. Without this the car kept the slant of the climb and hung in the air.
+		if h[j] >= at - .6: bare[j] = 0.0
+		else:
+			bare[j] += dt
+			if firm == INF or h[j] < firm - (.45 if bare[j] < .15 else .95): low.append(j)
+	tar = t
 	if low.size() in [1, 2]:   # over an edge, but the others still carry the car
 		var up := 0.0
 		for j in 4:
 			if not j in low: up += (h[j] - tilt[j]) / (4 - low.size())
-		for j in low: h[j] = up + tilt[j]
+		for j in low: tilt[j] *= exp(-6 * dt); h[j] = up + tilt[j]   # and comes level while it hangs over the edge
 	elif low.size() == 3: h = h.filter(func(g): return g < y - .3 and g > -INF)   # the fourth does not hold it
 	var n := h.filter(func(g): return g > -INF); var gy := -INF
 	if n: gy = n.reduce(func(a, b): return a + b) / n.size()
@@ -175,7 +185,14 @@ func ground(f: Vector3, r: Vector3) -> Array:
 
 func sunk() -> float:   # height of a surface that cuts through the car, or of a road just above it: there it belongs
 	var p := global_position; var h := cast(p + Vector3.UP * 2.3, p + Vector3.UP * .35)
-	return h.position.y if h and h.normal.y > .7 and (h.position.y < p.y + 1.3 or paved(h)) else -INF
+	if not h or h.normal.y < .7: return -INF
+	if paved(h) and h.position.y > p.y + 1.3: return h.position.y
+	if h.position.y > p.y + 1.3: return -INF
+	var wide := 0   # a railing or barrier under the middle of the car is no floor
+	for q: Vector3 in [Vector3(.5, 0, 0), Vector3(-.5, 0, 0), Vector3(0, 0, .9), Vector3(0, 0, -.9)]:
+		var o := p + q.rotated(Vector3.UP, yaw); var g := cast(o + Vector3.UP * 2.3, o + Vector3.UP * .1)
+		if g and absf(g.position.y - h.position.y) < .3: wide += 1
+	return h.position.y if wide > 2 else -INF
 
 func _physics_process(dt: float) -> void:
 	held = main.stream != null and not main.stream.solid(global_position)
@@ -223,7 +240,7 @@ func _physics_process(dt: float) -> void:
 	# ground under each wheel
 	var over := sunk()
 	if over > -INF: global_position.y = over; vy = 0; grounded = true; tilt.fill(0.0)
-	var gr := ground(f, r); var h: Array = gr[0]; var gy: float = gr[1]; on_tar = tar
+	var gr := ground(f, r, dt); var h: Array = gr[0]; var gy: float = gr[1]; on_tar = tar
 	if gy == -INF: rescue(); return
 	# flat move with wall slides
 	rotation = Vector3(0, yaw, 0)
@@ -259,9 +276,10 @@ func _physics_process(dt: float) -> void:
 			var c := cast(global_position + Vector3.UP * 1.6, global_position + Vector3.UP * 14)
 			if c and paved(c): rescue(); return
 		top_y = y
-	if grounded and h.size() == 4 and h.min() > -INF:
-		var a := atan2((h[0] + h[1] - h[2] - h[3]) / 2, wb * 2); speed -= 5.0 * sin(a) * dt
-		pitch = lerpf(pitch, a, 1 - exp(-12 * dt)); roll = lerpf(roll, atan2((h[1] + h[3] - h[0] - h[2]) / 2, tw * 2), 1 - exp(-12 * dt))
+	if (grounded or y - gy < .8) and h.size() == 4 and h.min() > -INF:   # also on the last bit of a fall, so that it lands on its wheels
+		var a := atan2((h[0] + h[1] - h[2] - h[3]) / 2, wb * 2); var q := 1 - exp(-(12 if grounded else 7) * dt)
+		if grounded: speed -= 5.0 * sin(a) * dt
+		pitch = lerpf(pitch, a, q); roll = lerpf(roll, atan2((h[1] + h[3] - h[0] - h[2]) / 2, tw * 2), q)
 	drop = move_toward(drop, 0, dt * .9); model.position.y = drop
 	model.rotation = Vector3(pitch + clampf(-gas, -1, 1) * -.012, 0, roll + clampf(yr * speed * .004, -.05, .05) * -1)
 	for i in 4:
