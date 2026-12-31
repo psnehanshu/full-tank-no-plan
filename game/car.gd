@@ -11,7 +11,7 @@ var time := 0.0; var s_along := 0.0; var cam_mode := 0; var hits := 0; var turne
 var touch := {"gas": false, "brake": false, "steer": 0.0}   # steer: -1 left to 1 right
 var engine: AudioStreamPlayer; var horn: AudioStreamPlayer
 var wheels := []; var cam_yaw := 0.0; var peek := []   # debug: fixed camera, position and target
-var body_n := Vector3.UP
+var body_n := Vector3.UP; var top_y := 0.0   # highest point of a jump or fall
 var plate := ""; var honk := false; var honk_left := 0.0; var honks := 0; var crash: AudioStreamPlayer; var crash_wait := 0.0; var crashes := 0   # honk: horn button held; honk_left: how long it keeps sounding, so a quick tap is heard
 var duck := 0.0   # quieter engine while someone honks close by, in dB
 const LOUD := 12.04   # overall level in dB: 4x the original amplitude
@@ -70,7 +70,7 @@ func restart() -> void:
 func place(k: String, s: float) -> void:
 	var d: Vector3 = main.dir_at(k, int(s / main.step)); yaw = atan2(-d.x, -d.z); cam_yaw = yaw
 	lane_now = main.lane(k, s, 0); global_position = main.at(k, s, lane_now) + Vector3.UP * .1; near_route = k
-	speed = 0; slip = 0; vy = 0; lane = 0; rotation = Vector3(0, yaw, 0); reset_physics_interpolation()
+	speed = 0; slip = 0; vy = 0; grounded = true; top_y = global_position.y; tilt.fill(0.0); lane = 0; rotation = Vector3(0, yaw, 0); reset_physics_interpolation()
 	if traffic: traffic.arrive()
 
 var near_i := {}   # last known sample on each carriageway, so that only a short window is searched
@@ -102,11 +102,42 @@ func _unhandled_input(e: InputEvent) -> void:
 func rescue() -> void:
 	var n := nearest(); place(n[0], clampf(n[1], 20, main.routes[n[0]].size() * main.step - 20))
 
+func cast(a: Vector3, b: Vector3) -> Dictionary: return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 1))
+func paved(h: Dictionary) -> bool: return String(h.collider.get_parent().name).left(2) in ["hw", "sv", "rp"]
+
 func ray(p: Vector3) -> float:
-	var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * .8, p - Vector3.UP * 6, 1)
-	var h := get_world_3d().direct_space_state.intersect_ray(q)
-	if h: tar = String(h.collider.get_parent().name).left(2) in ["hw", "sv", "rp"]
+	var h := cast(p + Vector3.UP * .8, p - Vector3.UP * 6)
+	if h: tar = paved(h)
 	return h.position.y if h else -INF
+
+# The ground under the four wheels and the height the car should have. A ray is thinner than a tyre: where kerbs, verges and
+# slabs meet it can slip through and find the ground metres below, which used to pull the car into the road for good.
+var tilt := [0.0, 0.0, 0.0, 0.0]   # each wheel's height compared with the car's
+func ground(f: Vector3, r: Vector3) -> Array:
+	var h := []; var low := []; var y := global_position.y; var i := 0
+	for o: Vector3 in [f * WB - r * TW, f * WB + r * TW, -f * WB - r * TW, -f * WB + r * TW]:
+		var p := global_position + o; var g := ray(p); var at: float = y + tilt[i]
+		if g < at - .45:   # look around it, as wide as a tyre reaches
+			var t := tar
+			for q: Vector3 in [f, -f, r, -r]: g = maxf(g, ray(p + q * .35))
+			tar = t
+		if g < at - .6: low.append(i)
+		h.append(g); i += 1
+	if low.size() in [1, 2]:   # over an edge, but the others still carry the car
+		var up := 0.0
+		for j in 4:
+			if not j in low: up += (h[j] - tilt[j]) / (4 - low.size())
+		for j in low: h[j] = up + tilt[j]
+	elif low.size() == 3: h = h.filter(func(g): return g < y - .3 and g > -INF)   # the fourth does not hold it
+	var n := h.filter(func(g): return g > -INF); var gy := -INF
+	if n: gy = n.reduce(func(a, b): return a + b) / n.size()
+	if h.size() == 4 and n.size() == 4:
+		for j in 4: tilt[j] = clampf(h[j] - gy, -1.2, 1.2)
+	return [h, gy]
+
+func sunk() -> float:   # height of a surface that cuts through the car, or of a road just above it: there it belongs
+	var p := global_position; var h := cast(p + Vector3.UP * 2.3, p + Vector3.UP * .35)
+	return h.position.y if h and h.normal.y > .7 and (h.position.y < p.y + 1.3 or paved(h)) else -INF
 
 func _physics_process(dt: float) -> void:
 	held = main.stream != null and not main.stream.solid(global_position)
@@ -152,16 +183,13 @@ func _physics_process(dt: float) -> void:
 		slip = lerpf(slip, 0, 1 - exp(-(1.6 if hb else 7.0) * dt))
 	var f := Vector3(-sin(yaw), 0, -cos(yaw)); var r := Vector3(cos(yaw), 0, -sin(yaw))
 	# ground under each wheel
-	var h := []
-	for o in [f * WB - r * TW, f * WB + r * TW, -f * WB - r * TW, -f * WB + r * TW]: h.append(ray(global_position + o))
-	on_tar = tar
-	var gy := -INF
-	if h.min() > -INF: gy = (h[0] + h[1] + h[2] + h[3]) / 4
-	else: gy = h.max()
+	var over := sunk()
+	if over > -INF: global_position.y = over; vy = 0; grounded = true; tilt.fill(0.0)
+	var gr := ground(f, r); var h: Array = gr[0]; var gy: float = gr[1]; on_tar = tar
 	if gy == -INF: rescue(); return
 	# flat move with wall slides
 	rotation = Vector3(0, yaw, 0)
-	var mv := (f * speed + r * slip) * dt
+	var mv := (f * speed + r * slip) * dt; var y0 := global_position.y
 	for i in 3:
 		var c := move_and_collide(mv)
 		if c == null: break
@@ -177,7 +205,8 @@ func _physics_process(dt: float) -> void:
 			if c.get_collider().has_meta("veh"): traffic.bump(c.get_collider(), 2.5, v)
 		mv = c.get_remainder().slide(nn)
 	# vertical
-	var y := global_position.y
+	var y := maxf(global_position.y, y0)   # bumping into something may push the car aside or up, never into the ground
+	var flew := not grounded
 	if y > gy + .3 or vy > .5: vy -= 14 * dt; grounded = false
 	else: grounded = true
 	if grounded:
@@ -186,7 +215,13 @@ func _physics_process(dt: float) -> void:
 		y += vy * dt
 		if y <= gy: y = gy; vy = 0; grounded = true
 	global_position.y = y
-	if grounded and h.min() > -INF:
+	if not grounded: top_y = maxf(top_y, y)
+	else:
+		if flew and top_y - y > 2.5:   # fell through between two roads or off a bridge and is now shut in below it
+			var c := cast(global_position + Vector3.UP * 1.6, global_position + Vector3.UP * 14)
+			if c and paved(c): rescue(); return
+		top_y = y
+	if grounded and h.size() == 4 and h.min() > -INF:
 		var a := atan2((h[0] + h[1] - h[2] - h[3]) / 2, WB * 2); speed -= 5.0 * sin(a) * dt
 		pitch = lerpf(pitch, a, 1 - exp(-12 * dt)); roll = lerpf(roll, atan2((h[1] + h[3] - h[0] - h[2]) / 2, TW * 2), 1 - exp(-12 * dt))
 	model.rotation = Vector3(pitch + clampf(-gas, -1, 1) * -.012, 0, roll + clampf(yr * speed * .004, -.05, .05) * -1)
