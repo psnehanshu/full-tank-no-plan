@@ -3,7 +3,7 @@
 **Play it: https://psnehanshu.github.io/full-tank-no-plan/**
 
 A browser driving game through real places, built with Blender and Godot 4.8 (wasm).
-So far: National Highway 27 in Guwahati, 21 km each way, from the Saraighat bridge over the Brahmaputra past Jalukbari, Garchuk, ISBT, Lokhra and Basistha to Khanapara. You start at the far end of the bridge. The tap or key that starts the drive also opens full screen.
+So far: National Highway 27 in Guwahati, 22 km each way, from Amingaon over the Saraighat bridge across the Brahmaputra and past Jalukbari, Garchuk, ISBT, Lokhra and Basistha to Khanapara. You start beside the Amingaon flyover: that one is one-way, so you drive over it on the way back. The tap or key that starts the drive also opens full screen.
 
 - `game/` is the Godot project, `web/` the page around it, `tools/` generates everything in `game/assets/`
 - `tools/build.sh <godot>` exports the web build to `build/`: the game itself plus six map packs (`w0.pck` to `w5.pck`) that download while you drive
@@ -15,6 +15,7 @@ So far: National Highway 27 in Guwahati, 21 km each way, from the Saraighat brid
 - `tools/corridor.json` (made by `tools/corridor.py`) holds the centre line, service roads and landmark buildings
 - `tools/world.py` builds the road, ramps, railway, river, buildings, terrain and planting from those, plus Overture roads and buildings and open elevation tiles. It writes one set of files per 400 m of road (`game/assets/sec/`) and one for the river and far hills (`base.glb`)
 - `tools/landmarks.py` builds the places that need more than the general rules: both Saraighat bridges, the Jalukbari interchange, ISBT and Khanapara
+- `tools/amingaon.py` builds Amingaon with its flyover, stalls, lake and park; `tools/approach.py` the approaches of the old Saraighat bridge and the road down to Jalukbari
 - `tools/places.py` adds the places people look for: Rongmon (the rhino mascot, sculpted by `tools/rhino.py`, needs `scikit-image`) with the National Games Village, the hospitals along the road, Royal Global University and the BJP state office; their name boards are listed in `tools/names.json`
 - `tools/temple.py` is the Purva Tirupati Balaji temple beside ISBT (closed to cars), `tools/hubs.py` the veterinary playground and the mini ISBT at Khanapara plus the bays at Khanapara and Jalukbari where buses wait for passengers
 - `tools/junctions.py` lays out every road junction from the map, also the ones below the flyovers, and fills the space under the flyovers with parked vehicles, dust, rubbish (`tools/litter.py`) and street vendors (`tools/hawkers.py`)

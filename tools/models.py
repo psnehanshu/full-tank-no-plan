@@ -293,7 +293,7 @@ def stall(bm):   # tea stall under a tarpaulin
     box(bm,(0,.75,.36),(1.7,.3,.06),1)
     for x in(-.7,.7):box(bm,(x,.75,.17),(.06,.26,.34),1)
 simple('stall',['stallc','stick','roofw','yellow'],stall)
-import hawkers;hawkers.build(globals())
+import hawkers;hawkers.build(globals());import approach;approach.models(globals())
 def boat(bm):   # country boat with a bamboo hood
     S_=[(-5.2,.12,.35,.62,1.15),(-4.2,.40,.72,.10,.82),(-2.,.62,1.02,-.12,.62),(1.5,.62,1.02,-.12,.62),(4.,.36,.70,.10,.86),(5.4,.08,.26,.72,1.30)];loft(bm,S_,0);n=8;R=[]
     for y in(-2.2,.4):R.append([bm.verts.new((math.cos(math.pi*k/n)*.98,y,.60+math.sin(math.pi*k/n)*1.05)) for k in range(n+1)])

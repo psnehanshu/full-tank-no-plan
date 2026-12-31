@@ -4,12 +4,12 @@ var root: Control; var spd: Label; var msg: Label; var sub: Label; var map: Cont
 var pts := {}; var font: Font; var pad: Control; var rear: Control
 var fingers := {}       # finger index -> {role, o: where it landed, p: where it is}
 var touchy := OS.has_feature("web_android") or OS.has_feature("web_ios")
-const PLACES := [[-34, "Saraighat", Vector2(12, 2)], [7, "Jalukbari", Vector2(12, 0)], [149, "Garchuk", Vector2(-34, -12)], [176, "ISBT", Vector2(-20, 26)], [232, "Lokhra", Vector2(-26, -12)], [346, "Basistha", Vector2(-58, -12)], [370, "Khanapara", Vector2(-78, 26)]]   # survey station, name, where the label sits
+const PLACES := [[-68, "Amingaon", Vector2(12, 2)], [-34, "Saraighat", Vector2(12, 2)], [7, "Jalukbari", Vector2(12, 0)], [149, "Garchuk", Vector2(-34, -12)], [176, "ISBT", Vector2(-20, 26)], [232, "Lokhra", Vector2(-26, -12)], [346, "Basistha", Vector2(-58, -12)], [370, "Khanapara", Vector2(-78, 26)]]   # survey station, name, where the label sits
 const HORN := 58.0       # radius of the horn button
 var mouse_horn := false
 var note := ""; var noted := 0.0; var keyed := false
 var idle := 0.0; var told := 0.0; var here := ""; var ended := false; var stay := false   # seconds standing still; how long the big text has been up; the place we are in; Khanapara has been announced; its text stays until the player drives on
-const STOPS := [[-50, -17, "শৰাইঘাট", "Saraighat bridge"], [1, 14, "জালুকবাৰী", "Jalukbari"], [145, 153, "গড়চুক", "Garchuk"], [171, 187, "আই এছ বি টি", "ISBT"], [227, 237, "লোখৰা", "Lokhra"], [306, 314, "গেমছ ভিলেজ", "Games Village"], [342, 350, "বশিষ্ঠ", "Basistha"], [366, 390, "খানাপাৰা", "Khanapara"]]   # from station, to station, names
+const STOPS := [[-72, -62, "আমিনগাঁও", "Amingaon"], [-50, -17, "শৰাইঘাট", "Saraighat bridge"], [1, 14, "জালুকবাৰী", "Jalukbari"], [145, 153, "গড়চুক", "Garchuk"], [171, 187, "আই এছ বি টি", "ISBT"], [227, 237, "লোখৰা", "Lokhra"], [306, 314, "গেমছ ভিলেজ", "Games Village"], [342, 350, "বশিষ্ঠ", "Basistha"], [366, 390, "খানাপাৰা", "Khanapara"]]   # from station, to station, names
 const REACH := 110.0    # sideways thumb travel for full steering
 
 func lab(sz: int, pos: Vector2, preset: int, al := HORIZONTAL_ALIGNMENT_LEFT, p: Control = null) -> Label:
@@ -118,7 +118,7 @@ func _go() -> void:
 func _announce(dt: float) -> void:   # the name of each place on the way, big, for a moment
 	var st: float = main.sta_of("south", car.s_along); told += dt
 	if car.finished and not ended:
-		ended = true; stay = true; here = "Khanapara"; told = 0.0; msg.text = "খানাপাৰা!"; sub.text = "%d:%02d from the Saraighat bridge, %d bumps\nDrive on, or turn around and come back" % [int(car.time) / 60, int(car.time) % 60, car.hits]
+		ended = true; stay = true; here = "Khanapara"; told = 0.0; msg.text = "খানাপাৰা!"; sub.text = "%d:%02d from Amingaon, %d bumps\nDrive on, or turn around and come back" % [int(car.time) / 60, int(car.time) % 60, car.hits]
 	elif not car.finished: ended = false; stay = false
 	if stay and told > 5 and absf(car.speed) > 2: stay = false; told = 99.0
 	for p in STOPS:

@@ -51,29 +51,34 @@ if PREP:
             dr.polygon(q(g.exterior.coords),fill=255)
             for h in g.interiors:
                 if shapely.Polygon(h).area*1.1e10>9000:dr.polygon(q(h.coords),fill=0)
-    river=gaussian_filter((np.asarray(im)>0).astype(float),1.1);zw=N.WATERZ-Z0
+    river=gaussian_filter((np.asarray(im)>0).astype(float),1.1);zw=N.WATERZ-Z0;im=Image.new('L',(len(gx),len(gy)));dr=ImageDraw.Draw(im)   # the lake at Amingaon lies higher than the river
+    for r in pq.read_table(D+'/water.parquet').to_pylist():
+        g=shapely.from_wkb(r['geometry'])
+        if g.geom_type=='Polygon' and r['subtype']=='reservoir' and sta[KT.query(utm([g.centroid.coords[0]]))[1][0]]<-60:dr.polygon([tuple(v) for v in (utm(g.exterior.coords)-[x0,y0])/ST],fill=255)
+    lake=gaussian_filter((np.asarray(im)>0).astype(float),.8);zl=N.LAKEZ-Z0
     G_=lerp(N.GROUND)-Z0;w=np.clip((1-sta)/4,0,1);hz=G_*w+g1(samp(base,*H.X.T),25)*(1-w)
     dist,ix=KT.query(np.c_[XX.ravel(),YY.ravel()],k=6,workers=-1);w=1/(dist+2)**2;rz=((hz[ix]*w).sum(1)/w.sum(1)).reshape(XX.shape);ii=ix[:,0];oo=((np.c_[XX.ravel(),YY.ravel()]-H.X[ii])*H.L[ii]).sum(1);d=dist[:,0].reshape(XX.shape);ii=ii.reshape(XX.shape);oo=oo.reshape(XX.shape)
     # the old bridge approaches show up as a wide bump in the elevation tiles: they are modelled separately
     near=np.clip((260-np.abs(oo))/90,0,1)*(sta[ii]<1);cap=(np.interp(sta[ii],*np.array(N.GROUND).T)-Z0)+3+np.clip(np.abs(oo)-60,0,400)*.02;nat=np.where(near>0,nat*(1-near)+np.minimum(nat,np.maximum(cap,-2.))*near,nat)
     b=np.clip(river*1.5-.25,0,1);nat=nat*(1-b)+(zw-5)*b;nat=np.where(river<.12,np.maximum(nat,zw+.6),nat)
+    b=np.clip(lake*2-.5,0,1);far=gaussian_filter(lake,3);nat=np.where((lake<.25)&(far>.01),np.maximum(nat,zl+.5),nat);nat=nat*(1-b)+np.minimum(nat,zl-2)*b
     hill=within([a[:2] for a in N.FOREST if a[2]=='L'])[ii]&(oo>0)|within([a[:2] for a in N.FOREST if a[2]=='R'])[ii]&(oo<0)&(sta[ii]>200);n0,n1=np.where(hill,22,33),np.where(hill,34,75)
-    f=np.clip((d-n0)/n1,0,1);f=f*f*(3-2*f);span=(sta[ii]>-46.4)&(sta[ii]<-21.8);f=np.where(span,1,f);ter=(rz-.22)*(1-f)+nat*f;slope=np.hypot(*np.gradient(nat,ST))
+    f=np.clip((d-n0)/n1,0,1);f=f*f*(3-2*f);f=np.maximum(f,np.clip(lake*2-.6,0,1)*(d>45));span=(sta[ii]>-46.4)&(sta[ii]<-21.8);f=np.where(span,1,f);ter=(rz-.22)*(1-f)+nat*f;slope=np.hypot(*np.gradient(nat,ST))
     noise=gaussian_filter(rng.normal(size=ter.shape),4);noise/=noise.std()
     lo_=nat[::12,::12];valley=gaussian_filter(np.pad(lo_,0),1);from scipy.ndimage import minimum_filter,zoom;valley=gaussian_filter(minimum_filter(valley,13),6);valley=map_coordinates(valley,[np.arange(nat.shape[0])[:,None]/12+np.zeros((1,nat.shape[1])),np.arange(nat.shape[1])[None]/12+np.zeros((nat.shape[0],1))],order=1,mode='nearest');high=np.clip((nat-valley-13)/12,0,1)[...,None]
     fine=np.array([.30,.50,.20]);dry=np.array([.39,.50,.24]);forest=np.array([.24,.34,.17]);dirt=np.array([.47,.50,.32])
     k1=np.clip(.5+noise*.35,0,1)[...,None];col=fine*(1-k1)+dry*k1;k2=np.clip((slope-.10)/.12,0,1)[...,None];col=col*(1-k2)+forest*k2*(1+.12*noise[...,None])
     k3=np.clip(1-(d-20)/30,0,1)[...,None]*.75;col=np.clip(col*(1-k3)+dirt*k3,0,1);wood=np.clip(gaussian_filter((hill&(d<230)).astype(float),1.5),0,1)[...,None];col=col*(1-wood)+np.array([.17,.27,.12])*wood
-    fl_=np.clip((d-60)/80,0,1)[...,None];col=np.clip(col*(1-.45*fl_)+np.array([.34,.46,.21])*.45*fl_,0,1);col=col*(1-high)+np.array([.055,.075,.03])*high;sand=np.clip(gaussian_filter(river,2)*3,0,1)[...,None]*.7;col=col*(1-sand)+np.array([.60,.56,.42])*sand
+    fl_=np.clip((d-60)/80,0,1)[...,None];col=np.clip(col*(1-.45*fl_)+np.array([.34,.46,.21])*.45*fl_,0,1);col=col*(1-high)+np.array([.055,.075,.03])*high;sand=np.maximum(np.clip(gaussian_filter(river,2)*3,0,1)*.7,np.clip(gaussian_filter(lake,1)*2.4,0,1)*.45)[...,None];col=col*(1-sand)+np.array([.60,.56,.42])*sand
     import hubs;hubs.level(ter,col,gx,gy,O,H,sta)
-    P_={k:np.asarray(v,np.float32) for k,v in dict(ter=ter,d=d,col=col,slope=slope,noise=noise,river=river).items()};P_|=dict(ii=ii.astype(np.int32),hz=hz);print('ground',ter.shape,'%.0f..%.0f m'%(ter.min()+Z0,ter.max()+Z0))
+    P_={k:np.asarray(v,np.float32) for k,v in dict(ter=ter,d=d,col=col,slope=slope,noise=noise,river=np.maximum(river,lake),lake=lake).items()};P_|=dict(ii=ii.astype(np.int32),hz=hz);print('ground',ter.shape,'%.0f..%.0f m'%(ter.min()+Z0,ter.max()+Z0))
 else:P_=pickle.load(open(CACHE,'rb'));hz=P_['hz']
-ter,d,col,slope,noise,river=(P_[k] for k in('ter','d','col','slope','noise','river'));zw=N.WATERZ-Z0
+ter,d,col,slope,noise,river,lake=(P_[k] for k in('ter','d','col','slope','noise','river','lake'));zw=N.WATERZ-Z0;zl=N.LAKEZ-Z0
 # ---------- widths and heights of the two carriageways (index 1: L, -1: R)
 W_={1:g1(lerp(N.WIDTH_L),5),-1:g1(lerp(N.WIDTH_R),5)};wb=np.clip((-.5-sta)/3,0,1);ap=np.array(J['apart'])
-mi={sd:g1(lerp(N.MEDIAN),3)*(1-wb)+wb*np.maximum(.5,g1(ap,6)/2-W_[sd]/2) for sd in(1,-1)};ED={sd:mi[sd]+W_[sd] for sd in(1,-1)}
+mi={sd:g1(lerp(N.MEDIAN),3)*(1-wb)+wb*np.maximum(.5,g1(ap,6)/2-W_[sd]/2) for sd in(1,-1)};SH={1:lerp(N.SHOULDER_L),-1:lerp(N.SHOULDER_R)};ED={sd:mi[sd]+W_[sd]+SH[sd] for sd in(1,-1)}   # ED: outer edge, shoulder included
 lift={}
-for sd,L_,DK in((1,N.LIFT_L,N.DECK_L),(-1,N.LIFT_R,N.DECK_R)):l=g1(np.where(sta<-5,np.maximum(lerp(DK)-Z0-hz,0),lerp(L_)),6);l[l<.12]=0;lift[sd]=l
+for sd,L_,DK in((1,N.LIFT_L,N.DECK_L),(-1,N.LIFT_R,N.DECK_R)):l=g1(np.where(sta<-5,np.maximum(lerp(DK)-Z0-hz,0),lerp(L_)),6);w=np.clip((-6-sta)/2,0,1);l=l*(1-w)+w*np.maximum(g1(lerp(DK),6)-Z0-hz,0);l[l<.12]=0;lift[sd]=l   # beside the river the deck is smoothed, not its height above the steep banks
 dz={sd:hz+lift[sd] for sd in(1,-1)};up={sd:lift[sd]>.3 for sd in(1,-1)}
 pick=lambda A,i,of:np.where(np.asarray(of)>0,A[1][i],A[-1][i])
 svL,svR=within(N.SERVICE_L),within(N.SERVICE_R)
@@ -84,7 +89,7 @@ plot=lambda sd:np.where(SV[sd],SO[sd]+SW+1.6,ED[sd]+3.5+np.where(BANK[sd],lift[s
 WD=dict(trunk=8.6,trunk_link=6,primary=8,primary_link=6,secondary=7,secondary_link=6,tertiary=6,residential=4.6,unclassified=4.6,living_street=4,service=3.6)
 JS=np.array([3.7,2.6])   # around Jalukbari the map sits this much south-west of the survey
 if PREP:
-    ramps=[];rails=[];roads=[];water=samp
+    ramps=[];rails=[];roads=[];loop=[];water=samp;LM_EDGE=33.
     for r in table('segment').to_pylist():
         c=r['class'];lv=max([x['value'] for x in(r['level_rules'] or []) if x.get('value') is not None] or [0]);nm=(r['names'] or {}).get('primary') or '';X=utm(shapely.from_wkb(r['geometry']).coords)
         if len(X)<2:continue
@@ -97,7 +102,15 @@ if PREP:
             if 'Ramp' in nm or (jb and np.median(ds)>30):ramps.append(X+JS)
             continue
         if c not in WD or lv>0:continue
+        if jb and c=='trunk':   # the U-turn below the highway just before Jalukbari has its own builder, see approach.py
+            i,of,_=lat(X)
+            if sta[i].min()>-11 and sta[i].max()<-5 and np.abs(of).max()>14:loop.append(shapely.LineString(X));continue
         if jb and c in('trunk','trunk_link','primary'):X=X+JS
+        if c=='trunk' and -72.4<sta[i].mean()<-60.8:   # slip roads and crossings at Amingaon Chariali: only the road that leaves west is kept here, see amingaon.py
+            i,of,_=lat(X)
+            if of.min()>-30:continue
+            X=X[of<-LM_EDGE] if (of<-LM_EDGE).sum()>1 else X[of<-LM_EDGE+12]
+            if len(X)<2:continue
         ow=any((a.get('access_type')=='denied' and (a.get('when') or {}).get('heading')=='backward') for a in(r['access_restrictions'] or []));c='trunk_link' if c=='trunk' else c
         s=np.r_[0,np.cumsum(np.hypot(*np.diff(X,axis=0).T))]
         if s[-1]<6:continue
@@ -107,8 +120,8 @@ if PREP:
     RP=[]
     m=shapely.ops.linemerge([shapely.LineString(x) for x in ramps]);RP=[shapely.get_coordinates(g) for g in(m.geoms if hasattr(m,'geoms') else [m])]
     RL=[shapely.get_coordinates(g) for g in (lambda m:m.geoms if hasattr(m,'geoms') else [m])(shapely.ops.linemerge([shapely.LineString(x) for x in rails]))]
-    P_|=dict(ramps=RP,rails=RL,roads=roads);print('ramps',[int(shapely.LineString(x).length) for x in RP],'rails',[int(shapely.LineString(x).length) for x in RL],'side roads',len(roads))
-RP=[shapely.LineString(x) for x in P_['ramps']];roads=P_['roads'];PK=cKDTree(np.vstack([shapely.get_coordinates(shapely.segmentize(l,6)) for l in RP]));RK=cKDTree(np.vstack([shapely.get_coordinates(shapely.segmentize(shapely.LineString(x),6)) for x in P_['rails']]))
+    loop=shapely.ops.linemerge(loop);P_|=dict(ramps=RP,rails=RL,roads=roads,loop=shapely.get_coordinates(loop));print('loop',loop.geom_type,int(loop.length));print('ramps',[int(shapely.LineString(x).length) for x in RP],'rails',[int(shapely.LineString(x).length) for x in RL],'side roads',len(roads))
+RP=[shapely.LineString(x) for x in P_['ramps']];roads=P_['roads'];PK=cKDTree(np.vstack([shapely.get_coordinates(shapely.segmentize(l,6)) for l in RP+[shapely.LineString(P_['loop'])]]));RK=cKDTree(np.vstack([shapely.get_coordinates(shapely.segmentize(shapely.LineString(x),6)) for x in P_['rails']]))
 SK=cKDTree(np.vstack([x[ok] for x,ok,*_ in roads if ok.any()]))
 # ---------- building plots: position (pushed clear of the service road), floors, look
 walls=np.array([[.93,.90,.82],[.90,.85,.75],[.96,.95,.92],[.86,.89,.88],[.92,.82,.75],[.88,.88,.87],[.95,.89,.72],[.82,.87,.92],[.88,.80,.78],[.86,.90,.82],[.95,.94,.92],[.80,.79,.76]])
@@ -138,11 +151,12 @@ if PREP:
         elif not land and near<40 and fl>=3 and rng.random()<.14:ty='glass';tc=np.array([[.62,.70,.72],[.35,.36,.38],[.55,.40,.34],[.80,.82,.80]][rng.integers(4)])
         if land or ty in('frame','glass'):tc=np.array(land[4] if land else tc);tc=.12+.88*tc if ty not in('glass','show') else .45+.55*tc
         BL.append(dict(c=c,pc=pc,ar=ar,fl=fl,near=near,i0=i0,sd=sd,ty=ty,tc=tc,shop=(ty=='flats' and near<30) if ty else near<26 and rng.random()<.72,sec=i0//CH,seed=len(BL)))
+    nob=[shapely.Polygon([H.X[int(np.searchsorted(sta,a))]+H.L[int(np.searchsorted(sta,a))]*o for a,o in q]).buffer(0) for q in LM.approach.NOBUILD+LM.amingaon.NOBUILD];BL=[b for b in BL if not any(k.intersects(shapely.Polygon(b['c']).buffer(0)) for k in nob)]
     print('buildings',len(BL),'moved off the service road',moved,'landmarks placed',len(used),'of',len(LD),'missing',[tuple(np.round(J['land'][k][:2])) for k in range(len(LD)) if k not in used][:12]);P_['blds']=BL
     pickle.dump(P_,open(CACHE,'wb'));print('marks',H.s[-1],'sections',(H.n-2)//CH+1);sys.exit()
 BL=P_['blds'];cent=np.array([[*b['pc'],math.sqrt(b['ar'])*.7] for b in BL]);BK=cKDTree(cent[:,:2])
 import bpy
-NS=(H.n-2)//CH+1;mine=lambda k:0<=k<NS and k%PARTS==PART
+NS=(H.n-2)//CH+1;SEC=[int(v) for v in sys.argv[6].split('-')] if len(sys.argv)>6 else [0,NS];mine=lambda k:0<=k<NS and k%PARTS==PART and SEC[0]<=k<=SEC[1]   # an extra argument such as 0-4 builds only those sections
 # ---------- mesh helper
 class Me:
     def __init__(s):s.v=[];s.f=[];s.uv=[];s.c=[];s.n=0
@@ -189,9 +203,10 @@ if PART==0:
     for (a,b),q in blk.items():m=Me();q=np.array(q);cells(q[:,0],q[:,1],sp,lowr,m);emit(f'far_{a}_{b}',{'ground':m},True,'base')
     sp=12;I,Jx=np.mgrid[0:len(gy)-sp:sp,0:len(gx)-sp:sp];blk={}
     for i,j in zip(I.ravel(),Jx.ravel()):
-        if river[i:i+sp+1,j:j+sp+1].max()>.05:blk.setdefault((i//240,j//240),[]).append((i,j))
+        if (river-lake)[i:i+sp+1,j:j+sp+1].max()>.05:blk.setdefault((i//240,j//240),[]).append((i,j))
     for (a,b),q in blk.items():
         q=np.array(q);k=np.stack([q,q+[0,sp],q+[sp,sp],q+[sp,0]],1).reshape(-1,2);u,iv=np.unique(k,axis=0,return_inverse=True);y,x=u.T;m=Me();m.add(np.c_[gx[x],gy[y],np.full(len(x),zw)],tri(iv.reshape(-1,4)),np.c_[gx[x],gy[y]]/12);emit(f'water_{a}_{b}',{'water':m},True,'base')
+    I,Jx=np.where(lake[:-1,:-1]>.02);q=np.c_[I,Jx];k=np.stack([q,q+[0,1],q+[1,1],q+[1,0]],1).reshape(-1,2);u,iv=np.unique(k,axis=0,return_inverse=True);y,x=u.T;m=Me();m.add(np.c_[gx[x],gy[y],np.full(len(x),N.LAKEZ-Z0)],tri(iv.reshape(-1,4)),np.c_[gx[x],gy[y]]/12);emit('water_lake',{'water':m},True,'base')
 # ---------- ribbons along a path.  a point is (offset, absolute height); walking left to right over the top gives outward normals
 def strip(m,A,B,uA,uB,s,vs,c=(1,1,1)):
     n=len(A);v=np.stack([A,B],1).reshape(-1,3);i=np.arange(n-1)*2
@@ -230,6 +245,8 @@ INST={}   # section -> prop -> list of (x, height, -y, yaw, scale x/z, scale y)
 def prop(n,p,z,yaw,sc=1.,sy=None,k=None):
     k=int(KT.query(p)[1])//CH if k is None else k
     if mine(k):INST.setdefault(k,{}).setdefault(n,[]).append((p[0],z,-p[1],yaw,sc,sc if sy is None else sy))
+def keep(*a,**k):   # like every(), without moving the random numbers of everything that follows
+    st_=rng.bit_generator.state;every(*a,**k);rng.bit_generator.state=st_
 yawT=np.arctan2(H.T[:,1],H.T[:,0])-math.pi/2      # turn about the vertical so that a model's +Y (forward) follows the road
 def every(gap,mask,off,z,name,jit=0.,p=1.,flip=0.,start=0.,sc=None):
     off=np.broadcast_to(np.asarray(off,float),(H.n,));z=np.broadcast_to(np.asarray(z,float),(H.n,))
@@ -239,17 +256,17 @@ def every(gap,mask,off,z,name,jit=0.,p=1.,flip=0.,start=0.,sc=None):
 JB=[(.30,0),(.27,.10),(.15,.34),(.10,.88),(-.10,.88),(-.15,.34),(-.27,.10),(-.30,0)]
 KB=[(.16,-.02),(.15,.20),(-.15,.20),(-.16,-.02)];WB=[(.04,.86),(-.03,.80),(-.03,.72),(.04,.68),(-.03,.62),(-.03,.54),(.04,.48)];TUBE=[(.05,0),(0,.05),(-.05,0),(0,-.05),(.05,0)]
 openg=within(N.OPENINGS);OG={1:openg,-1:openg|within(N.OPEN_R)}
-# ---------- carriageways.  vertex colour: red = standing water, green = clean dark deck, blue = 1
-one=np.ones(H.n);wetin=g1(within([(144.6,146.3)]).astype(float),2);C3=lambda r,sd:np.c_[np.clip(r,0,1)*one,deck[sd],one];deck={sd:g1(((lift[sd]>.6)&~BANK[sd]).astype(float),4) for sd in(1,-1)}
+# ---------- carriageways.  vertex colour: red = standing water, green = clean dark deck, blue = 1, less where the asphalt is new
+one=np.ones(H.n);wetin=g1(within([(144.6,146.3)]).astype(float),2);C3=lambda r,sd:np.c_[np.clip(r,0,1)*one,deck[sd],one-fresh[sd]];fresh={1:g1(within([(N.SPAN_L[0],N.SPAN_L[1])]).astype(float),1),-1:0*one};deck={sd:g1(((lift[sd]>.6)&~BANK[sd]).astype(float),4) for sd in(1,-1)}
 def edge(sd,E,out,R,sides=True):   # everything along one edge of a carriageway; out: +1 when outwards is to the left
     o=lambda v:E+out*v;L,z=lift[sd],dz[sd];jb=has(R,'jersey')|(up[sd]&~BANK[sd]&~SPAN[sd]&~has(R,'jersey'));kb=has(R,'kerb')&~jb
     def rb(ob,mt,o1,z1,o2,z2,*k,**q):(rib(H,ob,mt,o1,z1,o2,z2,*k,**q) if out>0 else rib(H,ob,mt,o2,z2,o1,z1,*k,**q))      # outer point first
     def wall_(oo,zt,zb,mk,mt='wall',c=(.80,.79,.75)):rib(H,'hw',mt,*((oo,zb,oo,zt) if out>0 else (oo,zt,oo,zb)),mk,(0,1),3.,c)
     prof(H,'hw','jersey',o(.34),z,JB,jb);prof(H,'kb','kerb',o(.16),z,KB,kb)
-    u_=up[sd]&~SPAN[sd];bk=BANK[sd]&~OG[sd]&~within(N.WALLED) if out==sd else BANK[sd]&~OG[sd];rb('kb','slab',o(.66),z+.02,o(.6),z+.02,u_&~bk);wall_(o(.66),z+.02,hz-.4,u_&~OG[sd]&~bk);wall_(o(.66),z+.02,z-1.5,u_&OG[sd])
-    soil=np.repeat(np.array([[.46,.46,.27]]),H.n,0)*(1+.10*g1(rng.normal(size=H.n),2)[:,None]);rb('vg','ground',o(1.5+RUN*L),hz-.5,o(1.5),z+.05,bk,(0,1),4.,(soil,soil));rb('vg','ground',o(1.5),z+.05,o(.1),z,bk,(0,1),4.,(soil,soil))
+    u_=up[sd]&~SPAN[sd];bk=(BANK[sd]&~OG[sd]&~within(N.WALLED)&~within(N.MOUTH[sd])) if out==sd else BANK[sd]&~OG[sd];b0=np.where(has(R,'mesh'),3.2,1.5);rb('kb','slab',o(.66),z+.02,o(.6),z+.02,u_&~bk);wall_(o(.66),z+.02,hz-.4,u_&~OG[sd]&~bk&~(within(N.MOUTH[sd])&(out==sd)));wall_(o(.66),z+.02,z-1.5,u_&OG[sd])
+    soil=np.repeat(np.array([[.46,.46,.27]]),H.n,0)*(1+.10*g1(rng.normal(size=H.n),2)[:,None]);rb('vg','ground',o(b0+RUN*L),hz-.5,o(b0),z+.05,bk,(0,1),4.,(soil,soil));rb('vg','ground',o(b0),z+.05,o(.1),z,bk,(0,1),4.,(soil,soil))
     m=has(R,'panel');rb('fc','panel',o(.36),z+.84,o(.36),z+2.25,m,(0,1),4.)
-    m=has(R,'pipe')|(jb&up[sd]&~has(R,'panel')&~has(R,'brack')&~has(R,'rail')&~(sta>300));prof(H,'fc','steel',o(.34),z+1.18,TUBE,m,c=(.62,.63,.62));every(4.,m,o(.34),z+.86,'stub')
+    m=has(R,'pipe')|(jb&up[sd]&~has(R,'panel')&~has(R,'brack')&~has(R,'rail')&~(sta>300)&~(sta<-60));prof(H,'fc','steel',o(.34),z+1.18,TUBE,m,c=(.62,.63,.62));every(4.,m,o(.34),z+.86,'stub')
     m=has(R,'rail');prof(H,'fc','steel',o(.40),z+1.06,TUBE,m,c=(.16,.17,.16));every(2.6,m,o(.40),z+.80,'stub')
     m=has(R,'brack')
     for h,x in((1.42,.62),(1.12,.50)):prof(H,'fc','steel',o(x),z+h,[(a*1.35,b*1.35) for a,b in TUBE],m,c=(.63,.54,.44))
@@ -258,19 +275,27 @@ def edge(sd,E,out,R,sides=True):   # everything along one edge of a carriageway;
     for h in np.linspace(.35,2.15,7):x=.95 if h<1.85 else .95-(h-1.85)*.9;prof(H,'fc','steel',o(x),z+h,[(.012,-.03),(.012,.03),(-.012,.03),(-.012,-.03)],m,c=(.17,.17,.16) if h>1.8 else (.52,.50,.45))
     for q,nm in((0,'tpostb'),(2.4,'tpostw')):every(4.8,m,o(.95),z,nm,flip=0. if out>0 else math.pi,start=q)
     m=has(R,'wbeam');prof(H,'hw','steel',o(.62),z,WB,m,c=(.74,.74,.72));every(3.,m,o(.70),z,'wpost')
+    m=has(R,'cream')
+    for h in(.42,.74,1.06):prof(H,'hw','steel',o(.42),z+h,[(.045,-.05),(.045,.05),(-.045,.05),(-.045,-.05),(.045,-.05)],m,c=(.84,.81,.71))
+    keep(2.1,m,o(.42),z,'cpost')
+    m=has(R,'mesh');rb('kb','slab',o(2.4),z+.19,o(.30),z+.19,m,(0,1),4.,(.78,.68,.60));prof(H,'hw','jersey',o(2.75),z,JB,m)   # brick footpath, tall green mesh fence leaning in at the top, an old barrier behind it
+    rib(H,'fw','mesh',o(2.1),z+.24,o(2.1),z+2.6,m,(0,3),.8,(.13,.22,.16));rib(H,'fc','mesh',o(2.1),z+2.6,o(1.72),z+3.0,m,(0,.6),.8,(.13,.22,.16))
+    for h in(.26,1.42,2.6):prof(H,'fc','steel',o(2.1),z+h,[(.025,-.025),(.025,.025),(-.025,.025),(-.025,-.025)],m,c=(.10,.19,.13))
+    keep(2.5,m,o(2.14),z,'gpost',flip=0. if out>0 else math.pi)
     m=has(R,'hoard');rb('fc','tin',o(.75),z,o(.72),z+2.3,m,(0,1),2.4,(.22,.42,.80));return jb,kb,rb
 PAV=(('road',13,99,13.5),('road3',11.8,13,12.6),('road2',8.3,11.8,10.),('roadt',0,8.3,7.6));grow=lambda m:m|np.r_[False,m[:-1]]
 for sd in(1,-1):
-    E=sd*ED[sd];wet=g1(within(N.WATER if sd>0 else N.WATER_R).astype(float),2)
+    E=sd*(ED[sd]-SH[sd]);wet=g1(within(N.WATER if sd>0 else N.WATER_R).astype(float),2);A,B_=(sd*ED[sd],E) if sd>0 else (E,sd*ED[sd])
+    rib(H,'hw','side',A,dz[sd]-.004,B_,dz[sd]-.004,grow(SH[sd]>.12)&(sta>-48.3),(.03,.44) if sd>0 else (.44,.03),12.,step=1);rib(H,'hw','path',A,dz[sd]-.006,B_,dz[sd]-.006,grow(SH[sd]>.12)&(sta<=-48.2),(0,1),4.,(.92,.95,1.),step=1)   # sand and dust north of the river
     for mt,lo,hi,rw in PAV:
         mk=grow((W_[sd]>=lo)&(W_[sd]<hi))
         for (a,ca),(b,cb) in zip(*(lambda c:(c,c[1:]))([(0,wet),(.1,wet*.9),(.25,0*one),(.67,0*one),(.84,wetin*.8 if sd>0 else 0*one),(1,0*one)])):
             A,B_=(E-sd*a*W_[sd],E-sd*b*W_[sd]);A,B_,ua,ub,ca,cb=(A,B_,a,b,ca,cb) if sd>0 else (B_,A,b,a,cb,ca);rib(H,'hw',mt,A,dz[sd],B_,dz[sd],mk,(ua,ub),12.,(C3(ca,sd),C3(cb,sd)),1)
-    R=N.LEFT if sd>0 else N.RIGHT;S,sv=sd*SO[sd],SV[sd];jb,kb,rb=edge(sd,E,sd,R)
+    E=sd*ED[sd];R=N.LEFT if sd>0 else N.RIGHT;S,sv=sd*SO[sd],SV[sd];jb,kb,rb=edge(sd,E,sd,R)
     # verge, service road and its outer edge
-    si,so=S-sd*(SW+.25),S+sd*(SW+.25);gnd=hz-.03;flat=~BANK[sd]&~SPAN[sd];vz=np.where(kb,hz+.15,hz-.02);vi=np.where(kb,E+sd*.30,E+sd*.6);dt=has(R,'dirt')|has(R,'wbeam')&~kb
+    dst=np.where((sta<-46)[:,None],np.array([[.92,.95,1.]]),np.array([[.92,.84,.72]]));si,so=S-sd*(SW+.25),S+sd*(SW+.25);gnd=hz-.03;flat=~BANK[sd]&~SPAN[sd];vz=np.where(kb,hz+.15,hz-.02);vi=np.where(kb,E+sd*.30,E+sd*.6);dt=has(R,'dirt')|has(R,'wbeam')&~kb&flat
     ap_=~(kb|jb|dt)&~up[sd]&flat;ag_=ap_|np.r_[ap_[1:],False]|np.r_[False,ap_[:-1]];UG=(openg|(within([(379.6,382.3)])))&svL&svR;dry=np.array([.47,.49,.31]);mix_=np.where(((sta>185)&kb)[:,None],np.array([.40,.53,.27]),dry)*(1+.10*rng.normal(size=(H.n,1)));mix_=g1(mix_,2,axis=0)
-    vend=np.where(sv,si,E+sd*8.);rb('vg','ground',vend,vz-.02,vi,vz,~ap_&~dt&flat&~UG,(0,1),4.,(mix_,mix_));rb('vg','path',vend,gnd+.02,E,dz[sd]-.01,dt,(0,1),4.,(.92,.84,.72))
+    vend=np.where(sv,si,E+sd*8.);rb('vg','ground',vend,vz-.02,vi,vz,~ap_&~dt&flat&~UG,(0,1),4.,(mix_,mix_));rb('vg','path',vend,gnd+.02,E,dz[sd]-.01,dt,(0,1),4.,(dst,dst))
     rb('sv','side',vend,gnd+.02,E,dz[sd],ag_,(.1,.9),12.)                       # paved mouth where the kerb is broken
     prof(H,'kb','kerb',S-sd*(SW+.12),hz-.02,[(.12,-.04),(.12,.17),(-.12,.17),(-.12,-.04)],sv&kb);rb('sv','side',so,gnd,si,gnd,sv,(0,1),12.)
     rb('sv','path',S+sd*(SW+3.6),gnd-.10,so,gnd+.02,sv,(0,1),4.,(.86,.80,.70));rb('sv','path',S+sd*(SW+6.5),gnd-.55,S+sd*(SW+3.6),gnd-.10,sv,(0,1),4.,(.86,.80,.70))
@@ -295,19 +320,21 @@ for sd in(1,-1):
             boxm(get('hw',i//CH,'slab'),[*(H.X[i]+H.L[i]*cw(i)),dz[sd][i]-1.95],(b[i]-a[i]-.8,1.9,.9),yawT[i],(.76,.75,.71))
 # ---------- between the carriageways
 M_=N.MID;a_,b_=mi[1],-mi[-1];oc=(a_+b_)/2;at_o=lambda o:dz[1]+(dz[-1]-dz[1])*np.clip((a_-o)/(a_-b_),0,1);zc=at_o(oc);c0=oc*0+oc
-pl=has(M_,'planted');jm=has(M_,'jersey');fd=has(M_,'faded');pn=has(M_,'plain');dbl=has(M_,'double');vgm=has(M_,'verge');pit=has(M_,'pitched');flat=~(pl|jm|fd|pn|dbl|vgm|pit|free);wide=(a_-b_)>1.4
-rib(H,'vg','path',a_,dz[1]+.01,b_,dz[-1]+.01,~pl&~free&~vgm&~pit,(0,1),4.,(.86,.82,.74))
+pl=has(M_,'planted');jm=has(M_,'jersey');fd=has(M_,'faded');pn=has(M_,'plain');dbl=has(M_,'double');vgm=has(M_,'verge');pit=has(M_,'pitched');fls=has(M_,'flush');flat=~(pl|jm|fd|pn|dbl|vgm|pit|fls|free);wide=(a_-b_)>1.4;soft=has(M_,'soft');sa,sb=np.where(soft,1.7,.3),np.where(soft,1.5,.3)   # soft: a strip of sand instead of a kerb
+rib(H,'vg','path',a_+.05,dz[1]+.004,a_-1.7,dz[1]+.16,soft,(0,1),4.,(.92,.95,1.));rib(H,'vg','path',b_+1.5,dz[-1]+.16,b_-.05,dz[-1]+.004,soft,(0,1),4.,(.92,.95,1.))
+rib(H,'vg','path',a_,dz[1]+.01,b_,dz[-1]+.01,~pl&~free&~vgm&~pit,(0,1),4.,(*[np.where((sta<-46)[:,None],np.array([[.90,.93,.98]]),np.array([[.86,.82,.74]]))]*2,))
 prof(H,'hw','jersey',c0,zc,JB,jm);prof(H,'hw','jersey',c0,zc,JB,fd,c=(.80,.79,.76));prof(H,'hw','slab',c0,zc,JB,pn,c=(.82,.81,.78))
 for sd in(1,-1):
-    e=sd*mi[sd];prof(H,'hw','jersey',e-sd*.28,dz[sd],JB,dbl,c=(.84,.83,.80));prof(H,'kb','kerb',e-sd*.16,dz[sd],KB,pl|vgm|(pit&(sd>0))|(flat&wide))
+    e=sd*mi[sd];prof(H,'hw','jersey',e-sd*.28,dz[sd],JB,dbl,c=(.84,.83,.80));prof(H,'kb','kerb',e-sd*.16,dz[sd],KB,pl|(vgm&~soft)|(pit&(sd>0))|(flat&wide))
 
 soil=np.repeat(np.array([[.52,.44,.30]]),H.n,0)*(1+.08*rng.normal(size=(H.n,1)));grs=np.repeat(np.array([[.44,.47,.27]]),H.n,0)*(1+.08*rng.normal(size=(H.n,1)))
-rib(H,'vg','ground',a_-.3,dz[1]+.16,b_+.3,dz[-1]+.16,pl,(0,1),4.,(soil,soil));rib(H,'vg','ground',a_-.3,dz[1]+.16,b_+.3,dz[-1]+.16,vgm,(0,1),4.,(grs,grs));rib(H,'vg','path',a_-.3,dz[1]+.18,b_+.3,dz[-1]+.18,flat&wide,(0,1),4.,(.8,.78,.72));rib(H,'hw','slab',a_-.3,dz[1]+.16,b_+1.1,dz[-1]+.10,pit,(0,1),4.,(.66,.61,.52));rib(H,'hw','slab',b_+1.1,dz[-1]+.10,b_,dz[-1],pit,(0,1),4.,(.66,.61,.52))
+rib(H,'vg','ground',a_-.3,dz[1]+.16,b_+.3,dz[-1]+.16,pl,(0,1),4.,(soil,soil));rib(H,'vg','ground',a_-sa,dz[1]+.16,b_+sb,dz[-1]+.16,vgm,(0,1),4.,(grs,grs));rib(H,'vg','path',a_-.3,dz[1]+.18,b_+.3,dz[-1]+.18,flat&wide,(0,1),4.,(.8,.78,.72));rib(H,'hw','slab',a_-.3,dz[1]+.16,b_+1.1,dz[-1]+.10,pit,(0,1),4.,(.66,.61,.52));rib(H,'hw','slab',b_+1.1,dz[-1]+.10,b_,dz[-1],pit,(0,1),4.,(.66,.61,.52))
 mp=has(M_,'pipe');prof(H,'fc','steel',c0,zc+1.18,TUBE,mp,c=(.62,.63,.62));every(4.,mp,c0,zc+.86,'stub')
 for k,c in(('tan',(.50,.40,.29)),('brown',(.33,.24,.18)),('dark',(.13,.15,.13))):
     m=has(M_,k);rib(H,'fc','fence',c0,zc+.90,c0,zc+1.98,m,(0,1),2.4,c);prof(H,'fc','steel',c0,zc+1.98,[(.045,0),(.045,.06),(-.045,.06),(-.045,0)],m,c=c);every(2.4,m,c0,zc+.88,'fpost_'+k)
 m=has(M_,'fence');rib(H,'fc','fence',c0,zc+.16,c0,zc+1.3,m,(0,1),2.4,(.5,.5,.48))
-m=has(M_,'wbeamR');prof(H,'hw','steel',b_+.35,dz[-1]+.16,[(x,y-.16) for x,y in WB],m,c=(.74,.74,.72));every(3.,m,b_+.28,dz[-1]+.1,'wpost')
+m=has(M_,'wbeamL');prof(H,'hw','steel',a_-sa-.05,dz[1]+.16,[(-x,y-.16) for x,y in WB[::-1]],m,c=(.74,.74,.72));keep(3.,m,a_-sa+.02,dz[1]+.1,'wpost',flip=math.pi)
+m=has(M_,'wbeamR');prof(H,'hw','steel',b_+sb+.05,dz[-1]+.16,[(x,y-.16) for x,y in WB],m,c=(.74,.74,.72));every(3.,m,b_+sb-.02,dz[-1]+.1,'wpost')
 every(9.,has(M_,'posts'),c0,zc+np.where(jm,.86,.1),'dpost');every(3.4,has(M_,'guards'),c0+.6,zc+.16,'guard',1.,.75,sc=(.8,1.1));every(2.6,pl&~has(M_,'trees'),c0-.3,zc+.14,'shrub',1.,.5,sc=(.6,1.2))
 # separate decks: each carriageway has its own inner edge, and there may be ground between them
 for sd in(1,-1):
@@ -315,7 +342,7 @@ for sd in(1,-1):
 gm=free&~SPAN[1]&~SPAN[-1]&~BANK[1]&~BANK[-1];rib(H,'vg','ground',a_-.6,hz-.05,b_+.6,hz-.05,gm,(0,1),4.,(soil,soil))
 # ---------- road paint laid just above the asphalt
 def decal(mt,a,b,o1,o2,vs,sd=1,u=(0,1),h=.018,c=(1,1,1)):   # o1, o2: distance from the outer edge
-    i0,i1=np.searchsorted(sta,[a,b]);m=np.zeros(H.n,bool);m[i0:max(i1,i0+2)]=1;k=H.s.copy();H.s=H.s-H.s[i0];A,B_=sd*(ED[sd]-o1),sd*(ED[sd]-o2);rib(H,'dk',mt,max(A[i0],B_[i0])*0+np.maximum(A,B_),dz[sd]+h,np.minimum(A,B_),dz[sd]+h,m,u,vs,c,1);H.s=k
+    i0,i1=np.searchsorted(sta,[a,b]);m=np.zeros(H.n,bool);m[i0:max(i1,i0+2)]=1;k=H.s.copy();H.s=H.s-H.s[i0];A,B_=sd*(ED[sd]-SH[sd]-o1),sd*(ED[sd]-SH[sd]-o2);rib(H,'dk',mt,np.maximum(A,B_),dz[sd]+h,np.minimum(A,B_),dz[sd]+h,m,u,vs,c,1);H.s=k
 for a,k in N.RED:   # red speed patches with lettering
     ln={'goslow':5.4}.get(k,3.2);mt={'goslow':'slow','go':'slow1','60':'slow60'}[k];s0=float(np.interp(a,sta,H.s));q=np.linspace(s0,s0+ln,4);at_=lambda v:np.interp(q,H.s,v);X=np.c_[at_(H.X[:,0]),at_(H.X[:,1])];Lq=np.c_[at_(H.L[:,0]),at_(H.L[:,1])];e_,m_,z_=at_(ED[1]),at_(mi[1]),at_(dz[1])+.03
     strip(get('dk',int(np.searchsorted(H.s,s0))//CH,mt),np.c_[X+Lq*(e_-2.)[:,None],z_],np.c_[X+Lq*(m_+.5)[:,None],z_],0,1,q-s0,ln)
@@ -327,9 +354,9 @@ gl=(lift[1]<.3)&(lift[-1]<.3);fly=has(N.LEFT,'panel');on=(sta>-.5)
 every(30.,gl&(sta>9.5)&~((sta>14.8)&(sta<15.9))&(~pl|wide)&~free&~pit,c0,zc+.1,'lamp',start=6.)
 for sd,sv in((1,svL),(-1,svR)):
     S=sd*SO[sd];every(32.,fly|within([(341.6,352.4),(371.5,386)]),sd*(ED[sd]+.75),dz[sd],'lamp1',flip=math.pi if sd>0 else 0.,start=11.)
-    every(34.,gl&sv&(sta>20)&~within([(359,365)]),S-sd*(SW+.9),hz,'lamp1s',flip=0. if sd>0 else math.pi,start=17.);every(90.,(sta<9)&(sta>-2),sd*(ED[sd]+1.3),hz,'mast',start=20.+40*(sd<0))
-    every(36.,within([(-62,-52.6),(-16.4,-5.6)]),sd*(ED[sd]+1.),dz[sd],'lamp1',flip=math.pi if sd>0 else 0.,start=9.+18*(sd<0))
-every(31.,within([(172.6,184.2)]),mi[1]-.75,dz[1],'lamp1',start=4.);every(36.,within([(-5.4,-2.)]),0.,hz+.1,'lamp',start=6.)
+    every(34.,gl&sv&(sta>20)&~within([(359,365)]),S-sd*(SW+.9),hz,'lamp1s',flip=0. if sd>0 else math.pi,start=17.);every(90.,(sta<9)&(sta>1.6),sd*(ED[sd]+1.3),hz,'mast',start=20.+40*(sd<0))
+    every(36.,within([(-17.3,-14.5)][:sd<0]),sd*(ED[sd]+1.),dz[sd],'lamp1',flip=math.pi if sd>0 else 0.,start=9.+18*(sd<0))
+every(31.,within([(172.6,184.2)]),mi[1]-.75,dz[1],'lamp1',start=4.);every(36.,within([(-15.7,1.5)]),c0,zc+.1,'lamp',start=6.)
 for a,b,dn in N.GUARDS:
     for q in(1.0,2.3):every(2.9,within([(a,b)])&has(N.LEFT,'kerb'),ED[1]+q,hz+.13,'guard',.8,.86*dn,sc=(.8,1.15))
 every(3.4,within(N.GUARDS_R)&has(N.RIGHT,'kerb'),-(ED[-1]+1.5),hz+.13,'guard',.9,.55,sc=(.8,1.1))
@@ -350,7 +377,7 @@ for nm,sd in(('L',1),('R',-1)):
     S=SO[sd]
     for q in np.arange(12.,H.s[-1],38.):
         i=int(np.searchsorted(H.s,q));r=rng.random(2)*2-1;i=next((j for j in(i,i+2,i-2,i+3,i-3,i+4,i-4) if 0<=j<H.n and not JN.gap[sd][j]),i);o=sd*(S[i]+SW+2.4+.45*r[0]);g=sta[i];L_=POLES.setdefault(nm,[])
-        if g<-1 or 9<g<13.6 or 21.6<g<22.9 or(sd>0 and 59<g<62.5):L_.append(None);continue
+        if g<(-1 if sd>0 else -7.2) or 9<g<13.6 or 21.6<g<22.9 or(sd>0 and 59<g<62.5):L_.append(None);continue
         p=H.X[i]+H.L[i]*o;prop('pole',p,hz[i]-.2,yawT[i]+.06*r[1],k=min(i//CH,NS-1));L_.append((p[0],hz[i]-.2,-p[1],min(i//CH,NS-1)))
 # ---------- billboards, gantries, signs
 def pbox(i,o,h,c,s,mt='steel',col=(.42,.43,.44),ob='bb',fw=0.):boxm(get(ob,i//CH,mt),[*(H.X[i]+H.L[i]*(o+c[0])+H.T[i]*(fw+c[1])),h+c[2]],s,yawT[i],col)
@@ -358,7 +385,7 @@ def face(i,o,z,w,h,mt,to=-1,fw=0.,uv=(0,0,1,1),col=(1,1,1),ob='bb'):   # upright
     c=H.X[i]+H.L[i]*o+H.T[i]*fw;r=-H.L[i]*(1 if to<0 else -1);v=[[*(c-r*w/2),z],[*(c+r*w/2),z],[*(c+r*w/2),z+h],[*(c-r*w/2),z+h]]
     get(ob,i//CH,mt).add(v,[[0,1,2],[0,2,3]],[[uv[0],uv[1]],[uv[2],uv[1]],[uv[2],uv[3]],[uv[0],uv[3]]],col)
 for a,sd,o,w_,h_,b,k in N.BILL:
-    i=int(np.searchsorted(sta,a));z=hz[i]-.2;o={'L':max(o,SL[i]+SW+2.5+w_/2) if o else 0,'R':-max(o,SR_[i]+SW+2.5+w_/2),'M':c0[i]}[sd]
+    i=int(np.searchsorted(sta,a));z=hz[i]-.2;o={'L':(max(o,SL[i]+SW+2.5+w_/2) if a>-20 else o) if o else 0,'R':-max(o,SR_[i]+SW+2.5+w_/2),'M':c0[i]}[sd]
     if sd=='M':pbox(i,o,z,(0,.4,b/2),(.5,.5,b))
     else:
         for x in np.linspace(-w_*.42,w_*.42,3):
@@ -381,7 +408,7 @@ for a,s_,cl,bd in N.GANTRY:
     for q,b in enumerate(bd):face(i,mid+(q-(len(bd)-1)/2)*-gw*k,z+5.9,gw-.4,1.92*1.12*min(1,(gw-.4)/6.1*1.25),b,-1 if k>0 else 1,-.5*k)
 SG={'board':('sign_garchuk',3.2,1.9),'blue':('sign_stop',3.2,1.9),'khan':('sign_khanapara2',3.4,2.),'basistha':('sign_basistha',3.6,4.),'isbt':('sign_isbt',3.2,1.9),'sara':('sign_bridge',3.6,2.)}
 for a,s_,k in N.SIGNS:
-    i=int(np.searchsorted(sta,a));w=1 if s_!='R' else -1;o=c0[i] if s_=='M' else w*(ED[w][i]+(1.3 if BANK[w][i] else .9));z=dz[w][i]+.1;to=-w
+    i=int(np.searchsorted(sta,a));w=1 if s_!='R' else -1;o=c0[i] if s_=='M' else w*(ED[w][i]+(1.3 if BANK[w][i] else .9)+(a<-60)*4.);z=dz[w][i]+.1;to=-w
     if k in SG:
         t,ww,hh=SG[k]
         for x in(-ww*.38,ww*.38):pbox(i,o+w*.9,z,(x,.1*w,(2.+hh)/2),(.12,.12,2.+hh))
@@ -494,8 +521,9 @@ for k in range(NS):
     ii_,of,dc=lat(c);fL=within([a[:2] for a in N.FOREST if a[2]=='L'])[ii_]&(of>0);fR=within([a[:2] for a in N.FOREST if a[2]=='R'])[ii_]&(of<0);wood=(fL|fR)&(dc<170);bank=pick(BANK,ii_,of)
     ed=np.where(pick(SV,ii_,of),pick(SO,ii_,of)+SW+3.6,pick(ED,ii_,of)+np.where(bank,5.6,2.2));sl=samp(slope,*c.T);db,ib=BK.query(c);ds=SK.query(c)[0];ao=np.abs(of)
     ok=(ao>ed)&(db>cent[ib,2]+2)&(ds>5.)&(RK.query(c)[0]>9)&(PK.query(c)[0]>7)&(samp(river,*c.T)<.03)&~(SPAN[1][ii_]&SPAN[-1][ii_]&(ao<34))&~avoid(c)&JN.free(c)
-    p=np.where(wood,.95,np.where(bank&(ao<60),.8,np.where(sl>.16,.75,np.where(within(N.LUSH)[ii_]&(dc<420),.72,np.where(ao-ed<30,.60,np.where(dc<190,.50,.32))))));ok&=r.random(len(c))<p;c,sl,wood,ii_,of,bank=(x[ok] for x in(c,sl,wood,ii_,of,bank));ao=np.abs(of)
+    p=np.where(wood,.95,np.where(bank&(ao<60),.8,np.where(sl>.16,.75,np.where(within(N.LUSH)[ii_]&(dc<420),.72,np.where(ao-ed<30,.60,np.where(dc<190,.50,.32))))));p=np.where(within(N.FIELDS)[ii_]&(of>24)&(of<330),.13,p);ok&=r.random(len(c))<p;c,sl,wood,ii_,of,bank=(x[ok] for x in(c,sl,wood,ii_,of,bank));ao=np.abs(of)
     kd=np.where((sl>.16)|wood,np.where(r.random(len(c))<.93,3,1),r.choice([0,1,2,3,4],len(c),p=[.34,.26,.12,.10,.18]))
+    kd=np.where(((sta[ii_]>-21.5)&(sta[ii_]<1.2)|(sta[ii_]<-46.5))&((kd==1)|(kd==2)),r.choice([0,3,4,5,6],len(c),p=[.34,.14,.24,.12,.16]),kd)   # no palms beside this stretch
     zg=samp(ter,*c.T);e=pick(ED,ii_,of);zb_=pick(dz,ii_,of)-(ao-e-1.5)/RUN;zg=np.where(bank,np.maximum(zg,zb_),zg)
     for q,t,w_,z in zip(c,kd,wood,zg):prop('tree%d'%t,q,z-.15,r.uniform(0,6.28),r.uniform(.8,1.35)*(1.1 if w_ else 1),k=k)
     for i in range(i0,i1,2):
@@ -543,5 +571,6 @@ for k,obs in FILE.items():   # a: road and everything on it, b: buildings, c: gr
     q=lambda o:'b' if o.name.startswith('bld') else 'c' if o.name.startswith(('terrain','side')) else 'a'
     for f in 'abc':
         if any(q(o)==f for o in obs):export(f'{OUT}/s{k:02d}{f}.glb',[o for o in obs if q(o)==f])
+        elif os.path.exists(f'{OUT}/s{k:02d}{f}.glb'):os.remove(f'{OUT}/s{k:02d}{f}.glb')   # left over from an earlier build
 print('part',PART,'sections',sum(mine(k) for k in range(NS)),'tris',sum(len(o.data.polygons) for o in bpy.data.objects),'props',sum(len(v) for q in INST.values() for v in q.values()))
 if PART==0:print('grade max',{sd:round(float(np.abs(np.gradient(dz[sd],SP)).max()),3) for sd in dz},'length',round(H.s[-1]))

@@ -13,9 +13,9 @@ var stream: Node3D
 var paan: Node3D; var roadside: Node3D; var service: Node3D; var walkers: Node3D
 var warm: Node3D         # still preparing behind the loading page
 var mats := {}; var meshes := {}
-const START := -57.0     # the far end of the Saraighat bridge
+const START := -73.2     # Amingaon, just before the flyover
 const FINISH := 370.0     # Khanapara; the other way ends past the bridge
-const FAR_END := -59.0
+const FAR_END := -74.0    # more than 250 m before the modelled road ends, where cars are turned back
 
 func _ready() -> void:
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://assets/world.json"))
@@ -134,7 +134,7 @@ func _materials() -> void:
 		"rail": mat(Color(.6, .6, .6), 1, "rail"), "kerb": pbr("kerb", {"grime": .35}), "jersey": pbr("jersey", {"grime": .35}),
 		"wall": pbr("concrete", {"world_uv": true, "scale": .30, "grime": .8}), "path": pbr("dirt", {"world_uv": true, "scale": .22, "grime": .3, "bump_k": .7}), "steel": mat(Color.WHITE, .5, "", true, .25),
 		"panel": pbr("panel", {"grime": .25}), "glassw": pbr("glassw", {"grime": .25}), "brick": pbr("brick", {"grime": .6}), "adwall": mat(Color(.95, .95, .95), .8, "adwall"),
-		"fence": cutm("fence", {"cut_far": .32}), "net": cutm("net", {"thin": .5}), "net2": cutm("net", {"tint": Color(.80, .84, .86), "thin": .2}), "slow": cutm("slow", {"cut_far": .4}), "slow1": cutm("slow1", {"cut_far": .4}), "bars": cutm("bars"), "hatch": cutm("hatch"), "gore": cutm("gore"),
+		"fence": cutm("fence", {"cut_far": .32}), "mesh": cutm("mesh", {"cut_far": .13}), "net": cutm("net", {"thin": .5}), "net2": cutm("net", {"tint": Color(.80, .84, .86), "thin": .2}), "slow": cutm("slow", {"cut_far": .4}), "slow1": cutm("slow1", {"cut_far": .4}), "bars": cutm("bars"), "hatch": cutm("hatch"), "gore": cutm("gore"),
 		"concrete": pbr("concrete", {"world_uv": true, "scale": .28, "grime": .9}), "slab": pbr("concrete", {"world_uv": true, "scale": .22, "grime": .6}),
 		"tin": pbr("tin", {"grime": .7, "bump_k": 1.2}), "plain": mat(Color.WHITE, .5, "", true),
 		"house": pbr("house", {"grime": .35, "bump_k": 1.3}), "flats": pbr("flats", {"grime": .35, "bump_k": 1.3}), "office": pbr("office", {"grime": .10}), "carved": pbr("carved", {"grime": .12, "bump_k": 1.2}), "plaster": pbr("plaster", {"world_uv": true, "scale": .25, "grime": .16}), "shop": pbr("shop", {"grime": .4, "bump_k": 1.2}),
@@ -152,7 +152,7 @@ func _materials() -> void:
 	mats.clear = mat(Color(.45, .52, .54, .24), .05); mats.clear.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; mats.clear.cull_mode = BaseMaterial3D.CULL_DISABLED; mats.clear.metallic_specular = .8   # windscreens one can see the driver through
 	mats.stain = shd("stain", {"alb": tex("paan")}); mats.spit = mat(Color(.36, .055, .018), .25)
 	mats.glass.metallic_specular = .9; mats.bark.normal_enabled = true; mats.bark.normal_texture = tex("bark_n"); mats.steel.cull_mode = BaseMaterial3D.CULL_DISABLED; mats.adwall.cull_mode = BaseMaterial3D.CULL_DISABLED
-	for n in ["ad0", "ad1", "ad2", "ad3", "ad4", "ad5", "sign_nh", "sign_airport", "sign_ahead", "sign_garchuk", "sign_jalukbari", "sign_stop", "sign_isbt", "sign_khanapara2", "sign_jorabat", "sign_sonapur", "sign_shillong", "sign_garchuk_n", "sign_jaluk_s", "sign_saraighat", "sign_bridge", "sign_basistha", "sign_isbtbig", "sign_isbtin", "sign_chev"]: mats[n] = mat(Color(.92, .92, .92), .55, n)
+	for n in ["ad0", "ad1", "ad2", "ad3", "ad4", "ad5", "sign_nh", "sign_airport", "sign_ahead", "sign_garchuk", "sign_jalukbari", "sign_stop", "sign_isbt", "sign_khanapara2", "sign_jorabat", "sign_sonapur", "sign_shillong", "sign_garchuk_n", "sign_jaluk_s", "sign_saraighat", "sign_bridge", "sign_basistha", "sign_isbtbig", "sign_isbtin", "sign_chev", "sign_strip"]: mats[n] = mat(Color(.92, .92, .92), .55, n)
 	for n in ["sign_80", "sign_40", "sign_60", "sign_warn"]: mats[n] = cutm(n)
 	mats["names"] = cutm("names", {"cut_far": .30}); mats["litter"] = cutm("litter", {"cut_far": .30})
 	mats.busled.emission_enabled = true; mats.busled.emission_texture = tex("busled"); mats.busled.emission_energy_multiplier = 1.3; mats.busled.emission = Color.BLACK
@@ -213,7 +213,7 @@ func at(k: String, s: float, off := 0.0) -> Vector3:   # off > 0 is to the right
 	var p: PackedVector3Array = routes[k]; var f := clampf(s / step, 0, p.size() - 1.001); var i := int(f)
 	return p[i].lerp(p[i + 1], f - i) + rights[k][i] * off
 
-const VIS := {"tuft": 110, "lamp": 1100, "lamp1": 1100, "lamp1s": 700, "mast": 2200, "pole": 650, "guard": 330, "sprig": 160, "shrub": 200, "stub": 160, "wpost": 200, "dpost": 330, "fpost_tan": 260, "fpost_brown": 260, "fpost_dark": 260, "tstub": 170, "tpostb": 330, "tpostw": 330, "brack": 220, "bamboo": 260, "stall": 330, "thela0": 170, "thela1": 170, "mat0": 150, "mat1": 150, "chana": 140, "ppl0": 190, "ppl1": 190, "ppl2": 190, "ppl3": 190, "ppl4": 190, "ppl5": 190, "boat": 1300}
+const VIS := {"tuft": 110, "lamp": 1100, "lamp1": 1100, "lamp1s": 700, "mast": 2200, "pole": 650, "guard": 330, "sprig": 160, "shrub": 200, "stub": 160, "wpost": 200, "dpost": 330, "fpost_tan": 260, "fpost_brown": 260, "fpost_dark": 260, "tstub": 170, "tpostb": 330, "tpostw": 330, "brack": 220, "cpost": 260, "gpost": 330, "mpost": 260, "barric": 330, "bamboo": 260, "stall": 330, "thela0": 170, "thela1": 170, "mat0": 150, "mat1": 150, "chana": 140, "ppl0": 190, "ppl1": 190, "ppl2": 190, "ppl3": 190, "ppl4": 190, "ppl5": 190, "boat": 1300}
 var wire_mat: ShaderMaterial
 
 func wires(to: Node3D, list: Array) -> void:   # sagging cables from pole to pole

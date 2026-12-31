@@ -4,11 +4,11 @@ Shapes were read off street-level photos; names of businesses are left out or in
 import math,sys,numpy as np,shapely
 from types import SimpleNamespace as NSp
 from nh27 import K,TRUSS,SPAN_L,SPAN_R
-import places,temple,hubs
+import places,temple,hubs,approach,amingaon
 box=lambda a,b,o,p:[(a,o),(b,o),(b,p),(a,p)]
-CLEAR=[box(K+24.3,K+30.4,23,128),box(K+30.7,K+35.6,23,78),box(K+34.6,K+36.2,-60,-24),box(4.,6.2,-70,-28)]+places.CLEAR+temple.CLEAR+hubs.CLEAR   # no generic buildings or trees here
+CLEAR=[box(K+24.3,K+30.4,23,128),box(K+30.7,K+35.6,23,78),box(K+34.6,K+36.2,-60,-24),box(4.,6.2,-70,-28)]+places.CLEAR+temple.CLEAR+hubs.CLEAR+approach.CLEAR+amingaon.CLEAR   # no generic buildings or trees here
 NOWALL=[(K+24,K+35.6,1),(K+34.6,K+36,-1),(K+219.5,K+223,1),(K+216,K+223,-1),(309,310.6,-1),(316.4,319,1)]
-GR=(.72,.73,.72);RUST=(.44,.17,.11);CON=(.74,.73,.69);OLD=(.60,.57,.51)
+GR=(.72,.73,.72);LACE=(.88,.86,.77);PALE=(.86,.87,.86);DUCT=(.80,.30,.10);MESH=(.66,.68,.66);RUST=(.44,.17,.11);CON=(.74,.73,.69);OLD=(.60,.57,.51)
 def P(g,s,o):i=int(np.clip(np.searchsorted(g.sta,s),0,g.H.n-1));return g.H.X[i]+g.H.L[i]*o,i
 def stadium(m,c,yaw,lx,ly,z0,z1,col,grow=0.):   # pier with rounded ends, lx across the road
     n=6;a=np.r_[np.linspace(-math.pi/2,math.pi/2,n),np.linspace(math.pi/2,math.pi*1.5,n)];ca,sa=math.cos(yaw),math.sin(yaw);R=[]
@@ -22,7 +22,7 @@ def railways(G):
         P_=g.along(X,5,3);i,off,dd=g.lat(P_.X);z=None;s=g.sta[i];gz=g.g1(g.samp(g.ter,*P_.X.T),4)
         br=(s>-47)&(s<-20)&(np.abs(off)<30)
         if br.sum()>60:   # under the road deck of the old bridge, then down its own embankments
-            lo,hi=np.flatnonzero(br)[[0,-1]];top=g.dz[1][int(np.searchsorted(g.sta,-33))]-6.7;q=np.where(P_.s<P_.s[lo],P_.s[lo]-P_.s,np.where(P_.s>P_.s[hi],P_.s-P_.s[hi],0));z=g.g1(np.maximum(top-np.maximum(q-120,0)*.0075,gz+.6),6);keep=(dd<900)&~((s>TRUSS[0]-.1)&(s<TRUSS[1]+.1)&(np.abs(off)<30))
+            lo,hi=np.flatnonzero(br)[[0,-1]];top=g.dz[1][int(np.searchsorted(g.sta,-33))]-6.7;q=np.where(P_.s<P_.s[lo],P_.s[lo]-P_.s,np.where(P_.s>P_.s[hi],P_.s-P_.s[hi],0));z=g.g1(np.maximum(top-np.maximum(q-np.where(s<-40,340,120),0)*.0075,gz+.6),6);keep=(dd<900)&~((s>TRUSS[0]-.1)&(s<TRUSS[1]+.1)&(np.abs(off)<30))
             for sd in(1,-1):
                 v=z-gz;a,b=((sd*2.8,z-.3),(sd*(2.8+1.6*v),gz-.6));a,b=(b,a) if sd>0 else (a,b);g.rib(P_,'rl','ground',*a,*b,keep,(0,1),4.,(.38,.42,.22))
             g.rib(P_,'rl','ground',2.8,z-.3,-2.8,z-.3,keep,(0,1),4.,(.50,.47,.42));g.rib(P_,'rb','rail',1.5,z,-1.5,z,keep,(0,1),3.);continue
@@ -50,6 +50,7 @@ def girder(g,P,ii,off,gz,c):   # the plate girder bridge across the highway near
 def saraighat(g):
     H,sta,CH=g.H,g.sta,g.CH;W=g.W_;oc=g.mi[1]+W[1]/2;OX=H.X+H.L*oc[:,None];js=np.linspace(TRUSS[0],TRUSS[1],TRUSS[2]+1);at=lambda s:np.array([np.interp(s,sta,OX[:,0]),np.interp(s,sta,OX[:,1])])
     zd=lambda s:float(np.interp(s,sta,g.dz[1]));bed=g.zw-5.5;hb=5.3;hu,hl=7.7,6.9
+    laced=lambda u:(u%2==0) if u<10 else (u%2==1)
     for j in range(TRUSS[2]):   # ten spans of 123 m: a Warren truss as deep below the road as above it, trains run on the lower chord
         A,B=at(js[j]),at(js[j+1]);t=(B-A)/np.hypot(*(B-A));L=np.hypot(*(B-A))-2.;A=A+t;n=np.array([-t[1],t[0]]);zD=zd((js[j]+js[j+1])/2);yaw=math.atan2(t[1],t[0])-math.pi/2;p=L/10
         pt=lambda x,o,z:[*(A+t*x+n*o),zD+z];sec=lambda x:min(int(np.searchsorted(sta,js[j]+(js[j+1]-js[j])*x/L))//CH,g.NS-1)
@@ -59,22 +60,37 @@ def saraighat(g):
             for q in range(9):bm((q+.5)*p,o,hu,(q+1.5)*p,o,hu,.62,.74)
             for q in range(10):
                 bm(q*p,o,-.45,(q+1)*p,o,-.45,.42,.62,(.55,.56,.55));bm(q*p,o,-hl,(q+1)*p,o,-hl,.62,.70,(.50,.51,.50))
-                bm(q*p,o,-.2,(q+.5)*p,o,hu,.50,.56);bm((q+.5)*p,o,hu,(q+1)*p,o,-.2,.50,.56,(.78,.79,.80),'lace')
-                bm(q*p,o,-.6,(q+.5)*p,o,-hl,.46,.50,(.70,.71,.71),'lace');bm((q+.5)*p,o,-hl,(q+1)*p,o,-.6,.46,.50,(.50,.51,.50))
+                for u,(x0,z0,x1,z1) in enumerate(((q*p,-.2,(q+.5)*p,hu),((q+.5)*p,hu,(q+1)*p,-.2))):bm(x0,o,z0,x1,o,z1,.50,.56,*((LACE,'lace') if laced(2*q+u) else ((.62,.64,.63),)))
+                for u,(x0,z0,x1,z1) in enumerate(((q*p,-.6,(q+.5)*p,-hl),((q+.5)*p,-hl,(q+1)*p,-.6))):bm(x0,o,z0,x1,o,z1,.46,.50,*(((.50,.51,.50),) if laced(2*q+u) else ((.74,.74,.70),'lace')))
             for x in(0,L):bm(x,o,-hl,x,o,-.4,.5,.5,(.52,.53,.52))
-            for x in(p*.5,L-p*.5):bm(x-.18,o,-.2,x-.18,o,hu-.3,.16,.2);bm(x+.18,o,-.2,x+.18,o,hu-.3,.16,.2)
+            for x in(p*.5,L-p*.5):   # paired columns below the ends of the top chord, tied together
+                for e in(-.24,.24):bm(x+e,o,-.2,x+e,o,hu-.3,.18,.34,(.66,.68,.68))
+                for z in np.arange(.9,hu-.6,1.15):bm(x-.24,o,z,x+.24,o,z,.30,.10,(.66,.68,.68))
+            for x in np.arange(1,10)*p:   # the point where the floor beam hangs from the truss
+                bm(x-.55,o,.05,x+.55,o,.05,.60,.70,(.56,.58,.57))
             for x in np.arange(p*.5,L-p*.5,2.46):g.prop('tstub',pt(x,o,0)[:2],zD+hu+.34,yaw,k=sec(x))
             bm(p*.5,o,hu+1.18,L-p*.5,o,hu+1.18,.03,.04,(.85,.85,.83))
             f=sg*(hb+1.35);g.boxm(g.get('tr',sec(L*.25),'slab'),pt(L*.25,f,.02),(2.,L/2,.14),yaw,(.42,.40,.38));g.boxm(g.get('tr',sec(L*.75),'slab'),pt(L*.75,f,.02),(2.,L/2,.14),yaw,(.42,.40,.38))   # footpath outside the truss
-            for z in(.32,.58,.84,1.10):
-                for q in range(4):bm(L*q/4,sg*(hb+2.3),z,L*(q+1)/4,sg*(hb+2.3),z,.05,.10,RUST)
-            for x in np.arange(0,L,p/5):g.beam(g.get('tr',sec(x),'steel'),pt(x,sg*(hb+2.3),-.35),pt(x,sg*(hb+2.3),1.12),.07,.07,RUST,up_=(*n,0))
+            for q in range(6):   # grey mesh fence along the outer edge of the footpath, orange cable ducts behind it
+                x0,x1=L*q/6,L*(q+1)/6;m=g.get('tr',sec((x0+x1)/2),'mesh');a,b,c,d=(pt(x0,sg*(hb+2.3),.10),pt(x1,sg*(hb+2.3),.10),pt(x1,sg*(hb+2.3),2.12),pt(x0,sg*(hb+2.3),2.12));m.add([a,b,c,d],[[0,1,2],[0,2,3]],[[0,0],[(x1-x0)/.8,0],[(x1-x0)/.8,2.5],[0,2.5]],MESH)
+                for z in(.14,1.15,2.14):bm(x0,sg*(hb+2.3),z,x1,sg*(hb+2.3),z,.05,.07,PALE)
+                for z in(.12,.36,.60,.84):bm(x0,sg*(hb+2.46),z,x1,sg*(hb+2.46),z,.15,.15,DUCT)
+            for x in np.arange(0,L,p/5):g.prop('mpost',pt(x,sg*(hb+2.3),0)[:2],zD,yaw,k=sec(x))
         for q in range(11):   # floor beams for the road and the rails
             x=q*p;bm(x,-hb-2.35,-.55,x,hb+2.35,-.55,.34,.62,(.40,.39,.37));xb=min(max((q-.5)*p,0),L);bm(xb,-hb,-hl,xb,hb,-hl,.40,.70,(.42,.42,.41))
-        for q in range(10):
+        for q in range(10):   # frames across the road at every upper joint: a lattice strut, a lighter one below, braces between and knees at the sides
             x=(q+.5)*p;bm(x,-hb,hu-.1,x,hb,hu-.1,.30,.42)
+            if 0<q<9:
+                bm(x,-hb,hu-.75,x,hb,hu-.75,.10,.95,LACE,'lace');bm(x,-hb,hu-1.45,x,hb,hu-1.45,.16,.20)
+                for e in(-1,1):bm(x,e*hb,hu-3.3,x,e*(hb-1.9),hu-1.45,.14,.18)
             if q<9:bm(x,-hb,hu,x+p,hb,hu,.13,.16);bm(x,hb,hu,x+p,-hb,hu,.13,.16)
-        for x in(p*.5,L-p*.5):bm(x,-hb,hu-1.7,x,hb,hu-1.7,.22,.26);bm(x,-hb,hu-1.7,x,0,hu-.1,.12,.14);bm(x,hb,hu-1.7,x,0,hu-.1,.12,.14)
+        for x in(p*.5,L-p*.5):   # portals: a deep pale beam, crossed braces, a strut, knees; a railed perch on top
+            bm(x,-hb-.3,hu+.05,x,hb+.3,hu+.05,.62,.95,PALE);bm(x,-hb,hu-2.5,x,hb,hu-2.5,.24,.42,PALE)
+            for e in(-1,1):
+                bm(x,e*hb,hu-.5,x,0,hu-2.4,.14,.18,PALE);bm(x,0,hu-.5,x,e*hb,hu-2.4,.14,.18,PALE);bm(x,e*hb,hu-4.5,x,e*(hb-2.1),hu-2.6,.20,.24,PALE)
+                for v in(-.5,.5):
+                    bm(x+v,e*2.1,hu+.5,x+v,e*2.1,hu+1.6,.05,.05,PALE)
+                    if e>0:bm(x+v,-2.4,hu+1.58,x+v,2.4,hu+1.58,.05,.05,PALE);bm(x+v,-2.4,hu+1.1,x+v,2.4,hu+1.1,.04,.04,PALE)
         if j:
             for sg in(1,-1):bm(-p*.5-1,sg*hb,hu+.1,p*.5,sg*hb,hu+.1,.16,.2)
         for q in range(4):
@@ -83,20 +99,37 @@ def saraighat(g):
             m=g.get('tr',sec(x),'rail');a,b=A+t*(x-L/8),A+t*(x+L/8);v=[[*(q_+n*o),zD-hl+.72] for q_,o in((a,1.7),(a,-1.7),(b,-1.7),(b,1.7))];m.add(v,[[0,1,2],[0,2,3]],[[0,0],[1,0],[1,L/12],[0,L/12]]);m.add([[c[0],c[1],c[2]-.06] for c in v][::-1],[[0,1,2],[0,2,3]],[[0,0],[1,0],[1,L/12],[0,L/12]],(.4,.4,.4))
     rail=lambda o,h:g.boxm
     for sg in(1,-1):   # raised kerb and guard rail between the road and the truss
-        c=oc+sg*4.35;m=g.SPAN[1];g.prof(H,'hw','slab',oc+sg*4.4,g.dz[1],[(.55,-.02),(.52,.20),(-.52,.20),(-.60,-.02)],m,c=(.62,.60,.56))
-        for h in(.62,1.02):g.prof(H,'hw','steel',c,g.dz[1]+h,[(.06,-.09),(.06,.09),(-.06,.09),(-.06,-.09)],m,c=(.50,.51,.50))
-        g.every(2.46,m,c,g.dz[1]+.16,'wpost')
+        c=oc+sg*4.35;m=g.SPAN[1];g.prof(H,'hw','slab',oc+sg*4.4,g.dz[1],[(.55,-.02),(.52,.20),(-.52,.20),(-.60,-.02)],m,c=(.66,.64,.59))
+        for h in(.46,.78,1.10):g.prof(H,'hw','steel',c,g.dz[1]+h,[(.045,-.055),(.045,.055),(-.045,.055),(-.045,-.055),(.045,-.055)],m,c=(.84,.81,.71))
+        g.keep(2.46,m,c,g.dz[1]+.03,'cpost');g.keep(2.46,m&False,c,g.dz[1]+.16,'wpost')
     for s in js:   # piers on wells, and a joint across the road
-        c=at(s);i=int(np.searchsorted(sta,s));yaw=g.yawT[i];z=zd(s)-hl-.4;k=min(i//CH,g.NS-1);m=g.get('tr',k,'slab');stadium(m,c,yaw,16,6.4,bed-1,g.zw+2.6,OLD,.8);stadium(m,c,yaw,13.4,3.8,g.zw+2.6,z-1.1,OLD,.35);stadium(m,c,yaw,14.6,4.8,z-1.1,z,(.66,.63,.57));g.decal('dark',s-.012,s+.012,.2,g.W_[1][i]-.2,1.,1,h=.012)
+        c=at(s);i=int(np.searchsorted(sta,s));yaw=g.yawT[i];z=zd(s)-hl-.4;k=min(i//CH,g.NS-1);m=g.get('tr',k,'slab');stadium(m,c,yaw,16,6.4,bed-1,g.zw+2.6,OLD,.8);stadium(m,c,yaw,13.4,3.8,g.zw+2.6,z-1.1,OLD,.35);stadium(m,c,yaw,14.6,4.8,z-1.1,z,(.66,.63,.57))
+        w_=g.W_[1][i]-.1;mk=lambda wd,h,c_,mt='slab':g.boxm(g.get('hw',k,mt),[*c,zd(s)-.03+h/2],(w_,wd,.06+h),yaw,c_);mk(1.5,.004,(.70,.69,.65));mk(.34,.012,(.40,.40,.40),'steel');mk(.10,.018,(.05,.05,.05),'plain')   # joint renewed in 2026: concrete bands, steel edges
     for a,b in((SPAN_L[0],TRUSS[0]),(TRUSS[1],SPAN_L[1])):   # short shore spans on plate girders, and their abutments
-        m=(sta>=a-.06)&(sta<=b+.06)
+        m=(sta>=a-.06)&(sta<=b+.06)&~((sta>TRUSS[0]+.06)&(sta<TRUSS[1]-.06))
         for o in(-3.4,0,3.4):g.prof(H,'tr','steel',oc+o,g.dz[1]-2.3,[(.22,0),(.05,.1),(.05,2.2),(-.05,2.2),(-.05,.1),(-.22,0)],m,c=(.46,.46,.45))
         g.rib(H,'tr','slab',oc-5.2,g.dz[1]-.3,oc+5.2,g.dz[1]-.3,m,(0,2),4.,(.4,.4,.38));e=a if a==SPAN_L[0] else b;i=int(np.searchsorted(sta,e));z=g.dz[1][i]
         for sg in(1,-1):
-            for h in(.35,.65,.95):g.prof(H,'tr','steel',oc+sg*5.1,g.dz[1]+h,[(.04,0),(0,.05),(-.04,0)],m,c=RUST)
+            for h in(.12,.36,.60):g.prof(H,'tr','steel',oc+sg*5.32,g.dz[1]+h,[(.075,0),(0,.075),(-.075,0),(0,-.075),(.075,0)],m,c=DUCT)
+            g.prof(H,'tr','steel',oc+sg*5.2,g.dz[1]-1.3,[(.06,0),(.06,1.35),(-.06,1.35),(-.06,0),(.06,0)],m,c=(.62,.63,.60))
+            for j_ in np.flatnonzero(m)[:-1]:
+                for f_ in(0,1.33,2.66):g.boxm(g.get('tr',j_//CH,'steel'),[*(H.X[j_]+H.T[j_]*f_+H.L[j_]*(oc[j_]+sg*5.30)),g.dz[1][j_]-.64],(.10,.09,1.2),g.yawT[j_],(.55,.56,.53))
         g.boxm(g.get('hw',min(i//CH,g.NS-1),'slab'),[*OX[i],z/2+g.hz[i]/2-1.],(13,2.4,z-g.hz[i]+1.2),g.yawT[i],OLD)
+        if e!=a:   # steel trestles below the curve that leads off the bridge
+            for s_ in(-20.78,-20.34):
+                i=int(np.searchsorted(sta,s_));zt=g.dz[1][i]-2.3;zb=float(g.samp(g.ter,*OX[i]));k=i//CH;pq=lambda o,z_:[*(OX[i]+H.L[i]*o),z_];st_=g.get('lw',k,'steel');g.boxm(g.get('lw',k,'slab'),[*OX[i],zb+.4],(10.5,2.2,1.8),g.yawT[i],OLD)
+                for o in(-4.3,0,4.3):g.boxm(st_,[*pq(o,(zt+zb)/2)],(.45,.5,zt-zb),g.yawT[i],(.50,.51,.49))
+                g.boxm(st_,pq(0,zt-.3),(9.6,.6,.6),g.yawT[i],(.50,.51,.49));zm=(zt+zb)/2+.5
+                for o in(-4.3,0):
+                    for z0,z1 in((zb+1.2,zm),(zm,zt-.5)):g.beam(st_,pq(o,z0),pq(o+4.3,z1),.14,.14,(.46,.47,.45));g.beam(st_,pq(o,z1),pq(o+4.3,z0),.14,.14,(.46,.47,.45))
+                g.beam(st_,pq(-4.3,zm),pq(4.3,zm),.16,.16,(.46,.47,.45))
+    for s_,o,sz in((-19.72,-2.2,(4.6,5.2,3.2)),(-19.5,-1.6,(3.4,3.8,2.7)),(-20.35,34.,(3.6,4.2,3.)),(-47.6,oc[int(np.searchsorted(sta,-47.6))]-11.,(4.,4.6,3.))):   # small brick sentry huts at the bridge ends
+        x_,i=P(g,s_,o);k=min(i//CH,g.NS-1);t_=float(g.samp(g.ter,*x_));z=t_ if o>20 else max(t_,min(g.dz[1][i],g.dz[-1][i])-1.2);a_,b_,h_=sz
+        if z-t_>.6:g.boxm(g.get('lw',k,'slab'),[*x_,(z+t_)/2-.4],(a_+1.4,b_+1.4,z-t_+.8),g.yawT[i],OLD)
+        g.boxm(g.get('lw',k,'brick'),[*x_,z+h_/2-.1],(a_,b_,h_+.2),g.yawT[i],(.92,.80,.76),.4);g.boxm(g.get('lw',k,'slab'),[*x_,z+h_+.09],(a_+.9,b_+.9,.18),g.yawT[i],(.60,.52,.46))
+        for u,v,w_,d_,q_ in((0,-1,1.,.1,2.1),(.0,1,1.1,.1,1.),(1,.0,.1,1.2,1.),(-1,.0,.1,1.2,1.)):g.boxm(g.get('lw',k,'plain'),[*(x_+H.L[i]*u*(a_/2+.01)+H.T[i]*v*(b_/2+.01)),z+(q_/2 if q_>2 else 1.6)],(w_,d_,q_),g.yawT[i],(.10,.12,.13))
     # the new bridge: a haunched concrete box girder on the same pier lines
-    cn=-(g.mi[-1]+W[-1]/2);pr=np.r_[js[0]-2.46,js,js[-1]+1.6];hs=np.interp(pr,sta,H.s);m=g.SPAN[-1];dist=np.min(np.abs(H.s[:,None]-hs[None]),1);dep=3.1+3.3*np.clip(1-dist/61.5,0,1)**1.8;w=W[-1]/2+.72;z=g.dz[-1];c1,c2=(.80,.79,.75),(.66,.66,.63)
+    cn=-(g.mi[-1]+W[-1]/2);pr=np.r_[js[0]-4.4,js[0]-2.46,js,js[-1]+1.6];hs=np.interp(pr,sta,H.s);m=g.SPAN[-1];dist=np.min(np.abs(H.s[:,None]-hs[None]),1);dep=3.1+3.3*np.clip(1-dist/61.5,0,1)**1.8;w=W[-1]/2+.72;z=g.dz[-1];c1,c2=(.80,.79,.75),(.66,.66,.63)
     def r(o1,z1,o2,z2,c,mt='wall'):g.rib(H,'br',mt,cn+o1,z+z1,cn+o2,z+z2,m,(0,1),4.,c,1)
     r(w,-.55,w,.03,c1);r(w,.03,w-.4,.03,c1);r(-w+.4,.03,-w,.03,c1);r(-w,.03,-w,-.55,c1);r(3.9,-1.0,w,-.55,c2);r(-w,-.55,-3.9,-1.0,c2);r(3.3,-dep,3.9,-1.0,c1);r(-3.9,-1.0,-3.3,-dep,c1);r(-3.3,-dep,3.3,-dep,(.5,.5,.48))
     CX=H.X+H.L*cn[:,None]
@@ -126,6 +159,8 @@ class Site:   # local frame: x along the road (towards Khanapara), y away from i
     def box(s,x,y,z,a,b,c,mt=None,col=(1,1,1),ob=None):s.g.boxm(s.g.get(ob or s.ob,s.k,mt or s.mt),[*s.w(x,y),s.z+z+c/2],(a,b,c),s.yaw,col)
     def quad(s,q,mt,uv=((0,0),(1,0),(1,1),(0,1)),col=(1,1,1),ob=None):   # corners (x, y, z) anticlockwise as seen from the road
         v=[[*s.w(x,y),s.z+z] for x,y,z in q];v=v if np.dot(np.cross([*s.t,0],[*s.n,0]),[0,0,1])<0 else v[::-1];uv=uv if v[0][0]==s.w(*q[0][:2])[0] and v[0][2]==s.z+q[0][2] else uv[::-1];s.g.get(ob or s.ob,s.k,mt).add(v,[[0,1,2],[0,2,3]],uv,col)
+    def roof(s,q,mt,uv=((0,0),(1,0),(1,1),(0,1)),col=(1,1,1),up=True):   # sloping sheet with its face up, or down for the lining
+        v=np.array([[*s.w(x,y),s.z+z] for x,y,z in q]);f=(np.cross(v[1]-v[0],v[2]-v[0])[2]>0)==up;s.g.get(s.ob,s.k,mt).add(v if f else v[::-1],[[0,1,2],[0,2,3]],uv if f else uv[::-1],col)
     def sign(s,x,y,z,w,h,mt):   # readable from the road
         r=s.g.H.L[s.i]*0+s.t*(1 if s.n@np.array([-s.t[1],s.t[0]])<0 else -1);c=s.w(x,y);a,b=c-r*w/2,c+r*w/2;s.g.get('bb',s.k,mt).add([[*b,s.z+z],[*a,s.z+z],[*a,s.z+z+h],[*b,s.z+z+h]],[[0,1,2],[0,2,3]],[[1,0],[0,0],[0,1],[1,1]][::1] if 0 else [[0,0],[1,0],[1,1],[0,1]])
     def wall(s,x0,x1,y0,y1,z0,z1,mt,col=(1,1,1),bay=3.2,fh=12.8):   # four facades with window textures
@@ -244,7 +279,7 @@ def khanapara(g):
     for a in np.arange(K+214.6,K+216.4,.09):   # cars left under the trees on the verge
         if r.random()<.5:i=int(np.searchsorted(g.sta,a));g.park(g.H.X[i]+g.H.L[i]*(g.ED[1][i]+3.4),g.hz[i]+.02,g.yawT[i]+r.normal(0,.06),int(r.choice([0,2,3])))
 def build(G):
-    g=NSp(**G);g.G_=G;saraighat(g);jalukbari(g);isbt(g);khanapara(g);places.build(g,sys.modules[__name__]);temple.build(g,sys.modules[__name__]);hubs.build(g,sys.modules[__name__])
+    g=NSp(**G);g.G_=G;saraighat(g);jalukbari(g);isbt(g);khanapara(g);places.build(g,sys.modules[__name__]);temple.build(g,sys.modules[__name__]);hubs.build(g,sys.modules[__name__]);approach.build(g,sys.modules[__name__]);amingaon.build(g,sys.modules[__name__])
 def keep_clear(G):
-    g=NSp(**G);pg=[shapely.Polygon([P(g,a,o)[0] for a,o in q]) for q in CLEAR]+G.get('GARD',[])+[shapely.Point(382271.-g.O[0],2889444.5-g.O[1]).buffer(27)]
+    g=NSp(**G);pg=[shapely.Polygon([P(g,a,o)[0] for a,o in q]) for q in CLEAR]+G.get('GARD',[])+[G['LOOP']]+[shapely.Point(382271.-g.O[0],2889444.5-g.O[1]).buffer(27)]
     s,e=np.searchsorted(g.sta,[K+219.6,K+222.6]);pg.append(shapely.Polygon([g.H.X[i]+g.H.L[i]*o for i,o in((s,12),(e,12),(e,46),(s,46))]));u=shapely.union_all(pg);shapely.prepare(u);return lambda p:shapely.contains_xy(u,*np.atleast_2d(p).T)

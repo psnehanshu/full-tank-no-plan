@@ -226,3 +226,4 @@ a=np.ones((H_,W_t,1))*C(.955,.95,.925)*(1-.55*np.clip(ca*3.2,0,1)-.09*dr)[...,No
 # --- lime-washed plaster, 1 tile = 4 m: nearly white, soft patches, faint streaks below the edges
 n=512;a_,b_=fbm(n,2.2,2),fbm(n,1.2,10);dr=gf(rng.normal(size=(n,n)),(60,2.2),mode='wrap');dr=np.clip(dr/dr.std()*.5-.1,0,1);k=np.clip((a_-.52)*3,0,1)
 save('plaster',np.ones((n,n,1))*C(.94,.935,.915)*(.93+.10*b_-.10*k*(.4+.6*dr)-.05*dr)[...,None],.5+.10*a_+.05*b_,.88,strength=1.2)
+n=256;x=np.arange(n)[None];y=np.arange(n)[:,None];al=np.broadcast_to((x%32)<4,(n,n))|np.broadcast_to((y%32)<4,(n,n));alpha('mesh',np.ones((n,n,3))*(.80+.2*fbm(n,2,3))[...,None],al*1.)   # welded mesh, eight cells across
