@@ -256,8 +256,8 @@ def every(gap,mask,off,z,name,jit=0.,p=1.,flip=0.,start=0.,sc=None):
 JB=[(.30,0),(.27,.10),(.15,.34),(.10,.88),(-.10,.88),(-.15,.34),(-.27,.10),(-.30,0)]
 KB=[(.16,-.02),(.15,.20),(-.15,.20),(-.16,-.02)];WB=[(.04,.86),(-.03,.80),(-.03,.72),(.04,.68),(-.03,.62),(-.03,.54),(.04,.48)];TUBE=[(.05,0),(0,.05),(-.05,0),(0,-.05),(.05,0)]
 openg=within(N.OPENINGS);OG={1:openg,-1:openg|within(N.OPEN_R)}
-# ---------- carriageways.  vertex colour: red = standing water, green = clean dark deck, blue = 1, less where the asphalt is new
-one=np.ones(H.n);wetin=g1(within([(144.6,146.3)]).astype(float),2);C3=lambda r,sd:np.c_[np.clip(r,0,1)*one,deck[sd],one-fresh[sd]];fresh={1:g1(within([(N.SPAN_L[0],N.SPAN_L[1])]).astype(float),1),-1:0*one};deck={sd:g1(((lift[sd]>.6)&~BANK[sd]).astype(float),4) for sd in(1,-1)}
+# ---------- carriageways.  vertex colour: red = standing water, green = clean dark flyover deck (not on the Saraighat bridges: they look like the rest of the road), blue = 1, less where the asphalt is new
+one=np.ones(H.n);wetin=g1(within([(144.6,146.3)]).astype(float),2);C3=lambda r,sd:np.c_[np.clip(r,0,1)*one,deck[sd],one];deck={sd:g1(((lift[sd]>.6)&~BANK[sd]&~SPAN[sd]).astype(float),4) for sd in(1,-1)}
 def edge(sd,E,out,R,sides=True):   # everything along one edge of a carriageway; out: +1 when outwards is to the left
     o=lambda v:E+out*v;L,z=lift[sd],dz[sd];jb=has(R,'jersey')|(up[sd]&~BANK[sd]&~SPAN[sd]&~has(R,'jersey'));kb=has(R,'kerb')&~jb
     def rb(ob,mt,o1,z1,o2,z2,*k,**q):(rib(H,ob,mt,o1,z1,o2,z2,*k,**q) if out>0 else rib(H,ob,mt,o2,z2,o1,z1,*k,**q))      # outer point first
