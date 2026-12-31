@@ -241,7 +241,7 @@ func clash() -> int:   # for tests: pairs of vehicles that overlap
 	return n
 
 func look() -> void:   # where the player is, in terms of the road
-	var c: Node3D = main.car; var k: String = c.near_route; var a: float = c.along(k)[0]; var d: Vector3 = main.dir_at(k, int(a / main.step)); var p: Vector3 = main.at(k, a); var rel: Vector3 = c.global_position - p; var fw := Vector3(-sin(c.yaw), 0, -cos(c.yaw))
+	var c: Node3D = main.car; me.len = c.long_ * 2; me.wd = c.shape.shape.size.x; var k: String = c.near_route; var a: float = c.along(k)[0]; var d: Vector3 = main.dir_at(k, int(a / main.step)); var p: Vector3 = main.at(k, a); var rel: Vector3 = c.global_position - p; var fw := Vector3(-sin(c.yaw), 0, -cos(c.yaw))
 	me.k = k if absf(rel.y) < 3 else ""; me.s = a + rel.dot(d); me.off = rel.dot(d.cross(Vector3.UP).normalized()); me.v = c.speed * fw.dot(d); me.want = me.off + c.speed * fw.dot(d.cross(Vector3.UP).normalized()) * .8; me.fwd = me.off
 
 func think(r: Dictionary) -> void:   # a few times a second: who is around, is there a better gap, and is it time to honk

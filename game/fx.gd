@@ -42,7 +42,7 @@ func _process(dt: float) -> void:
 	var c: Camera3D = car.cam; var xf := c.global_transform
 	var vt := Transform3D(xf.basis.orthonormalized(), xf.origin).affine_inverse(); var now := c.get_camera_projection() * Projection(vt)
 	var ct: Transform3D = car.get_global_transform_interpolated()
-	pm.set_shader_parameter("prev_vp", prev); pm.set_shader_parameter("car_inv", ct.affine_inverse()); pm.set_shader_parameter("ground_y", ct.origin.y)
+	pm.set_shader_parameter("prev_vp", prev); pm.set_shader_parameter("car_inv", ct.affine_inverse()); pm.set_shader_parameter("ground_y", ct.origin.y); pm.set_shader_parameter("car_size", Vector4(car.shape.shape.size.x / 2 + .28, car.tall + .10, car.long_ + .16, car.shape.position.z))
 	pm.set_shader_parameter("blur_k", clampf(.55 / 60.0 / maxf(dt, .004), 0, 1) if has_prev and q > 0 else 0.0); prev = now; has_prev = true
 	var fw := -xf.basis.z; var ahead: float = fw.dot(main.SUN); var uv := Vector2(.5, .5)
 	if ahead > .05: uv = c.unproject_position(xf.origin + main.SUN * 1000) / get_viewport().get_visible_rect().size; uv.y = uv.y
@@ -55,6 +55,7 @@ func _process(dt: float) -> void:
 		var b := xf.basis.orthonormalized(); var o := xf.origin - n * 2 * n.dot(xf.origin - p); var m := func(v: Vector3) -> Vector3: return v - n * 2 * n.dot(v)
 		rc.global_transform = Transform3D(Basis(m.call(b.x), -m.call(b.y), m.call(b.z)), o); rc.fov = c.fov
 	motes.global_position = ct.origin + fw * 12 + Vector3.UP * 2
+	dust.position.z = car.wb + .08; smoke.position.z = car.wb + .08
 	dust.emitting = car.grounded and not car.on_tar and absf(car.speed) > 4 and q > 0
 	smoke.emitting = car.grounded and car.on_tar and absf(car.slip) > 1.6 and absf(car.speed) > 5
 	if car.finished or main.warm or locked: return
