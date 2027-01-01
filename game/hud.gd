@@ -10,7 +10,7 @@ var mouse_horn := false
 var picks := {}; var down := Vector2.INF   # labels of the start screen; where a finger or the mouse went down on it
 var note := ""; var noted := 0.0; var keyed := false
 var idle := 0.0; var told := 0.0; var here := ""; var ended := false; var stay := false   # seconds standing still; how long the big text has been up; the place we are in; Khanapara has been announced; its text stays until the player drives on
-const STOPS := [[-72, -62, "আমিনগাঁও", "Amingaon"], [-50, -17, "শৰাইঘাট", "Saraighat bridge"], [1, 14, "জালুকবাৰী", "Jalukbari"], [145, 153, "গড়চুক", "Garchuk"], [171, 187, "আই এছ বি টি", "ISBT"], [227, 237, "লোখৰা", "Lokhra"], [306, 314, "গেমছ ভিলেজ", "Games Village"], [342, 350, "বশিষ্ঠ", "Basistha"], [366, 390, "খানাপাৰা", "Khanapara"]]   # from station, to station, names
+const STOPS := [[-72, -62, "আমিনগাঁও", "Amingaon"], [-50, -17, "শৰাইঘাট", "Saraighat bridge"], [1, 14, "জালুকবাৰী", "Jalukbari"], [145, 153, "গড়চুক", "Garchuk"], [171, 187, "আই এছ বি টি", "ISBT"], [227, 237, "লখৰা", "Lokhra"], [306, 314, "গেমছ ভিলেজ", "Games Village"], [342, 350, "বশিষ্ঠ", "Basistha"], [366, 390, "খানাপাৰা", "Khanapara"]]   # from station, to station, names
 const REACH := 110.0    # sideways thumb travel for full steering
 
 func lab(sz: int, pos: Vector2, preset: int, al := HORIZONTAL_ALIGNMENT_LEFT, p: Control = null) -> Label:
@@ -97,10 +97,10 @@ func _draw_pad() -> void:   # left half: race above, brake below.  right half: a
 		for a in [[again_at(), "RESTART"], [other_at(), "CHANGE CAR"]]: pad.draw_style_box(_bg(.66), a[0]); pad.draw_string(font, a[0].position + Vector2(0, 35), a[1], HORIZONTAL_ALIGNMENT_CENTER, a[0].size.x, 22, Color(1, 1, 1, .95))
 	if not touchy: return
 	var z := root.size; var h := z.y / 2
-	for a in [["RACE", Vector2(z.x * .155, h * .62), car.touch.gas, -1.0], ["BRAKE", Vector2(z.x * .155, h * 1.5), car.touch.brake, 1.0]]:
-		var c: Vector2 = a[1]; var k: float = a[3]; var ink := Color(1, 1, 1, 1.0 if a[2] else .8); var g := 1.2 if a[2] else 1.0
-		pad.draw_colored_polygon(PackedVector2Array([c + Vector2(0, 37 * k * g - 14), c + Vector2(-39 * g, -26 * k * g - 14), c + Vector2(39 * g, -26 * k * g - 14)]), Color(0, 0, 0, .28))
-		pad.draw_colored_polygon(PackedVector2Array([c + Vector2(0, 30 * k * g - 14), c + Vector2(-32 * g, -22 * k * g - 14), c + Vector2(32 * g, -22 * k * g - 14)]), ink); pad.draw_string_outline(font, c + Vector2(-80, 52), a[0], HORIZONTAL_ALIGNMENT_CENTER, 160, 24, 7, Color(0, 0, 0, .45)); pad.draw_string(font, c + Vector2(-80, 52), a[0], HORIZONTAL_ALIGNMENT_CENTER, 160, 24, ink)
+	for a in [[Vector2(z.x * .155, h * .62), car.touch.gas, -1.0], [Vector2(z.x * .155, h * 1.5), car.touch.brake, 1.0]]:   # an arrow up, an arrow down
+		var c: Vector2 = a[0]; var k: float = a[2]; var ink := Color(1, 1, 1, 1.0 if a[1] else .8); var g := 1.2 if a[1] else 1.0
+		pad.draw_colored_polygon(PackedVector2Array([c + Vector2(0, 37 * k * g), c + Vector2(-39 * g, -26 * k * g), c + Vector2(39 * g, -26 * k * g)]), Color(0, 0, 0, .28))
+		pad.draw_colored_polygon(PackedVector2Array([c + Vector2(0, 30 * k * g), c + Vector2(-32 * g, -22 * k * g), c + Vector2(32 * g, -22 * k * g)]), ink)
 	var o := Vector2(z.x * .75, z.y * .70); var x := 0.0; var on := false
 	for f in fingers.values():
 		if f.role == "steer": on = true; o = Vector2(f.o.x, f.o.y); x = f.p.x - f.o.x
