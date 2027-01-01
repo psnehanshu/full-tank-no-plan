@@ -1,5 +1,5 @@
 # What can come between the camera and the player's vehicle: walls, railings, boards, buildings, pillars, posts, plants and people near the tarmac, as groups of upright boxes for game/glass.gd.
-# usage: python tools/solids.py game/assets [first-last]   -> game/assets/sec/sNNv.bin, one per section, from the finished sections (after world.py and cut.py)
+# usage: python tools/solids.py game/assets [first-last] [parts]   -> game/assets/sec/sNNv.bin, one per section, from the finished sections (after world.py and cut.py); parts: keep the boxes, only look up again what is in them
 # A row has 10 numbers: group, m, i, x, y, z, yaw, half sizes.  m = -1: a box round a piece of the section's meshes, also met by the camera; -2: another part of the same thing that is out of reach;
 # m >= 0: instance i of the entry m of "mm" in sNN.json.  All rows of a group turn transparent together.
 import json,struct,zlib,glob,os,sys,math,numpy as np
@@ -85,9 +85,25 @@ def near(T,R,P):   # within reach of a wheel and as high as the line of sight
     y=np.where(ok,R[np.minimum(i,len(R)-1)][:,:,1],1e9);h=P[:,1][:,None]-y
     if ((h>LOW)&(h<HIGH)).any():return True
     lo,hi=P[:,1].min(),P[:,1].max();return bool(((y<hi-LOW)&(y>lo-HIGH)&ok).any() and hi-lo>HIGH-LOW)
-def store(k,a):   # column after column, rounded and deflated: size of the raw data, then the number of rows, of groups and of boxes to meet, the middle of the section, the columns, the first row of each group, the rows to meet
-    a=np.array(a,float);c=np.round(a[:,3:6].mean(0)) if len(a) else np.zeros(3);a[:,3:6]=np.round((a[:,3:6]-c)*64)/64;a[:,6]=np.round(a[:,6]*1024)/1024;a[:,7:]=np.round(a[:,7:]*64)/64
-    f=np.unique(a[:,0],return_index=True)[1];m=np.flatnonzero((a[:,1]>-1.5)&(a[:,7]>0));b=np.r_[len(a),len(f),len(m),c,a.T.ravel(),f,m].astype(np.float32).tobytes();open(A+'sec/s%02dv.bin'%k,'wb').write(struct.pack('<I',len(b))+zlib.compress(b,9))
+def store(k,a):   # column after column, rounded and deflated: size of the raw data, then the number of rows, of groups and of boxes to meet, the middle of the section, the columns, the first row of each group, the rows to meet, and for each group which surfaces of the section's meshes reach into its boxes, twenty bits to a number
+    a=np.array(a,float);c=np.round(a[:,3:6].mean(0)) if len(a) else np.zeros(3);a[:,3:6]=np.round((a[:,3:6]-c)*64)/64;a[:,6]=np.round(a[:,6]*1024)/1024;a[:,7:]=np.round(a[:,7:]*64)/64;w=a.copy();w[:,3:6]+=c
+    f=np.unique(a[:,0],return_index=True)[1];m=np.flatnonzero((a[:,1]>-1.5)&(a[:,7]>0));b=np.r_[len(a),len(f),len(m),c,a.T.ravel(),f,m,parts(k,w,len(f))].astype(np.float32).tobytes();open(A+'sec/s%02dv.bin'%k,'wb').write(struct.pack('<I',len(b))+zlib.compress(b,9))
+def parts(k,a,ng):   # the surfaces in the order of glass.gd: by name of the mesh, without what is never in the way
+    S=[]
+    for n,m,q in sorted(tris(k),key=lambda x:x[0]):
+        if n[:2] not in SKIP and m and m not in FLAT:S.append(q)
+    W=(len(S)+19)//20;M=np.zeros((ng,W));L=[(q.min((0,1)),q.max((0,1)),q.min(1),q.max(1)) for q in S]
+    for x in a[a[:,1]<0]:
+        g=int(x[0]);p=x[3:6];c,s=math.cos(x[6]),math.sin(x[6]);h=x[7:]+.05;e=math.hypot(h[0],h[2]);lo,hi=p-[e,h[1],e],p+[e,h[1],e]
+        for i,(l0,h0,l,u) in enumerate(L):
+            if (l0>hi).any() or (h0<lo).any() or int(M[g,i//20])>>i%20&1:continue
+            q=S[i][((l<hi)&(u>lo)).all(1)]-p
+            if not len(q):continue
+            q=np.stack([q[...,0]*c+q[...,2]*s,q[...,1],-q[...,0]*s+q[...,2]*c],2)
+            if ((q.min(1)<h)&(q.max(1)>-h)).all(1).any():M[g,i//20]+=1<<i%20
+    return M.ravel()
+def again(k):
+    b=open(A+'sec/s%02dv.bin'%k,'rb').read();r=np.frombuffer(zlib.decompress(b[4:]),np.float32).astype(float);n=int(r[0]);a=r[6:6+n*10].reshape(10,n).T.copy();a[:,3:6]+=r[3:6];store(k,a);return k,n
 def section(k):
     R=np.vstack([roads(i) for i in range(max(0,k-1),k+2)]);R=R[np.unique(np.round(R/np.array([.8,.4,.8])).astype(int),axis=0,return_index=True)[1]] if len(R) else R
     T=cKDTree(R[:,[0,2]]) if len(R) else None;RT[0]=T;U=[]
@@ -150,6 +166,6 @@ def section(k):
 q_=np.fromfile(A+'route.bin',np.float32);WAY=json.load(open(A+'world.json'))['n'];WAY=cKDTree(q_.reshape(-1,7)[:WAY['south'],[0,2]])
 models()
 if __name__=='__main__':
-    n=json.load(open(A+'world.json'))['sections'];a,b=map(int,sys.argv[2].split('-')) if len(sys.argv)>2 else (0,n-1)
+    n=json.load(open(A+'world.json'))['sections'];a,b=map(int,sys.argv[2].split('-')) if len(sys.argv)>2 and '-' in sys.argv[2] else (0,n-1)
     with Pool(4) as p:
-        for r in p.imap_unordered(section,range(a,b+1)):print(*r,flush=True)
+        for r in p.imap_unordered(again if 'parts' in sys.argv else section,range(a,b+1)):print(*r,flush=True)

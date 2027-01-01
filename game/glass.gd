@@ -3,24 +3,25 @@ extends Node3D
 # A slim box from the camera to the vehicle asks the physics a few times a second what it meets. What it can meet on layer 8 are the vehicles and, for everything that stands still, the boxes from tools/solids.py.
 # The thing itself is taken out of the camera's view and drawn once more, faintly (shaders/glass*.gdshader). Its shadow stays. Nothing happens, and nothing is drawn, while the view is free.
 class Pane:   # one thing that is see-through now
-	var who: Node; var see := .85; var idle := 0.0; var twins := []; var free := Callable(); var rows := []; var reach := []; var cell = null; var pos := Vector3.ZERO   # twins: what is drawn instead, rows: its boxes, if it is part of the road's meshes, and reach: which meshes
+	var who: Node; var see := .85; var idle := 0.0; var twins := []; var free := Callable(); var rows := []; var reach := {}; var cell = null; var pos := Vector3.ZERO   # twins: what is drawn instead, rows: its boxes, if it is part of the road's meshes, and reach: which meshes, and which of their surfaces
 const SEE := .23; const HOLD := .30; const MANY := 16; const HEAD := 6; const EVERY := 3
-const KEEP := ["te", "vg", "kb", "dk", "si", "lt", "wa", "wi"]   # meshes that are never in the way: ground, kerbs, markings, wires
+const KEEP := ["te", "vg", "kb", "dk", "si", "lt", "wa"]   # meshes that are never in the way: ground, kerbs, markings.  As in tools/solids.py
 const FLAT := ["road", "road2", "road3", "roadt", "side", "lane", "dust", "ground", "path", "water", "kerb", "litter", "bars", "barsw", "hatch", "gore", "slow", "slow1", "slow60"]
 var main; var car; var panes := {}; var tick := 0; var box := BoxShape3D.new(); var query := PhysicsShapeQueryParameters3D.new()
 var secs := {}; var bodies := {}; var jobs := []   # section -> its list; physics body -> [section, group of each of its boxes]
-var mats := {}; var holes := {}; var cutm := {}; var none: ShaderMaterial; var boxed := []; var shaders := {}   # see-through versions, versions with a hole, and which meshes have one now
-var stale := false; var on := true; var met := 0   # for tests
+var mats := {}; var holes := {}; var used := {}; var none: ShaderMaterial; var boxed := {}; var shaders := {}   # see-through versions, versions with a hole, those in use, and which surfaces of which meshes have a hole now
+var stale := false; var on := true; var met := 0; var probe := 0   # for tests
 
 func _ready() -> void: process_priority = 60; query.shape = box; query.collision_mask = 8; physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 
 # ---------- what stands beside the road
 func list(k: int) -> void:   # boxes of a section, eighty to a body, one body per step
-	var f := "res://assets/sec/s%02dv.bin" % k; var e := {"rows": PackedFloat32Array(), "first": null, "bod": [], "rid": [], "meshes": null, "k": k, "n": 0, "mid": Vector3.ZERO}; secs[k] = e
+	var f := "res://assets/sec/s%02dv.bin" % k; var e := {"rows": PackedFloat32Array(), "first": null, "bod": [], "rid": [], "parts": null, "k": k, "n": 0, "mid": Vector3.ZERO}; secs[k] = e
 	if not FileAccess.file_exists(f): return
 	var b := FileAccess.get_file_as_bytes(f); var r := b.slice(4).decompress(b.decode_u32(0), FileAccess.COMPRESSION_DEFLATE).to_float32_array(); var n := int(r[0]); var o := HEAD + n * 10; e.rows = r; e.n = n; e.mid = Vector3(r[3], r[4], r[5])
 	e.first = r.slice(o, o + int(r[1])); o += int(r[1])
-	jobs.append(func(): if secs.has(k) and e.meshes == null: meshes(e))
+	o += int(r[2]); e.mask = r.slice(o); e.words = e.mask.size() / maxi(1, int(r[1])); o -= int(r[2])
+	jobs.append(func(): if secs.has(k) and e.parts == null: surfaces(e))
 	for i in range(0, int(r[2]), 80): jobs.append(stand.bind(e, r.slice(o + i, o + mini(i + 80, int(r[2])))))
 
 func stand(e: Dictionary, l: PackedFloat32Array) -> void:
@@ -51,6 +52,7 @@ func _physics_process(_dt: float) -> void:
 	tick += 1
 	if not jobs.is_empty(): (jobs.pop_front() as Callable).call()
 	elif tick % 10 == 0: around()
+	if probe > 0: every()
 	if tick % EVERY or car.cam_mode == 2 or not on: return
 	var a: Vector3 = car.cam.global_position; var b: Vector3 = car.global_position + Vector3.UP * .55; var d := b - a; var l := d.length()
 	if l < 1 or l > 30: return
@@ -67,6 +69,13 @@ func _physics_process(_dt: float) -> void:
 		if m.n.visible and m.n.global_position.distance_squared_to(a) < 64:
 			var p: Vector3 = m.n.global_position + Vector3.UP * .9
 			if Geometry3D.get_closest_point_to_segment(p, a, b).distance_to(p) < .85: meet(m.n)
+
+func every() -> void:   # tests: one thing after the other turns to glass, whether it is in the way or not
+	var k: int = main.stream.here; var all: Array = car.traffic.v + main.service.v
+	for i in 3:
+		probe -= 1
+		if secs.has(k) and secs[k].parts != null and probe < secs[k].first.size(): meet(Vector2i(k, maxi(0, probe)))
+		if probe % 9 == 0: var b: Node3D = all[(probe / 9) % all.size()].b; if b.visible: meet(b)
 
 func meet(x) -> void:   # x: section and group, or a node
 	var key = x if x is Vector2i else x.get_instance_id()
@@ -132,17 +141,25 @@ func scenery(key: Vector2i, p: Pane) -> bool:
 		elif q is Array and q.size() == 4 and q[0] is MultiMeshInstance3D: post(p, q, n); ok = true
 		elif q is Array and n < q.size() and not q[n].gone: single(p, q[n], 0); ok = true
 	if not p.rows.is_empty():
-		stale = true; var l := AABB(p.pos, Vector3.ZERO)
-		for q in p.rows: var h: float = Vector2(q[3].x, q[3].z).length(); l = l.merge(AABB(q[0] - Vector3(h, q[3].y, h), Vector3(h, q[3].y, h) * 2))
-		if e.meshes == null: meshes(e)
-		for m in e.meshes: if m[1].intersects(l): p.reach.append(m[0])
+		stale = true
+		if e.parts == null: surfaces(e)
+		for w in e.words:
+			var b := int(e.mask[key.y * e.words + w]); var q: int = w * 20
+			while b:
+				if b & 1: var x: Array = e.parts[q]; p.reach[x[0]] = p.reach.get(x[0], 0) | 1 << x[1]
+				b >>= 1; q += 1
 	return ok
 
-func meshes(e: Dictionary) -> void:   # those of a section that can be in the way, and where they are
-	e.meshes = []
-	if not main.stream.live.has(e.k): return
-	for m in main.stream.live[e.k].node.find_children("*", "MeshInstance3D", true, false):
-		if not String(m.name).left(2) in KEEP and not m.has_meta("twin"): e.meshes.append([m, m.global_transform * m.get_aabb()])
+func surfaces(e: Dictionary) -> void:   # those of a section that can be in the way, numbered as in tools/solids.py
+	e.parts = []; var l := []
+	if main.stream.live.has(e.k):
+		for m in main.stream.live[e.k].node.find_children("*", "MeshInstance3D", true, false):
+			var n := String(m.name)
+			if not n.left(2) in KEEP and n[0] != "@" and not m.has_meta("twin"): l.append([n, m])   # @: the wires
+	l.sort_custom(func(a, b): return a[0] < b[0])
+	for q in l:
+		for i in q[1].mesh.get_surface_count(): var s: Material = q[1].mesh.surface_get_material(i); if s and s.resource_name != "" and not s.resource_name in FLAT: e.parts.append([q[1], i])
+	if (e.parts.size() + 19) / 20 != e.words: push_error("glass: section %d has %d surfaces, %d words" % [e.k, e.parts.size(), e.words]); e.words = 0
 
 func post(p: Pane, q: Array, n: int) -> void:   # q: the MultiMesh of a section, its numbers, how many each, and which ones are out of view
 	p.twins.append(one(q[0].multimesh.mesh, turned(q[1], n * q[2]))); var t: Node = p.twins[-1]; q[3][n] = true; refill(q); var last := p.free
@@ -156,23 +173,31 @@ func refill(q: Array) -> void:
 	if q[3]: b = b.duplicate(); for n in q[3]: for j in [0, 1, 2, 4, 5, 6, 8, 9, 10]: b[n * q[2] + j] = 0.0
 	q[0].multimesh.buffer = b
 
-func cut() -> void:   # the meshes that reach into one of the boxes get a hole there, and a twin that draws only what is in the boxes
-	var need := {}; stale = false
-	for p in panes.values(): for m in p.reach: if is_instance_valid(m): need[m] = true
-	for m in boxed.duplicate():
-		if is_instance_valid(m) and need.has(m): continue
+func cut() -> void:   # the surfaces that reach into one of the boxes get a hole there, and a twin that draws only what is in the boxes
+	var need := {}; stale = false; used = {}
+	for p in panes.values(): for m in p.reach: if is_instance_valid(m): need[m] = need.get(m, 0) | p.reach[m]
+	for m in boxed.keys():
+		if is_instance_valid(m) and need.get(m, 0) == boxed[m]: continue
+		if is_instance_valid(m) and need.has(m): need[m] |= boxed[m]; continue   # one more surface of the same mesh; none less until it is left alone
 		boxed.erase(m)
 		if not is_instance_valid(m): continue
 		for i in m.mesh.get_surface_count(): m.set_surface_override_material(i, m.get_meta("was")[i])
 		m.get_node("twin").queue_free(); m.get_node("twin").name = "gone"
 	for m in need:
-		if m in boxed: continue
-		boxed.append(m); var was := []; var t := MeshInstance3D.new(); t.name = "twin"; t.set_meta("twin", 1); t.mesh = m.mesh; t.layers = 4; t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		for i in m.mesh.get_surface_count():
-			var a: Material = m.get_surface_override_material(i); was.append(a); var src = m.mesh.surface_get_material(i); var flat: bool = src == null or src.resource_name in FLAT
-			if not flat: m.set_surface_override_material(i, holed(a if a else src))
-			t.set_surface_override_material(i, blank() if flat else glass(a if a else src, false, true))
-		m.set_meta("was", was); m.add_child(t)
+		var t: MeshInstance3D; var has: int = boxed.get(m, 0); var n: int = m.mesh.get_surface_count()
+		if has: t = m.get_node("twin")
+		else:
+			t = MeshInstance3D.new(); t.name = "twin"; t.set_meta("twin", 1); t.mesh = m.mesh; t.layers = 4; t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			m.set_meta("was", range(n).map(func(i): return m.get_surface_override_material(i))); for i in n: t.set_surface_override_material(i, blank())
+		for i in n:
+			if not need[m] >> i & 1: continue
+			if not has >> i & 1:
+				var a: Material = m.get_meta("was")[i]
+				if a == null: a = m.mesh.surface_get_material(i)
+				m.set_surface_override_material(i, holed(a)); t.set_surface_override_material(i, glass(a, false, true))
+			for a in [m.get_surface_override_material(i), t.get_surface_override_material(i), t.get_surface_override_material(i).next_pass]: used[a] = true
+		if not has: m.add_child(t)
+		boxed[m] = need[m]
 	tell()
 
 func tell() -> void:   # where the boxes are, and how solid what is in them still looks
@@ -183,7 +208,7 @@ func tell() -> void:   # where the boxes are, and how solid what is in them stil
 		for q in p.rows:
 			if a.size() < MANY: a.append(Vector4(q[0].x, q[0].y, q[0].z, p.see)); b.append(Vector4(q[1], q[2], 0, q[3].y)); c.append(Vector4(q[3].x, q[3].z, 0, 0))
 	var n := a.size(); a.resize(MANY); b.resize(MANY); c.resize(MANY)
-	for m in cutm.values(): m.set_shader_parameter("many", n); m.set_shader_parameter("box_a", a); m.set_shader_parameter("box_b", b); m.set_shader_parameter("box_c", c)
+	for m in used: m.set_shader_parameter("many", n); m.set_shader_parameter("box_a", a); m.set_shader_parameter("box_b", b); m.set_shader_parameter("box_c", c)
 
 func shade(p: Pane) -> void: for t in p.twins: if is_instance_valid(t): t.set_instance_shader_parameter("see", p.see)
 
@@ -225,11 +250,10 @@ func glass(m: Material, own := false, box_ := false) -> Material:   # own: takes
 	for x in [a, b]:
 		for n in d: if not n in ["rough", "metal"]: x.set_shader_parameter(n, d[n])
 		x.set_shader_parameter("boxed", box_)
-		if box_: cutm[x] = x
 	b.set_shader_parameter("sun", main.SUN); b.set_shader_parameter("own", 1.0 if own else 0.0); mats[k] = a; return a
 
 func blank() -> ShaderMaterial:
-	if none == null: none = ShaderMaterial.new(); none.shader = shader("glass0"); none.render_priority = 100; none.set_shader_parameter("cut", 2.0)
+	if none == null: none = ShaderMaterial.new(); none.shader = shader("none")
 	return none
 
 func holed(m: Material) -> Material:   # looks the same, but leaves out what is in the boxes
@@ -242,7 +266,7 @@ func holed(m: Material) -> Material:   # looks the same, but leaves out what is 
 	else:
 		n.shader = shader("plain", true); var d := look(m)
 		for u in ["alb", "tint", "vcol", "rough", "metal"]: if d.has(u): n.set_shader_parameter(u, d[u])
-	holes[k] = n; cutm[n] = n; return n
+	holes[k] = n; return n
 
 func shader(n: String, hole := false) -> Shader:
 	var k := n + ("+" if hole else "")
@@ -252,4 +276,4 @@ func shader(n: String, hole := false) -> Shader:
 		shaders[k] = s
 	return shaders[k]
 
-func samples() -> Array: return [glass(main.mats.plain), glass(main.mats.plain, false, true), holed(main.mats.wall), holed(main.mats.fence), holed(main.mats.plain)]   # for warm.gd
+func samples() -> Array: return [blank(), glass(main.mats.plain), glass(main.mats.plain, false, true), holed(main.mats.wall), holed(main.mats.fence), holed(main.mats.plain)]   # for warm.gd

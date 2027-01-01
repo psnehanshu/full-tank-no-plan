@@ -188,6 +188,8 @@ func _process(dt: float) -> void:
 		var tc = JavaScriptBridge.eval("var t=window.tc;window.tc=null;t")   # tests: take this car
 		if tc != null: car.choose(int(tc)); pick(0)
 		if JavaScriptBridge.eval("var t=window.tf;window.tf=null;t"): car.traffic.trip()   # tests: the nearest two-wheeler falls over
+		var tg = JavaScriptBridge.eval("var t=window.tg;window.tg=null;t")   # tests: so many things turn to glass, one after the other
+		if tg != null: main.glass.probe = int(tg)
 		if JavaScriptBridge.eval("var t=window.ta;window.ta=null;t"): car.traffic.amb_in = 0.0   # tests: an ambulance, please
 		var ts = JavaScriptBridge.eval("var t=window.tps;window.tps=null;t")   # the same by survey station, for the way out
 		if ts != null: car.place("south", main.s_of("south", float(ts)))
