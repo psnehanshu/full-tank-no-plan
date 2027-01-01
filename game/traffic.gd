@@ -4,6 +4,7 @@ var main; var v := []; var rng := RandomNumberGenerator.new(); var tick := 0
 # speed m/s, length, width, height, kind of driver
 const KIND := {"auto": [12.0, 2.6, 1.35, 1.8, 1], "bauto": [12.0, 2.6, 1.35, 1.8, 1], "cbus": [14.0, 9.2, 2.5, 3.2, 3], "amb": [24.0, 5.3, 1.9, 2.4, 2], "gogo": [12.5, 2.9, 1.37, 1.85, 1], "erick": [7.5, 2.8, 1.1, 1.8, 1], "truck": [12.5, 8.6, 2.5, 3.0, 3], "tanker": [12.0, 8.8, 2.5, 3.4, 3], "container": [12.5, 8.8, 2.5, 3.9, 3], "bus": [14.5, 10.2, 2.5, 3.1, 3], "sedan": [18.5, 4.4, 1.8, 1.5, 2], "hatch": [17.5, 3.9, 1.75, 1.5, 2],
 	"magic": [14.5, 3.8, 1.5, 1.9, 2], "van": [16.5, 5.1, 1.8, 2.1, 2], "pickup": [15.5, 4.7, 1.75, 1.9, 2], "bike": [17.0, 2.0, .8, 1.7, 0], "bike2": [15.0, 2.0, .8, 1.7, 0], "scooter": [14.0, 1.9, .8, 1.7, 0]}
+const MASS := {"auto": 550.0, "bauto": 550.0, "gogo": 650.0, "erick": 480.0, "hatch": 950.0, "sedan": 1200.0, "magic": 1050.0, "van": 1600.0, "pickup": 1700.0, "amb": 2600.0, "truck": 14000.0, "tanker": 16000.0, "container": 16000.0, "bus": 11000.0, "cbus": 12500.0, "bike": 250.0, "bike2": 250.0, "scooter": 210.0, "bikep": 140.0, "gogo1": 450.0, "gogo2": 450.0}   # kg, with the people in it; the last three are parked
 const MIX := ["bike", "gogo", "hatch", "bike2", "magic", "erick", "sedan", "bauto", "scooter", "bauto", "truck", "bike", "gogo", "sedan", "cbus", "hatch", "bike", "gogo", "van", "erick", "magic", "scooter", "hatch", "gogo", "container", "bike", "sedan", "bauto", "bike2", "auto", "pickup", "magic", "gogo", "cbus", "bus", "bauto", "tanker", "hatch", "bike", "tanker"]
 # how each kind drives: 0 two-wheelers, 1 three-wheelers, 2 cars, 3 heavy.  sideways m/s, space wanted on each side, how far past the left and the right lane, steps when looking for a gap, headway in seconds, acceleration
 const WAY := [[2.6, .14, .9, 1.0, .6, .09, 4.5], [1.7, .20, .4, .6, .8, .18, 2.6], [1.9, .30, .1, .5, 1.1, .22, 3.4], [1.0, .40, 0.0, .2, 1.75, .30, 1.7]]
@@ -161,37 +162,38 @@ func toot(r: Dictionary, n := 1, long := false, again := false) -> void:   # n s
 	for p in [h.l, h.r]: p.pitch_scale = tone; p.play()
 	r.hn = 0 if k in ["h_bus", "h_truck", "h_long"] else n - 1; r.ht = sounds[k][0].get_length() / r.pit + rng.randf_range(.05, .12)
 
-func bump(b: Node3D, cv: Vector3, go: Vector3, close: float, side: bool) -> void:   # the player ran into it at speed cv and goes on at speed go; close: how fast they met; side: only brushed its flank
+func bump(b: Node3D, cv: Vector3, go: Vector3, close: float, side: bool, m: float) -> void:   # the player, of mass m, ran into it at speed cv and goes on at speed go; close: how fast they met; side: only brushed its flank
 	var r: Dictionary = b.get_meta("veh")
 	if main.testing and r.k: print("BUMP into %s: %.1f m ahead, %.1f to the right, its speed %.1f, sideways %.1f, want %.1f, ours %.1f in lane %d, at station %.1f" % [r.t, r.s - me.s, r.off - me.off, r.v, r.lv, r.want - me.off, me.v, main.car.lane, main.sta_of(r.k, r.s)])
-	if r.rd.is_empty(): veer(r, cv, go, close, side, main.car.global_position)
-	elif r.f.is_empty(): fall(r, cv)
+	if r.rd.is_empty(): veer(r, m, cv, go, close, side, main.car.global_position)
+	elif r.f.is_empty(): fall(r, cv, m)
 
 func verge(r: Dictionary) -> Vector2: return Vector2(-2.4, 2.4) if r.k == "" else Vector2(r.l0 - 3.1 + r.wd / 2, r.l0 + r.lw + 2.1 - r.wd / 2)   # how far to the left and right it can get
 
-func veer(r: Dictionary, cv: Vector3, go: Vector3, close: float, side: bool, from: Vector3) -> void:   # hit by something at from: shoved on, out of control and off to one side
-	var x: Transform3D = r.b.global_transform; var d := Vector3(-x.basis.z.x, 0, -x.basis.z.z).normalized(); var right := d.cross(Vector3.UP); var ahead := maxf(r.v, minf(go.dot(d) + 1.5, 32.0)); var hard := clampf(close / 9, .32 if side else .15, 1)
-	if side: ahead = r.v
-	elif cv.dot(d) < -1: ahead = maxf(cv.dot(d) * .3, -5)   # head-on
-	if r.kind == 3:   # far too heavy for that: holds its line, only shoved on a little
-		if side: r.lv = clampf(r.lv + .3 * signf(right.dot(x.origin - from)) * (r.d if r.k == "" else 1), -.5, .5)
-		elif cv.dot(d) < -1: r.v *= .3
-		else: r.v = maxf(r.v, minf(ahead - 1, r.v + minf(close * .3, maxf(0, r.gap - 2))))
-		if r.ang < 90: r.ang = 99.0
-		return
-	if r.f: r.f.v += d * maxf(0, ahead - r.f.v.dot(d)); r.f.t = minf(r.f.t, .3); return   # once more
-	var a := right.dot(x.origin - from); var lim := verge(r); var off: float = r.off * (r.d if r.k == "" else 1); var s := signf(a) if absf(a) > .45 or side else -1.0 if off < (lim.x + lim.y) / 2 else 1.0
-	if not side and (lim.y - off if s > 0 else off - lim.x) < 1.0: s = -s   # no room there
+func kick(m: float, other: float, close: float) -> float: return 1.3 * close * m / (m + other)   # how much speed the other one picks up: momentum, mass times speed, shared between the two
+
+func veer(r: Dictionary, m: float, cv: Vector3, go: Vector3, close: float, side: bool, from: Vector3) -> void:   # hit by something of mass m at from: shoved on, out of control and off to one side, the more the heavier and faster that was
+	var x: Transform3D = r.b.global_transform; var d := Vector3(-x.basis.z.x, 0, -x.basis.z.z).normalized(); var right := d.cross(Vector3.UP); var a := right.dot(x.origin - from); var way_: float = r.d if r.k == "" else 1
+	var dv := kick(m, MASS[r.t], close); var hard := clampf(dv / 12, .04, 1); var front := cv.dot(d) < -1 and not side
 	if r.ang < 90: r.ang = 99.0   # furious
-	r.park = 0.0; r.f = {"car": true, "v": d * ahead + right * s * lerpf(1.0, 3.4, hard), "yaw": atan2(x.basis.z.x, x.basis.z.z), "spin": -s * lerpf(.3, 1.5, hard), "side": s, "hard": hard, "up": x.basis.y, "roll": 0.0, "t": 0.0, "who": []}
+	if r.kind == 3 or dv < .7 and not r.f:   # far too heavy for that, or just a tap: holds its line
+		if side: r.lv = clampf(r.lv + .3 * signf(a) * way_, -.5, .5)
+		elif front: r.v *= .3
+		else: r.v = maxf(r.v, minf(go.dot(d) + .5, r.v + minf(dv, maxf(0, r.gap - 2))))
+		return
+	var ahead: float = r.v if side else maxf(r.v - dv, -6) if front else maxf(r.v + dv, go.dot(d) + 1)
+	if r.f: r.f.v += d * maxf(0, minf(ahead, 32) - r.f.v.dot(d)); r.f.t = minf(r.f.t, .3); r.f.hard = maxf(r.f.hard, hard); return   # once more
+	var lim := verge(r); var off: float = r.off * way_; var s := signf(a) if absf(a) > .45 or side else -1.0 if off < (lim.x + lim.y) / 2 else 1.0
+	if not side and (lim.y - off if s > 0 else off - lim.x) < 1.0: s = -s   # no room there
+	r.park = 0.0; r.f = {"car": true, "v": d * minf(ahead, 32) + right * s * maxf(minf(dv, 2.5) if side else .3, 3.5 * hard), "yaw": atan2(x.basis.z.x, x.basis.z.z), "spin": -s * 1.6 * hard, "side": s, "hard": hard, "up": x.basis.y, "roll": 0.0, "t": 0.0, "who": []}
 
 func skid(r: Dictionary, dt: float, d: Vector3, off: float) -> bool:   # out of control. d: where the road leads, off: how far to the right of its line.  true: the driver has caught it again
 	var f: Dictionary = r.f; var b: AnimatableBody3D = r.b; var right := d.cross(Vector3.UP); var lim := verge(r); f.t += dt
-	var e := wrapf(f.yaw - atan2(-d.x, -d.z), -PI, PI); var wild: bool = f.t < .7 + .8 * f.hard; var aim: float = -f.side * lerpf(.12, .55, f.hard) if wild else 0.0   # e, aim: turned to the left of the road
+	var e := wrapf(f.yaw - atan2(-d.x, -d.z), -PI, PI); var wild: bool = f.t < .35 + 1.15 * f.hard; var aim: float = -f.side * (.03 + .62 * f.hard) if wild else 0.0   # e, aim: turned to the left of the road
 	if wild and off < lim.x + .3: aim = minf(aim, -.10)
 	elif wild and off > lim.y - .3: aim = maxf(aim, .10)
 	f.spin += ((aim - e) * (11.0 if wild else 16.0) - f.spin * (1.8 if wild else 6.5)) * dt; f.yaw += f.spin * dt   # the tail swings, then it settles
-	var ahead := move_toward(f.v.dot(d), maxf(4.0, r.vm * .45), (5.0 if wild else 2.5) * dt); var out := lerpf(f.v.dot(right), -sin(e) * maxf(ahead, 0), 1 - exp(-2.6 * dt))
+	var ahead := move_toward(f.v.dot(d), maxf(4.0, r.vm * lerpf(.9, .4, f.hard)), (2 + 3 * f.hard if wild else 2.5) * dt); var out := lerpf(f.v.dot(right), -sin(e) * maxf(ahead, 0), 1 - exp(-2.6 * dt))
 	if off < lim.x and out < 0 or off > lim.y and out > 0: out *= exp(-12 * dt)
 	var v := d * ahead + right * out; var p := b.global_position; var space := b.get_world_3d().direct_space_state; var q := PhysicsShapeQueryParameters3D.new(); var box := BoxShape3D.new(); box.size = Vector3(r.wd, .8, r.len)
 	q.shape = box; q.transform = Transform3D(Basis(Vector3.UP, f.yaw), p + v * dt + Vector3.UP * .95); q.collision_mask = 1 | 2 | 4; q.exclude = [b.get_rid()]; var h := space.get_rest_info(q)
@@ -206,8 +208,9 @@ func skid(r: Dictionary, dt: float, d: Vector3, off: float) -> bool:   # out of 
 			if into > 0:
 				var was := v; v += n * into * (1.0 if o == c else 1.15)
 				if w and into > 2.5 and w.f.is_empty():   # and that one loses control too
-					if w.rd: fall(w, was)
-					else: veer(w, was, was * .5, into * .7, absf(was.normalized().dot(n)) < .5, p)
+					if w.rd: fall(w, was, MASS[r.t])
+					else: veer(w, MASS[r.t], was, was * .5, into, absf(was.normalized().dot(n)) < .5, p)
+				elif not w and o.has_method("shape_find_owner"): main.shove.hit(o.shape_owner_get_owner(o.shape_find_owner(h.shape)), MASS[r.t], -n, into, h.point)
 			p += n * .5 * dt
 	f.v = v; p += v * dt; var g := space.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 1.1, p + Vector3.DOWN * 4, 1)); var k := 1 - exp(-14 * dt)
 	if not g or g.position.y < p.y - .45: p -= right * v.dot(right) * dt; f.v = d * v.dot(d)   # the edge of a ramp
@@ -223,9 +226,9 @@ func lurch(r: Dictionary, dt: float) -> bool:   # the same on the highway.  true
 	if not done: return true
 	get_up(r); measure(r, 1); r.p = (r.off - r.l0) / r.lw; r.tp = r.p; r.lv = 0.0; r.out = true; r.gap = 999.0; think(r); return false
 
-func fall(r: Dictionary, cv: Vector3) -> void:
+func fall(r: Dictionary, cv: Vector3, mass := 1100.0) -> void:
 	var b: Node3D = r.b; var c: Node3D = main.car; var x := b.global_transform; var bv: Vector3 = -x.basis.z * r.v; var dt := 1.0 / Engine.physics_ticks_per_second
-	var push := (cv - bv).limit_length(15); var away := signf((c.global_transform.affine_inverse() * x.origin).x); away = 1.0 if away == 0 else away; var out: Vector3 = c.global_transform.basis.x * away
+	var push := (cv - bv).limit_length(15) * minf(1.1, kick(mass, MASS[r.t], .94)); var away := signf((c.global_transform.affine_inverse() * x.origin).x); away = 1.0 if away == 0 else away; var out: Vector3 = c.global_transform.basis.x * away
 	var hard := clampf(push.length() / 8, 0, 1); b.collision_layer = 0
 	r.f = {"v": bv + push * .80 + out * (.5 + 1.6 * hard), "yaw": atan2(x.basis.z.x, x.basis.z.z), "spin": randf_range(.4, 1.6) * hard * (1 if randf() < .5 else -1), "tilt": .08, "tv": 1.0 + 1.6 * hard, "side": 1.0 if out.dot(x.basis.x) < 0 else -1.0, "t": 0.0, "who": []}
 	for p in r.rd:

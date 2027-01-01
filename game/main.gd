@@ -11,7 +11,7 @@ var car: Node3D
 var fx: Node3D
 var stream: Node3D; var way = preload("res://way.gd").new()   # where one may drive
 var herd = preload("res://herd.gd").new()   # trees, parked vehicles, people standing about
-var paan: Node3D; var roadside: Node3D; var service: Node3D; var walkers: Node3D
+var paan: Node3D; var roadside: Node3D; var service: Node3D; var walkers: Node3D; var shove: Node3D
 var warm: Node3D         # still preparing behind the loading page
 var mats := {}; var meshes := {}
 const START := -73.2     # Amingaon, just before the flyover
@@ -44,7 +44,7 @@ func _ready() -> void:
 		more.free()
 	_materials(); _sky(); var w: Node = load("res://assets/base.glb").instantiate(); add_child(w); dress(w)
 	car = preload("res://car.gd").new(); car.main = self; add_child(car)
-	herd.main = self; add_child(herd); stream = preload("res://stream.gd").new(); stream.main = self; stream.car = car; add_child(stream)
+	shove = preload("res://shove.gd").new(); shove.main = self; add_child(shove); herd.main = self; add_child(herd); stream = preload("res://stream.gd").new(); stream.main = self; stream.car = car; add_child(stream)
 	walkers = preload("res://walkers.gd").new(); walkers.main = self
 	var t := preload("res://traffic.gd").new(); t.main = self; add_child(t); car.traffic = t; add_child(walkers)
 	service = preload("res://service.gd").new(); service.main = self; service.traffic = t; add_child(service)
@@ -277,8 +277,9 @@ func baked(n: String) -> ArrayMesh:   # a whole vehicle as one mesh with few sur
 
 const PARK := [["hatch", Vector3(1.75, 1.5, 3.9)], ["bikep", Vector3(.7, 1.1, 1.9)], ["sedan", Vector3(1.8, 1.5, 4.4)], ["van", Vector3(1.75, 2.1, 5.0)], ["auto", Vector3(1.35, 1.8, 2.6)], ["erick", Vector3(1.05, 1.8, 2.7)], ["pickup", Vector3(1.7, 1.9, 4.6)], ["truck", Vector3(2.5, 3.0, 8.6)], ["bus", Vector3(2.5, 3.1, 10.2)], ["container", Vector3(2.5, 3.9, 8.8)], ["gogo", Vector3(1.37, 1.85, 2.9)], ["cbus", Vector3(2.5, 3.2, 9.2)], ["bauto", Vector3(1.35, 1.8, 2.6)], ["magic", Vector3(1.5, 1.9, 3.8)], ["gogo1", Vector3(1.37, 1.85, 2.9)], ["gogo2", Vector3(1.37, 1.85, 2.9)]]
 
-func parked(to: Node3D, list: Array) -> void:   # each: x, y, z, yaw, kind, colour
+func parked(to: Node3D, list: Array, still := []) -> void:   # each: x, y, z, yaw, kind, colour
 	if list.is_empty(): return
+	var i := 0
 	var body := StaticBody3D.new(); body.collision_layer = 4; body.collision_mask = 0; to.add_child(body)
 	for a in list:
 		var k := int(a[4])
@@ -289,7 +290,7 @@ func parked(to: Node3D, list: Array) -> void:   # each: x, y, z, yaw, kind, colo
 		var z: Vector3 = PARK[k][1]; var c := CollisionShape3D.new(); c.shape = BoxShape3D.new(); c.shape.size = z; c.transform = x; c.position.y += z.y / 2; body.add_child(c)
 		var pal_: Array = CITY if k == 11 else BUSES if k == 8 else LORRY if k in [7, 9] else ERICK if k == 5 else [GOGO[0]] if k == 10 else [GOGO[k - 13]] if k > 13 else MAGIC if k == 13 else PAINT
 		var t: Color = pal_[int(a[5]) % pal_.size() if a[5] >= 0 else int(absf(a[0] * 3.7 + a[2] * 1.3)) % pal_.size()].srgb_to_linear(); var b := x.basis
-		herd.add(to, lot(k), PackedFloat32Array([b.x.x, b.y.x, b.z.x, x.origin.x, b.x.y, b.y.y, b.z.y, x.origin.y, b.x.z, b.y.z, b.z.z, x.origin.z, t.r, t.g, t.b, 1]))
+		var q: Dictionary = herd.add(to, lot(k), PackedFloat32Array([b.x.x, b.y.x, b.z.x, x.origin.x, b.x.y, b.y.y, b.z.y, x.origin.y, b.x.z, b.y.z, b.z.z, x.origin.z, t.r, t.g, t.b, 1])); shove.note(c, q, PARK[k][0], z, still[i] if still else null); i += 1
 
 func lot(k: int) -> Dictionary:   # every detail close by; a light one further away, in the mirror and for the shadow
 	return herd.kind("car " + PARK[k][0], true, func(): var far := baked(PARK[k][0] + "far"); return [[baked(PARK[k][0]), 0.0, 60.0, herd.FRONT, herd.off], [far, 60.0, 700.0 if k in [7, 8, 9, 11] else 420.0, herd.FRONT, herd.off], [far, 0.0, 150.0, herd.FRONT, herd.only], [far, 0.0, 240.0, herd.BACK, herd.off]])

@@ -16,16 +16,16 @@ var plate := ""; var honk := false; var honk_left := 0.0; var honks := 0; var cr
 var duck := 0.0   # quieter engine while someone honks close by, in dB
 const LOUD := 12.04   # overall level in dB: 4x the original amplitude
 var near_route := "south"; var held := false   # held: the road here is still loading
-const CARS := [   # models from tools/indigo.py, tools/cars.py, tools/meteor.py, tools/speed400.py and tools/ntorq.py.  top in m/s, pull and brake in m/s2, turn: largest steering angle, hold: grip, tone: engine pitch
-	{"id": "indigo", "name": "Tata Indigo", "say": "The loyal old sedan", "paint": Color(.80, .81, .82), "top": 40.0, "pull": 6.2, "brake": 13.0, "turn": .56, "hold": 7.0, "tone": 1.0},
-	{"id": "tiago", "name": "Tata Tiago", "say": "Small, solid and willing", "paint": Color(.80, .81, .82), "top": 41.0, "pull": 6.6, "brake": 13.5, "turn": .57, "hold": 7.4, "tone": 1.06},
-	{"id": "maruti", "name": "Maruti 800", "say": "Tiny, slow, fits into any gap", "paint": Color(.42, .018, .022), "top": 35.0, "pull": 5.4, "brake": 11.5, "turn": .62, "hold": 6.4, "tone": 1.24},
-	{"id": "alto", "name": "Alto K10", "say": "Light and nippy", "paint": Color(.020, .19, .43), "top": 40.0, "pull": 6.8, "brake": 13.0, "turn": .60, "hold": 7.0, "tone": 1.15},
-	{"id": "dmax", "name": "Isuzu V-Cross", "say": "Big, heavy, everyone makes way", "paint": Color(.030, .031, .034), "top": 43.0, "pull": 5.9, "brake": 12.0, "turn": .53, "hold": 6.2, "tone": .74},
-	{"id": "xuv", "name": "Mahindra XUV 3XO", "say": "The quick one", "paint": Color(.80, .81, .82), "top": 46.0, "pull": 7.6, "brake": 14.5, "turn": .56, "hold": 7.8, "tone": .92},
-	{"id": "meteor", "name": "Royal Enfield Meteor 350", "say": "Two wheels, one thump, no traffic jam", "paint": Color(.026, .090, .215), "metal": .35, "top": 33.5, "pull": 6.4, "brake": 12.5, "turn": .37, "fine": .043, "hold": 8.0, "tone": .72, "two": "met_m014", "sound": "thump", "rake": 26.0, "plates": [.10, -.26]},
-	{"id": "speed400", "name": "Triumph Speed 400", "say": "The sporty one: quick, and quick to stop", "paint": Color(.50, .006, .012), "metal": .20, "top": 42.0, "pull": 8.4, "brake": 13.6, "turn": .40, "fine": .046, "hold": 8.6, "tone": 1.02, "two": "tri_m014", "sound": "thump", "rake": 24.6, "plates": [.08, -.31]},
-	{"id": "ntorq", "name": "TVS Ntorq 125", "say": "Hop on, twist, go", "paint": Color(.52, .010, .014), "metal": .10, "top": 27.0, "pull": 5.6, "brake": 11.5, "turn": .46, "fine": .055, "hold": 7.6, "tone": .95, "two": "nto_m014", "sound": "more/purr", "rake": 20.0, "plates": [-.83, -.50]}]   # two: a two-wheeler and who rides it, rake: how far its steering axis leans back, plates: how the number plates lean, fine: steering angle at speed
+const CARS := [   # models from tools/indigo.py, tools/cars.py, tools/meteor.py, tools/speed400.py and tools/ntorq.py.  top in m/s, pull and brake in m/s2, turn: largest steering angle, hold: grip, tone: engine pitch, mass in kg, with the rider on two wheels
+	{"id": "indigo", "name": "Tata Indigo", "mass": 1130.0, "say": "The loyal old sedan", "paint": Color(.80, .81, .82), "top": 40.0, "pull": 6.2, "brake": 13.0, "turn": .56, "hold": 7.0, "tone": 1.0},
+	{"id": "tiago", "name": "Tata Tiago", "mass": 1000.0, "say": "Small, solid and willing", "paint": Color(.80, .81, .82), "top": 41.0, "pull": 6.6, "brake": 13.5, "turn": .57, "hold": 7.4, "tone": 1.06},
+	{"id": "maruti", "name": "Maruti 800", "mass": 650.0, "say": "Tiny, slow, fits into any gap", "paint": Color(.42, .018, .022), "top": 35.0, "pull": 5.4, "brake": 11.5, "turn": .62, "hold": 6.4, "tone": 1.24},
+	{"id": "alto", "name": "Alto K10", "mass": 740.0, "say": "Light and nippy", "paint": Color(.020, .19, .43), "top": 40.0, "pull": 6.8, "brake": 13.0, "turn": .60, "hold": 7.0, "tone": 1.15},
+	{"id": "dmax", "name": "Isuzu V-Cross", "mass": 1950.0, "say": "Big, heavy, everyone makes way", "paint": Color(.030, .031, .034), "top": 43.0, "pull": 5.9, "brake": 12.0, "turn": .53, "hold": 6.2, "tone": .74},
+	{"id": "xuv", "name": "Mahindra XUV 3XO", "mass": 1200.0, "say": "The quick one", "paint": Color(.80, .81, .82), "top": 46.0, "pull": 7.6, "brake": 14.5, "turn": .56, "hold": 7.8, "tone": .92},
+	{"id": "meteor", "name": "Royal Enfield Meteor 350", "mass": 300.0, "say": "Two wheels, one thump, no traffic jam", "paint": Color(.026, .090, .215), "metal": .35, "top": 33.5, "pull": 6.4, "brake": 12.5, "turn": .37, "fine": .043, "hold": 8.0, "tone": .72, "two": "met_m014", "sound": "thump", "rake": 26.0, "plates": [.10, -.26]},
+	{"id": "speed400", "name": "Triumph Speed 400", "mass": 290.0, "say": "The sporty one: quick, and quick to stop", "paint": Color(.50, .006, .012), "metal": .20, "top": 42.0, "pull": 8.4, "brake": 13.6, "turn": .40, "fine": .046, "hold": 8.6, "tone": 1.02, "two": "tri_m014", "sound": "thump", "rake": 24.6, "plates": [.08, -.31]},
+	{"id": "ntorq", "name": "TVS Ntorq 125", "mass": 225.0, "say": "Hop on, twist, go", "paint": Color(.52, .010, .014), "metal": .10, "top": 27.0, "pull": 5.6, "brake": 11.5, "turn": .46, "fine": .055, "hold": 7.6, "tone": .95, "two": "nto_m014", "sound": "more/purr", "rake": 20.0, "plates": [-.83, -.50]}]   # two: a two-wheeler and who rides it, rake: how far its steering axis leans back, plates: how the number plates lean, fine: steering angle at speed
 var kind := 0; var spec: Dictionary = CARS[0]
 var wb := 1.225; var tw := .70; var wheel_r := .292; var long_ := 2.0; var tall := 1.45   # half wheelbase and track, wheel radius, half length, height: read from the model
 var shape := CollisionShape3D.new(); var plate_mat: StandardMaterial3D; var plate2_mat: StandardMaterial3D
@@ -374,17 +374,17 @@ func _ram(o: Node3D, veh: Dictionary, v: Vector3, nn: Vector3) -> Vector3:   # i
 	_crash(close + (2.5 if veh.rd else .5))
 	if calm <= 0 and (close > 3 or veh.rd): hits += 1
 	if close > 2: calm = .7
-	traffic.bump(o, v, go, close, side)
+	traffic.bump(o, v, go, close, side, spec.mass)
 	return go.limit_length(maxf(veh.v + 1, v.length() * .25)) if veh.kind == 3 and not side else go   # a bus or a lorry hardly gives way: the car stays behind it
 
 func _scrape(c: KinematicCollision3D, v: Vector3, nn: Vector3, dt: float) -> Vector3:   # along a wall, a railing or something that stands about
-	var into := -v.dot(nn); var t := (v + nn * into) * .993; _crash(into)
+	var into := -v.dot(nn); var t := (v + nn * into) * .993; _crash(into); main.shove.hit(c.get_collider_shape(), spec.mass, -nn, into, c.get_position())
 	if spare <= 0: way_s = -1.0 if speed < 0 else 1.0
 	var go := Vector3(-sin(yaw), 0, -cos(yaw)) * way_s; var steep := -go.dot(nn) > .85
 	if into > 2.5 and spare <= 0:
 		spare = .6; least = v.length() * .5
 		if into > 3: hits += 1
-	if t.length() > .05 and go.dot(t.normalized()) > .1: bend = go.signed_angle_to(t, Vector3.UP) * clampf(absf(speed) / 3, 0, 1)   # turns along it
+	if t.length() > .05 and go.dot(t.normalized()) > .1 and not c.get_collider_shape().has_meta("parked"): bend = go.signed_angle_to(t, Vector3.UP) * clampf(absf(speed) / 3, 0, 1)   # turns along it
 	if not steep:
 		if into > 1.2 and perch < 6: t += nn * jolt(clampf(into / 8, 0, 1))   # thrown off to the other side
 		return t + go * maxf(0, (least if spare > 0 else v.dot(go) * .5) - t.dot(go))

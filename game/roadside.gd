@@ -51,7 +51,7 @@ func fill(q: Vector2i) -> void:
 			mine.append({"k": k, "s": at, "off": off, "want": off, "fwd": off, "v": 0.0, "len": deep, "wd": wide, "f": {}, "still": true})
 		s += g.randf_range(3, 30) * (1.4 - busy)
 	var n: Node3D = null
-	if not list.is_empty(): n = Node3D.new(); add_child(n); main.parked(n, list)
+	if not list.is_empty(): n = Node3D.new(); add_child(n); main.parked(n, list, mine)
 	still[k].append_array(mine); cells[q] = {"node": n, "list": mine}
 
 func spot(k: String, s: float, wide: float, g: RandomNumberGenerator) -> float:   # offset next to the left edge, INF where there is no room
