@@ -32,7 +32,7 @@ func run() -> void:
 	jobs.append(func(): var h := Node3D.new(); main.wires(h, [[-.1, -9, 0, .1, -9, 0]]); return h)
 	for c in [main.fx.dust, main.fx.motes]: jobs.append(func(): var h := Node3D.new(); var p: CPUParticles3D = main.puff(Color(.5, .5, .5, .3), 8, 1, .05, .1); p.preprocess = .5; h.add_child(p); return h)
 	for q in [[main.paan.mm.mesh, "stain"], [main.paan.drops.mesh, "spit"]]: jobs.append(func(): return one(q[0], main.mats[q[1]], true, true))
-	for k in ["hatchfar", "gogofar", "bikefar", "bautofar", "cbusfar", "ambfar", "magicfar", "tankerfar", "cbus", "amb", "magic", "tanker"]: jobs.append(func(): return one(main.baked(k), null, false))
+	for k in ["hatchfar", "gogofar", "gogo1far", "gogo2far", "bikefar", "bautofar", "cbusfar", "ambfar", "magicfar", "tankerfar", "cbus", "amb", "magic", "tanker"]: jobs.append(func(): return one(main.baked(k), null, false))
 	for i in 6: var m: Mesh = main.mesh_of("ppl%d" % i); jobs.append(func(): return one(m, null, true))
 	for n in ["drv_m017", "sit_f005", "walk_m014", "walk_f005"]: jobs.append(func(): var h := Node3D.new(); var p: Node3D = main.people.get_node(n).duplicate(); p.transform = Transform3D(Basis().scaled(Vector3.ONE * .07), Vector3.ZERO); main.skin(p); h.add_child(p); return h)
 	for s in main.car.sounds.values() + [main.car.horn.stream, main.car.crash.stream, main.paan.sound.stream] + main.car.traffic.sounds.values().reduce(func(a, b): return a + b, []): AudioServer.register_stream_as_sample(s)

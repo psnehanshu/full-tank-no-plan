@@ -1,4 +1,4 @@
-"""Three-wheelers with room for people inside: the auto (green with CNG, black with petrol), the electric Bajaj GoGo (2860 x 1350 x 1830 mm, 2020 mm wheelbase) and the e-rickshaw.
+"""Three-wheelers with room for people inside: the auto (green with CNG, black with petrol), and the e-rickshaw.  The electric Bajaj GoGo is in gogo.py.
 models.py calls build(globals()).  y forward, x right, z up.  Seats sit .36 above the floor, which is what the seated people of people.py expect."""
 import math,numpy as np
 from mathutils import Vector,Matrix
@@ -91,28 +91,6 @@ def build(M):
         box(bm,(0,-1.355,.50),(.40,.012,.10),I['plate']);tube(bm,(-.52,-1.38,.37),(.52,-1.38,.37),.020,I['dark'],8)
         for i in range(5):box(bm,(0,-1.352,.64+i*.035),(.50,.012,.014),I['dark'])
         mirrors(bm,.56,.66,1.18);box(bm,(.40,.60,1.10),(.12,.07,.12),I['amber']);orient(bm,.9);obj(nm+'_body',bm,MATS,r,angle=50,bevel=None);wheels(nm,r,1.02,-.82,.555,.235,.11)
-    # ---- the electric one
-    r=empty('gogo');bm=bmesh.new();L=[(.36,.46,1.30,.82),(.44,.54,1.39,.80),(.60,.60,1.43,.78),(.80,.625,1.42,.76),(.98,.632,1.35,.74),(1.12,.628,1.24,.72)]
-    nose(bm,L,'paint','dark',3.0);screen(bm,1.12,1.70,.628,.60,1.24,.98,.74,.70,'paint')
-    patch(bm,L,-.50,.50,.80,.97,'dark',.010,11,4,3.0);patch(bm,L,-.50,.50,.37,.53,'dark',.016,15,6,3.0);patch(bm,L,-.45,.45,.555,.585,'stripe',.012,15,3,3.0)
-    for s in(-1,1):
-        oval(bm,L,s*.345,.885,.105,.062,'chrome',.020,3.0);oval(bm,L,s*.345,.885,.088,.047,'lamp',.032,3.0);oval(bm,L,s*.505,.86,.026,.055,'amber',.020,3.0)
-    guard(bm,1.12,.25,.290,.08,-8,120,'dark')
-    side=[(.632,-.16),(.648,-.22),(.660,-.34),(.666,-.50),(.668,-.59),(.669,-.68),(.670,-.79),(.670,-.90),(.670,-1.01),(.669,-1.12),(.666,-1.20),(.660,-1.28),(.64,-1.37),(.58,-1.415),(.42,-1.43),(.2,-1.435),(0,-1.436)]
-    arch=lambda y0,R:(lambda x,y:max(.35,.25+math.sqrt(max(0,R*R-(y-y0)**2))));wrap(bm,side,arch(-.90,.315),lambda x,y:.96-.34*max(0,min(1,(y+.44)/.28))**1.5,'paint','dark',6,.014)
-    wrap(bm,[(.668,-.72),(.668,-.95),(.660,-1.20),(.62,-1.34),(.42,-1.415),(0,-1.425)],lambda x,y:.955,lambda x,y:1.60,'paint','dark',4)   # solid rear pillars
-    grid(bm,[[(x,-1.434+.014*(abs(x)/.42)**3,z) for x in(-.42,-.2,0,.2,.42)] for z in(1.12,1.50)],'glass')
-    for s in(-1,1):grid(bm,[[(s*.676,y,z) for y in(-.82,-1.0,-1.16)] for z in(1.10,1.48)],'glass')
-    for s in(-1,1):grid(bm,[[(s*(.681+.004*math.sin(math.pi*(z-.62)/.34)),y,z+(y+.8)*-.10) for y in np.linspace(-.40,-1.26,9)] for z in(.70,.735,.77)],'stripe')
-    roof(bm,[(1.02,1.705,.60,1.68),(.95,1.75,.635,1.65),(.6,1.80,.66,1.61),(0,1.825,.672,1.59),(-.7,1.82,.676,1.585),(-1.15,1.79,.672,1.585),(-1.35,1.73,.64,1.57),(-1.43,1.63,.56,1.56)],'roofw')
-    box(bm,(0,-.20,.345),(1.24,2.10,.05),I['dark']);box(bm,(0,-.30,.27),(.70,1.9,.10),I['dark']);box(bm,(0,.82,1.04),(.96,.12,.14),I['dark']);box(bm,(.10,.755,1.12),(.20,.02,.12),I['glass'])
-    seat(bm,.10,.73,.58,.36,.30);seat(bm,-.92,.73,1.20,.48,.52);bars(bm,.80,.37,.54,1.00)
-    for s in(-1,1):
-        tube(bm,(s*.628,-.15,.37),(s*.655,-.15,1.62),.019,I['dark'],6);tube(bm,(s*.60,.72,1.12),(s*.625,.66,1.66),.022,I['paint'],6);box(bm,(s*.535,-1.432,.80),(.075,.03,.20),I['tail']);box(bm,(s*.535,-1.434,.665),(.075,.03,.055),I['amber'])
-    tube(bm,(-.64,-.15,1.02),(.64,-.15,1.02),.016,I['dark'],6);box(bm,(0,-1.442,.62),(.40,.012,.10),I['dgreen']);box(bm,(0,-1.445,.42),(1.10,.05,.10),I['dark']);b=on(L,0,.665,3.0);box(bm,(0,b+.006,.665),(.34,.012,.085),I['dgreen'])
-    mirrors(bm,.62,.76,1.24);orient(bm,1.0);obj('gogo_body',bm,MATS,r,angle=50,bevel=None);wheels('gogo',r,1.12,-.90,.585,.25,.12)
-    b2=word('gogo','GoGo',.17,lambda x,y,z:(-.688-z,-.44-(x+.22)*1.0,.84+y));b3=word('gogo','GoGo',.17,lambda x,y,z:(.688+z,-.66+(x-.0)*1.0,.84+y));b4=word('gogo','GoGo',.12,lambda x,y,z:(x,-1.442-z,.84+y))
-    for n,b in(('a',b2),('b',b3),('c',b4)):obj('gogo_name'+n,b,['stripe'],r,bevel=None)
     # ---- the battery rickshaw: a low steel floor, two benches face to face, four posts and a flat roof
     r=empty('erick');bm=bmesh.new();L=[(.40,.24,1.26,1.00),(.48,.33,1.36,.99),(.66,.385,1.40,.98),(.86,.405,1.36,.97),(1.02,.41,1.28,.96),(1.10,.41,1.23,.95)]
     nose(bm,L,'paint');screen(bm,1.10,1.70,.41,.43,1.23,1.06,1.00,.95,'chrome');oval(bm,L,0,.86,.085,.085,'chrome',.018);oval(bm,L,0,.86,.070,.070,'lamp',.030)

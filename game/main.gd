@@ -157,6 +157,8 @@ func _materials() -> void:
 	mats.clear = mat(Color(.45, .52, .54, .24), .05); mats.clear.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; mats.clear.cull_mode = BaseMaterial3D.CULL_DISABLED; mats.clear.metallic_specular = .8   # windscreens one can see the driver through
 	mats.veh.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA   # lettering
 	mats.stain = shd("stain", {"alb": tex("paan")}); mats.spit = mat(Color(.36, .055, .018), .25)
+	var ocean := GOGO[0].srgb_to_linear(); var royal := Color(.03, .58, .76).srgb_to_linear()
+	mats.merge({"gtrim": car_paint(ocean), "gtrim1": car_paint(royal), "gtrim2": mat(Color(.80, .42, .005), .35), "gtop": mat(royal * Color(.9, .9, .9), .62), "gtop1": mat(royal * Color(.9, .9, .9), .62), "gtop2": mat(Color(.016, .016, .018), .62), "gin": mat(Color(.085, .11, .13), .7), "gblue": mat(Color(.006, .10, .42), .4), "gcap": mat(Color(.44, .43, .38), .42, "", false, .25)})
 	mats.glass.metallic_specular = .9; mats.bark.normal_enabled = true; mats.bark.normal_texture = tex("bark_n"); mats.steel.cull_mode = BaseMaterial3D.CULL_DISABLED; mats.adwall.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for n in ["ad0", "ad1", "ad2", "ad3", "ad4", "ad5", "more/legend", "sign_nh", "sign_airport", "sign_ahead", "sign_garchuk", "sign_jalukbari", "sign_stop", "sign_isbt", "sign_khanapara2", "sign_jorabat", "sign_sonapur", "sign_shillong", "sign_garchuk_n", "sign_jaluk_s", "sign_saraighat", "sign_bridge", "sign_basistha", "sign_isbtbig", "sign_isbtin", "sign_chev", "sign_strip"]: mats[n.get_file()] = mat(Color(.92, .92, .92), .55, n)
 	for n in ["sign_80", "sign_40", "sign_60", "sign_warn"]: mats[n] = cutm(n)
@@ -239,6 +241,11 @@ func wires(to: Node3D, list: Array) -> void:   # sagging cables from pole to pol
 
 func baked(n: String) -> ArrayMesh:   # a whole vehicle as one mesh, one surface per material; paint takes the instance colour
 	if meshes.has("car " + n): return meshes["car " + n]
+	if n.left(5) in ["gogo1", "gogo2"]:   # the same GoGo with another band and canopy
+		var q: ArrayMesh = baked("gogo" + n.substr(5)); var same: ArrayMesh = q.duplicate()
+		for i in q.get_surface_count():
+			for k in ["gtrim", "gtop"]: if q.surface_get_material(i) == mats[k]: same.surface_set_material(i, mats[k + n[4]])
+		same.set_meta("paint", q.get_meta("paint")); meshes["car " + n] = same; return same
 	var by := {}; var root: Node3D = models.get_node(n); var inv := root.transform.affine_inverse()
 	for c in root.find_children("*", "MeshInstance3D", true, false):
 		var x: Transform3D = c.transform; var q: Node = c.get_parent()
@@ -251,7 +258,7 @@ func baked(n: String) -> ArrayMesh:   # a whole vehicle as one mesh, one surface
 	for k in by: by[k].set_material(pt if k == "paint" else mats.get(k)); out = by[k].commit(out)
 	out.set_meta("paint", by.keys().find("paint")); meshes["car " + n] = out; return out
 
-const PARK := [["hatch", Vector3(1.75, 1.5, 3.9)], ["bikep", Vector3(.7, 1.1, 1.9)], ["sedan", Vector3(1.8, 1.5, 4.4)], ["van", Vector3(1.75, 2.1, 5.0)], ["auto", Vector3(1.35, 1.8, 2.6)], ["erick", Vector3(1.05, 1.8, 2.7)], ["pickup", Vector3(1.7, 1.9, 4.6)], ["truck", Vector3(2.5, 3.0, 8.6)], ["bus", Vector3(2.5, 3.1, 10.2)], ["container", Vector3(2.5, 3.9, 8.8)], ["gogo", Vector3(1.37, 1.85, 2.9)], ["cbus", Vector3(2.5, 3.2, 9.2)], ["bauto", Vector3(1.35, 1.8, 2.6)], ["magic", Vector3(1.5, 1.9, 3.8)]]
+const PARK := [["hatch", Vector3(1.75, 1.5, 3.9)], ["bikep", Vector3(.7, 1.1, 1.9)], ["sedan", Vector3(1.8, 1.5, 4.4)], ["van", Vector3(1.75, 2.1, 5.0)], ["auto", Vector3(1.35, 1.8, 2.6)], ["erick", Vector3(1.05, 1.8, 2.7)], ["pickup", Vector3(1.7, 1.9, 4.6)], ["truck", Vector3(2.5, 3.0, 8.6)], ["bus", Vector3(2.5, 3.1, 10.2)], ["container", Vector3(2.5, 3.9, 8.8)], ["gogo", Vector3(1.37, 1.85, 2.9)], ["cbus", Vector3(2.5, 3.2, 9.2)], ["bauto", Vector3(1.35, 1.8, 2.6)], ["magic", Vector3(1.5, 1.9, 3.8)], ["gogo1", Vector3(1.37, 1.85, 2.9)], ["gogo2", Vector3(1.37, 1.85, 2.9)]]
 
 func parked(to: Node3D, list: Array, near := 300.0) -> void:   # each: x, y, z, yaw, kind, colour
 	if list.is_empty(): return
@@ -260,14 +267,15 @@ func parked(to: Node3D, list: Array, near := 300.0) -> void:   # each: x, y, z, 
 		var k := int(a[4])
 		if k == 4: k = [10, 12, 10, 12, 12, 10, 12, 10, 12, 4][absi(int(a[0] * 7.3 + a[2] * 2.1)) % 10]   # the electric GoGo and the black petrol auto, few green CNG ones
 		elif (k == 3 or k == 6 or k == 2) and absi(int(a[0] * 5.9 + a[2] * 3.3)) % 3 == 0: k = 13   # many of the vans are Tata Magics
+		if k == 10: k = [10, 14, 10, 15, 14, 10, 14][absi(int(a[0] * 4.7 + a[2] * 6.1)) % 7]   # its three liveries
 		var x := Transform3D(Basis(Vector3.UP, a[3]) * (Basis(Vector3.BACK, .13) if k == 1 else Basis()), Vector3(a[0], a[1], a[2]));   # bikes lean on the stand
 		var z: Vector3 = PARK[k][1]
 		if not g.has(k): g[k] = []
 		g[k].append(x); tone[k] = tone.get(k, []) + [int(a[5])]; if k == 11: tint.append(CITY[int(a[5])])
 		var c := CollisionShape3D.new(); c.shape = BoxShape3D.new(); c.shape.size = z; c.transform = x; c.position.y += z.y / 2; body.add_child(c)
 	for k in g:
-		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = baked(PARK[k][0]); mm.instance_count = g[k].size(); var pal: Array = BUSES if k == 8 else LORRY if k in [7, 9] else ERICK if k == 5 else GOGO if k == 10 else MAGIC if k == 13 else PAINT if k != 11 else tint
-		for i in g[k].size(): mm.set_instance_transform(i, g[k][i]); mm.set_instance_color(i, pal[i if k == 11 else tone[k][i] if tone[k][i] >= 0 else int(absf(g[k][i].origin.x * 3.7 + g[k][i].origin.z * 1.3)) % pal.size()].srgb_to_linear())
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = baked(PARK[k][0]); mm.instance_count = g[k].size(); var pal: Array = BUSES if k == 8 else LORRY if k in [7, 9] else ERICK if k == 5 else [GOGO[0]] if k == 10 else [GOGO[k - 13]] if k > 13 else MAGIC if k == 13 else PAINT if k != 11 else tint
+		for i in g[k].size(): mm.set_instance_transform(i, g[k][i]); mm.set_instance_color(i, pal[i if k == 11 else tone[k][i] % pal.size() if tone[k][i] >= 0 else int(absf(g[k][i].origin.x * 3.7 + g[k][i].origin.z * 1.3)) % pal.size()].srgb_to_linear())
 		var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.layers = 64; o.visibility_range_end = near; to.add_child(o)
 		mm = mm.duplicate(); mm.mesh = baked(PARK[k][0] + "far")   # a lighter one further away, and in the mirror
 		for m in 2: o = MultiMeshInstance3D.new(); o.multimesh = mm; o.layers = [1, 128][m]; o.visibility_range_begin = [near, 0.0][m]; o.visibility_range_end = 240.0 if m else 700.0 if k in [7, 8, 9, 11] else 420.0; to.add_child(o)
@@ -277,7 +285,7 @@ const LORRY := [Color(.85, .50, .08), Color(.60, .10, .08), Color(.12, .30, .50)
 const ERICK := [Color(.12, .35, .70), Color(.70, .10, .08), Color(.10, .42, .24), Color(.12, .35, .70), Color(.85, .85, .82)]
 const MAGIC := [Color(.93, .93, .91), Color(.93, .74, .10), Color(.93, .93, .91)]
 const OIL := [Color(.851, .341, .102), Color(.965, .784, 0), Color(.122, .247, .592)]   # IndianOil, Bharat Petroleum, Hindustan Petroleum, in the order of tankskin.png
-const GOGO := [Color(.10, .30, .74), Color(.10, .30, .74), Color(.06, .22, .62), Color(.88, .89, .90), Color(.07, .08, .10)]
+const GOGO := [Color(.08, .63, .78), Color(.90, .90, .89), Color(.055, .055, .060)]   # Bajaj's ocean blue, white with blue, black with yellow
 const PAINT := [Color(.93, .93, .92), Color(.90, .90, .90), Color(.72, .74, .76), Color(.92, .92, .90), Color(.12, .13, .15), Color(.16, .30, .58), Color(.55, .07, .08), Color(.40, .42, .44)]
 
 func fx_exhaust(on: Node3D, at_: Vector3) -> void:

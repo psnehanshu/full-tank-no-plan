@@ -20,7 +20,7 @@ So far: National Highway 27 in Guwahati, 22 km each way, from Amingaon over the 
 - `tools/temple.py` is the Purva Tirupati Balaji temple beside ISBT (closed to cars), `tools/hubs.py` the veterinary playground and the mini ISBT at Khanapara plus the bays at Khanapara and Jalukbari where buses wait for passengers
 - `tools/junctions.py` lays out every road junction from the map, also the ones below the flyovers, and fills the space under the flyovers with parked vehicles, dust, rubbish (`tools/litter.py`) and street vendors (`tools/hawkers.py`)
 - `tools/jalukbari.py` lays out the Jalukbari interchange (flyover, ramps, loops, the roads below) from a survey of points every 25 m (`tools/jalukbari.json`); `tools/jaluk_scene.py` furnishes it with the painted walls, the memorial, ponds, the railway underpass, shops, parked trucks, mud and rubbish, using the helpers in `tools/jaluk_kit.py`
-- `tools/way.py` works out where the tarmac is, as small distance tiles; `game/way.gd` reads them and `game/car.gd` keeps the player on the road with them
+- `tools/way.py` works out where the tarmac is, as small distance tiles; `game/way.gd` reads them and `game/car.gd` keeps the player within 10 ft of the road with them; dividers without a wall or railing can be crossed
 - `tools/fetch_map.py` and `tools/fetch_terrain.sh` download the open map data
 - `game/warm.gd` draws one of everything behind the loading page, so the browser builds all shaders before the drive instead of freezing during it. Settings that would change shaders (fog, shadow splits and filter) stay the same on every quality level for the same reason
 - `game/stream.gd` loads the road ahead and drops what is behind; `tools/pack.gd` makes the map packs

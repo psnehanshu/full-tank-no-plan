@@ -13,10 +13,10 @@ def field(C,smooth=.0005):   # a smooth function of two numbers through (u, v, v
     from scipy.interpolate import RBFInterpolator as R
     C=np.array(C,float);f=R(C[:,:2],C[:,2],smoothing=smooth,kernel='thin_plate_spline');return lambda u,v:float(f(np.array([[u,v]]))[0])
 def sheet(bm,out,feats,place,mat0,step=.05,flip=False,hem=None,mem=None):
-    """out: outline in the plane (u, v); feats: [(outline, material index)], later ones on top; place(u, v) -> point; hem: how far the rim is folded (vector or function of u, v)."""
+    """out: outline in the plane (u, v); feats: [(outline, material index)], later ones on top; place(u, v) -> point; hem: how far the rim is folded (vector or function of u, v); step: size of the net, or (along u, along v)."""
     from shapely.geometry import Polygon,LineString
-    out=ccw([tuple(p[:2]) for p in out]);V=[Vector(p) for p in out];F=[list(range(len(out)))];E=[];tag=[mat0];g=Polygon(out).buffer(-step*.12);x0,y0,x1,y1=Polygon(out).bounds
-    L=[((x0-1,v),(x1+1,v)) for v in np.arange(math.ceil(y0/step),y1/step)*step]+[((u,y0-1),(u,y1+1)) for u in np.arange(math.ceil(x0/step),x1/step)*step]
+    out=ccw([tuple(p[:2]) for p in out]);V=[Vector(p) for p in out];F=[list(range(len(out)))];E=[];tag=[mat0];su,step=step if isinstance(step,tuple) else (step,step);g=Polygon(out).buffer(-step*.12);x0,y0,x1,y1=Polygon(out).bounds
+    L=[((x0-1,v),(x1+1,v)) for v in np.arange(math.ceil(y0/step),y1/step)*step]+[((u,y0-1),(u,y1+1)) for u in np.arange(math.ceil(x0/su),x1/su)*su]
     for a,b in L:
         c=g.intersection(LineString([a,b]))
         for q in getattr(c,'geoms',[c]):
@@ -27,7 +27,7 @@ def sheet(bm,out,feats,place,mat0,step=.05,flip=False,hem=None,mem=None):
         if v not in R:R[v]=bm.verts.new(place(ov[v].x,ov[v].y))
         return R[v]
     for f,o in zip(of,og):
-        if 0 not in o:continue
+        if 0 not in o or tag[max(o)] is None:continue   # material None: a hole
         a=sum(ov[f[i-1]].x*ov[f[i]].y-ov[f[i]].x*ov[f[i-1]].y for i in range(len(f)))
         if (a<0)!=flip:f=f[::-1]
         try:q=bm.faces.new([at(v) for v in f])

@@ -122,7 +122,7 @@ def tube(bm,a,b,r,mi,seg=8):
     for f in {f for v in g['verts'] for f in v.link_faces}:f.material_index=mi
 from mathutils import Matrix
 import twowheel;twowheel.build(globals())
-import threewheel;threewheel.build(globals())
+import threewheel,gogo;threewheel.build(globals());gogo.build(globals())
 import citybus;citybus.build(globals())
 r=empty('van');bm=bmesh.new()   # tall passenger van
 loft(bm,[(2.55,.62,.60,.40,.62),(2.50,.82,.80,.32,1.02),(2.05,.86,.80,.28,1.16),(1.5,.88,.74,.28,2.02),(1.2,.88,.76,.28,2.12),(-2.35,.88,.76,.28,2.12),(-2.5,.84,.72,.34,1.98)],0)
@@ -261,15 +261,15 @@ def boat(bm):   # country boat with a bamboo hood
     box(bm,(0,2.6,.60),(1.3,1.8,.05),1)
 simple('boat',['boatw','bamb','dark'],boat)
 # every vehicle once more for the distance: one light piece with fewer materials
-SAME={'canvas':'dark','gsc':'stripe','bustext':'dark','busled':'dark','seat':'dark','engine':'dark','tyre':'dark','dgreen':'dark','clear':'glass','rim':'chrome','amber':'tail','plate':'stripe','lamp':'stripe'}
-for n,want in dict(hatch=1500,sedan=1500,van=1300,pickup=1400,auto=1300,bauto=1300,cbus=1900,amb=2300,gogo=1400,magic=1300,erick=1400,truck=1700,bus=1600,container=1500,tanker=1500,bike=1100,scooter=1000,bikep=900).items():
+SAME={'canvas':'dark','gsc':'stripe','bustext':'dark','busled':'dark','seat':'dark','engine':'dark','tyre':'dark','dgreen':'dark','clear':'glass','rim':'chrome','amber':'tail','plate':'stripe','lamp':'stripe','gin':'dark','gblue':'dark','gcap':'stripe'}
+for n,want in dict(hatch=1500,sedan=1500,van=1300,pickup=1400,auto=1300,bauto=1300,cbus=1900,amb=2300,gogo=1900,magic=1300,erick=1400,truck=1700,bus=1600,container=1500,tanker=1500,bike=1100,scooter=1000,bikep=900).items():
     r=bpy.data.objects[n];bpy.context.view_layer.update();J=bmesh.new();J.loops.layers.uv.new('UVMap');names=[]
     for o in r.children_recursive:
         if o.type!='MESH' or o.name.endswith('_rack'):continue
         me=o.data.copy();me.transform(r.matrix_world.inverted()@o.matrix_world);own=[SAME.get(m.name,m.name) for m in me.materials];[names.append(k) for k in own if k not in names];me.polygons.foreach_set('material_index',[names.index(own[p.material_index]) for p in me.polygons]);J.from_mesh(me);bpy.data.meshes.remove(me)
     if 'veh' in names and n!='amb':k=names.index('veh');bmesh.ops.delete(J,geom=[f for f in J.faces if f.material_index==k],context='FACES')   # small lettering cannot be read out there
     bmesh.ops.remove_doubles(J,verts=J.verts,dist=.004);t=sum(len(f.verts)-2 for f in J.faces);q=empty(n+'far');o=obj(n+'far_body',J,names,q,angle=50,bevel=None);m=o.modifiers.new('d','DECIMATE');m.ratio=min(1,want/t);apply(o)
-MORE=['amb','magic','tanker','container','meteor','speed400','ntorq']   # these go into a file of their own, which the web build loads as a separate part (x.pck)
+MORE=['amb','magic','tanker','container','gogo','meteor','speed400','ntorq']   # these go into a file of their own, which the web build loads as a separate part (x.pck)
 def pick(f):
     for o in bpy.data.objects:
         r=o

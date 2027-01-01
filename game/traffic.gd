@@ -8,7 +8,7 @@ const MIX := ["bike", "gogo", "hatch", "bike2", "magic", "erick", "sedan", "baut
 # how each kind drives: 0 two-wheelers, 1 three-wheelers, 2 cars, 3 heavy.  sideways m/s, space wanted on each side, how far past the left and the right lane, steps when looking for a gap, headway in seconds, acceleration
 const WAY := [[2.6, .14, .9, 1.0, .6, .09, 4.5], [1.7, .20, .4, .6, .8, .18, 2.6], [1.9, .30, .1, .5, 1.1, .22, 3.4], [1.0, .40, 0.0, .2, 1.75, .30, 1.7]]
 const TOOT := {"auto": "h_auto", "bauto": "h_auto", "cbus": "h_bus", "gogo": "h_auto", "erick": "h_erick", "truck": "h_truck", "tanker": "h_truck", "container": "h_truck", "bus": "h_bus", "bike": "h_bike", "bike2": "h_bike", "scooter": "h_bike"}
-const SEATS := {"auto": [Vector3(0, .36, -.06), [Vector3(-.34, .36, .84), Vector3(.34, .36, .84), Vector3(0, .36, .82)]], "bauto": [Vector3(0, .36, -.06), [Vector3(-.34, .36, .84), Vector3(.34, .36, .84), Vector3(0, .36, .82)]], "gogo": [Vector3(0, .37, -.10), [Vector3(-.37, .37, .90), Vector3(.38, .37, .90), Vector3(0, .37, .88)]],
+const SEATS := {"auto": [Vector3(0, .36, -.06), [Vector3(-.34, .36, .84), Vector3(.34, .36, .84), Vector3(0, .36, .82)]], "bauto": [Vector3(0, .36, -.06), [Vector3(-.34, .36, .84), Vector3(.34, .36, .84), Vector3(0, .36, .82)]], "gogo": [Vector3(0, .385, -.24), [Vector3(-.37, .37, .90), Vector3(.38, .37, .90), Vector3(0, .37, .88)]],
 	"magic": [Vector3(.34, .46, -1.0), [Vector3(-.36, .48, .30), Vector3(.36, .48, .30), Vector3(-.36, .48, 1.25), Vector3(0, .48, .28), Vector3(.36, .48, 1.25), Vector3(-.36, .46, -1.0), Vector3(0, .48, 1.27)]],
 	"erick": [Vector3(0, .40, -.44), [Vector3(-.24, .40, 1.04), Vector3(.24, .40, 1.04), Vector3(.22, .40, -.02), Vector3(-.22, .40, -.02)]]}   # driver, passengers; the last two of the e-rickshaw look backwards
 const SITS := ["m017", "f005", "m012", "f008", "m019", "m014"]; const DRVS := ["m012", "m014", "m017", "m019"]
@@ -49,12 +49,14 @@ func make(k: String, i: int) -> Dictionary:   # one vehicle with its people
 	if k == "tanker": col = main.OIL[oil].linear_to_srgb()
 	if k == "magic": col = main.MAGIC[rng.randi() % main.MAGIC.size()].linear_to_srgb()
 	if k == "erick": col = main.ERICK[rng.randi() % 4]
-	if k == "gogo": col = main.GOGO[rng.randi() % main.GOGO.size()]
+	var livery: int = [0, 1, 0, 2, 1, 0, 1][rng.randi() % 7] if k == "gogo" else 0
+	if k == "gogo": col = main.GOGO[livery]
 	if two: col = [Color(.04, .04, .05), Color(.45, .04, .05), Color(.08, .14, .35), Color(.25, .26, .28), Color(.70, .71, .72), Color(.05, .20, .24)][rng.randi() % 6]
 	var ov := {"paint": main.car_paint(col.srgb_to_linear())}
 	if k == "tanker": ov.tankskin = skins(oil)
+	if livery: for q2 in ["gtrim", "gtop"]: ov[q2] = main.mats[q2 + str(livery)]
 	if k == "cbus": var led: StandardMaterial3D = main.mats.busled.duplicate(); led.uv1_offset.y = (i % 7 + 1) / 8.0; ov.busled = led   # everyone goes somewhere else
-	main.skin(m, ov); add_child(b); var far := MeshInstance3D.new(); far.mesh = main.baked("bikefar" if k == "bike2" else k + "far"); far.visibility_range_begin = NEAR; b.add_child(far)   # one piece with still wheels in the distance: far fewer things to draw
+	main.skin(m, ov); add_child(b); var far := MeshInstance3D.new(); far.mesh = main.baked("bikefar" if k == "bike2" else k + (str(livery) if livery else "") + "far"); far.visibility_range_begin = NEAR; b.add_child(far)   # one piece with still wheels in the distance: far fewer things to draw
 	if far.mesh.get_meta("paint") >= 0: far.set_surface_override_material(far.mesh.get_meta("paint"), ov.paint)
 	if k == "tanker":
 		for j in far.mesh.get_surface_count(): if far.mesh.surface_get_material(j) == main.mats.tankskin: far.set_surface_override_material(j, ov.tankskin)
