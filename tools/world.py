@@ -388,21 +388,20 @@ for nm,sd in(('L',1),('R',-1)):
 # ---------- billboards, gantries, signs
 def pbox(i,o,h,c,s,mt='steel',col=(.42,.43,.44),ob='bb',fw=0.):boxm(get(ob,i//CH,mt),[*(H.X[i]+H.L[i]*(o+c[0])+H.T[i]*(fw+c[1])),h+c[2]],s,yawT[i],col)
 def face(i,o,z,w,h,mt,to=-1,fw=0.,uv=(0,0,1,1),col=(1,1,1),ob='bb'):   # upright panel; to=-1 faces traffic heading for Khanapara
+    if mt in N.ADS:mt,uv=N.ad(mt)
     c=H.X[i]+H.L[i]*o+H.T[i]*fw;r=-H.L[i]*(1 if to<0 else -1);v=[[*(c-r*w/2),z],[*(c+r*w/2),z],[*(c+r*w/2),z+h],[*(c-r*w/2),z+h]]
     get(ob,i//CH,mt).add(v,[[0,1,2],[0,2,3]],[[uv[0],uv[1]],[uv[2],uv[1]],[uv[2],uv[3]],[uv[0],uv[3]]],col)
-for a,sd,o,w_,h_,b,k in N.BILL:
-    i=int(np.searchsorted(sta,a));z=hz[i]-.2;o={'L':(max(o,SL[i]+SW+2.5+w_/2) if a>-20 else o) if o else 0,'R':-max(o,SR_[i]+SW+2.5+w_/2),'M':c0[i]}[sd]
-    if sd=='M':pbox(i,o,z,(0,.4,b/2),(.5,.5,b))
+import landmarks as LM
+for a,sd,o,w_,h_,b,k,*one in N.BILL:
+    i=int(np.searchsorted(sta,a));z=hz[i]-.2;o={'L':(max(o,SL[i]+SW+2.5+w_/2) if a>-20 else o) if o else 0,'R':-max(o,SR_[i]+SW+2.5+w_/2),'M':c0[i],'l':o,'r':-o}[sd]   # l, r: between the highway and the service road
+    if sd=='M':pbox(i,o,z,(0,.4,b/2),(.5,.5,b),ob='lm')
+    elif one:p=H.X[i]+H.L[i]*o+H.T[i]*.45;LM.cone(get('lm',i//CH,'steel'),p,[(.42,z-.5),(.36,z+b+h_*.6)],(.42,.43,.44),12);pbox(i,o,z,(0,.45,b+h_*.3),(w_*.9,.3,.3));pbox(i,o,z,(0,.45,b+h_*.7),(w_*.9,.3,.3))
     else:
         for x in np.linspace(-w_*.42,w_*.42,3):
             for y in(.35,2.3):pbox(i,o,z,(x,y,(b+h_)/2),(.18,.18,b+h_))
             for zz in np.arange(2.,b,3.):pbox(i,o,z,(x,1.3,zz),(.09,2.,.09))
         for zz in np.arange(2.,b,3.):pbox(i,o,z,(0,.35,zz),(w_*.84,.09,.09))
-    if k=='lattice':
-        for x in np.linspace(-w_/2,w_/2,max(3,int(w_/1.5))):pbox(i,o,z,(x,0,b+h_/2),(.08,.08,h_),col=(.50,.50,.49))
-        for zz in np.linspace(b,b+h_,max(3,int(h_/1.5))):pbox(i,o,z,(0,0,zz),(w_,.08,.08),col=(.50,.50,.49))
-    else:
-        mt='dark' if k=='black' else k;face(i,o,z+b,w_,h_,mt);face(i,o,z+b,w_,h_,mt,1,.12);pbox(i,o,z,(0,.3,b),(w_,.12,.16));pbox(i,o,z,(0,.3,b+h_),(w_,.12,.16))
+    e=.9 if one else .12;q=k.split('/');face(i,o,z+b,w_,h_,q[0]);face(i,o,z+b,w_,h_,q[-1],1,e);e==.12 or [pbox(i,o,z,(u*w_/2,.45,b+h_/2),(.1,.9,h_)) for u in(-1,1)];pbox(i,o,z,(0,.3,b),(w_,.12,.16));pbox(i,o,z,(0,.3,b+h_),(w_,.12,.16))
 for a,s_,cl,bd in N.GANTRY:
     i=int(np.searchsorted(sta,a));k=1 if s_=='S' else -1;c={'green':(.10,.34,.20),'blue':(.12,.30,.50)}[cl];a0,a1=k*(mi[k][i]-.1 if mi[k][i]>.9 else 0),k*(ED[k][i]+1.1);mid,wd=(a0+a1)/2,abs(a1-a0);z=dz[k][i]
     for o in(a0,a1):

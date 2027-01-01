@@ -157,16 +157,17 @@ def junction(g,K):
     for s,n,o,a,b in(('13',7,9,9,14),('13',8,10,8,12),('14',7.6,10,9,16),('13',6.2,11,7,10),('14',8.1,12,8,10)):K.spot(K[s].at(n,o),0,0,a,b,'dust',(.55,.49,.42),.064,ob='dkm')
     # billboards on single posts in the median, boards at the corners
     M=K.J.M;f=lambda p:min(M,key=lambda q:math.dist(q.p,p))
-    for p,w,h,zb,mt,t in(((-5322,3037),9,4.5,10.,'ad4',0),((-5252,3038),7.2,4.8,7.,'legend',0),((-5218,3039),9,4.,9.,'ad3',0),((-5133,3045),9,4.,8.6,'ad5',0),((-5097,3050),7.5,5.,9.,'legend',0),((-5040,3056),8,3.6,8.2,'ad0',0)):q=f(p);K.mono(q,0,0,zb,w,h,mt,None,t)
-    q=f((-5275,3038));[K.box(q,o,0,8.6+h,(7.,.10,.10) if o==0 else (.1,.1,3.2),(.10,.10,.10),ob='bb') for o,h in((0,0),(0,3.1),(3.45,0),(-3.45,0))];K.LM.cone(g.get('lm',q.k,'plain'),q.p,[(.28,q.z-.2),(.24,q.z+8.6)],(.4,.42,.43),10)
-    y=K['13'].at(5.2,18.);board(g,K,y,8.,5.,3.6,(.10,.30,.66),.0);y=K['13'].at(6.3,16.5);board(g,K,y,9.,4.,3.9,(.13,.13,.15),0.);
+    for p,w,h,zb,mt,t in(((-5322,3037),8.4,5.25,10.,'rhino/net',0),((-5252,3038),7.2,4.8,7.,'legend',0),((-5218,3039),8,5.,8.6,'momo/matri',0),((-5133,3045),8,5.,13.2,'school/khorisa',0),((-5097,3050),7.5,5.,9.,'legend',0),((-5040,3056),7.2,4.5,8.,'astro/paan',0)):q=f(p);K.mono(q,0,0,zb,w,h,mt.split('/')[0],mt.split('/')[-1],t)
+    q=f((-5275,3038));[K.box(q,o,0,8.6+h,(7.,.10,.10) if o==0 else (.1,.1,4.4),(.10,.10,.10),ob='bb') for o,h in((0,0),(0,4.3),(3.45,0),(-3.45,0))];K.board(q,0,-.07,8.66,6.9,4.3,'boat',back=('silk',(1,1,1)));K.LM.cone(g.get('lm',q.k,'plain'),q.p,[(.28,q.z-.2),(.24,q.z+8.6)],(.4,.42,.43),10)
+    y=K['13'].at(5.2,18.);board(g,K,y,8.,5.,3.6,'tea',.0);y=K['13'].at(6.3,16.5);board(g,K,y,6.9,4.6,3.9,'legend',0.);
     K.hut(K['14'].at(4.,10.2),0,0,8.,2.2,3.,(.14,.14,.15),(.12,.12,.13),None,0.,None,over=1.2)
     # bamboo lying and standing on the median
     for p in((-5283,3038),(-5290,3037),(-5168,3040)):
         q=f(p);r=np.random.default_rng(int(-p[0]))
         for i in range(26):a=r.normal(0,.35);o=r.uniform(-1.3,1.3);u=np.array([-math.sin(q.yaw+a),math.cos(q.yaw+a)]);c=q.p+q.l*o+q.t*r.uniform(-1.5,1.5);l=r.uniform(2.,3.2);h=r.uniform(.05,.55);g.beam(g.get('fc',q.k,'plain'),[*(c-u*l),q.z+h],[*(c+u*l),q.z+h+r.uniform(-.05,.35)],.07,.07,(.66,.54,.34))
-def board(g,K,x,w,h,zb,c,turn):   # large hoarding on a frame of pipes, no real advertisement: blocks of colour
+def board(g,K,x,w,h,zb,c,turn):   # large hoarding on a frame of pipes: an ad, or plain with c a colour
     for o in(-w*.42,0,w*.42):K.box(x,o,.25,-.2,(.16,.16,zb+h+.2),(.32,.33,.34));K.box(x,o,1.8,-.2,(.12,.12,zb),(.32,.33,.34))
+    if isinstance(c,str):K.box(x,0,.12,zb,(w,.12,h),(.25,.25,.26));K.board(x,0,.05,zb,w,h,c);return
     K.box(x,0,.12,zb,(w,.12,h),tuple(.6*np.array(c)));K.board(x,0,.05,zb,w,h,'plain',c);r=np.random.default_rng(int(w*h*10)+int(abs(x.p[0])))
     for i in range(7):
         a=r.uniform(-.44,.1)*w;l=r.uniform(.12,.4)*w;v=(.1+.12*i)*h;K.shape(x,0,-.0,zb,[(a,v),(min(a+l,w*.46),v),(min(a+l,w*.46),v+.07*h),(a,v+.07*h)],(.92,.92,.90) if i%3 else (.95,.78,.20),0,.02)
@@ -246,7 +247,7 @@ def houses(g,K):
     p=np.array([-5083.,3080.]);i=int(R6n(g,p));R=g.J['R06'];x=NSp(p=p,l=R.L[i],t=R.T[i],z=float(g.J['F'](p)[0]),yaw=math.atan2(R.T[i][1],R.T[i][0])-PI/2+PI,k=int(g.KT.query(p)[1])//g.CH)   # market with orange balconies
     y,H=K.house(x,0,0,22.,17.,4,(.95,.82,.50),PI,3.4,True,(.92,.60,.36));K.LM.cone(g.get('lm',x.k,'wash'),p-R.L[i]*7+R.T[i]*-9,[(3.,x.z+3.2),(3.,x.z+H+.9)],(.93,.55,.24),14)
     for h in range(1,5):K.LM.cone(g.get('lm',x.k,'wash'),p-R.L[i]*7+R.T[i]*-9,[(3.7,x.z+h*3.4-.5),(3.7,x.z+h*3.4+.6),(3.,x.z+h*3.4+.6)],(.95,.76,.30),16)
-    for a,w,mt in((-6,9,'ad4'),(5,8,'dark')):z=NSp(p=p+R.T[i]*a-R.L[i]*6,l=R.L[i],t=R.T[i],z=x.z+H+.7,yaw=0,k=x.k);z.yaw=math.atan2(R.T[i][1],R.T[i][0])-PI/2;[K.box(z,o,0,0,(.12,.12,5.6),(.45,.45,.44),ob='bb') for o in(-w*.45,0,w*.45)];K.board(z,0,-.1,1.4,w,4.2,mt,back=(mt,(1,1,1)))
+    for a,w,mt in((-6,7.,'cruise'),(5,7.,'hero')):z=NSp(p=p+R.T[i]*a-R.L[i]*6,l=R.L[i],t=R.T[i],z=x.z+H+.7,yaw=0,k=x.k);z.yaw=math.atan2(R.T[i][1],R.T[i][0])-PI/2;[K.box(z,o,0,0,(.12,.12,5.6),(.45,.45,.44),ob='bb') for o in(-w*.45,0,w*.45)];K.board(z,0,-.1,1.2,w,4.4,mt,back=(mt,(1,1,1)))
     q=np.array([-5118.,3081.]);i=int(R6n(g,q));x=NSp(p=q,l=R.L[i],t=R.T[i],z=float(g.J['F'](q)[0]),yaw=math.atan2(R.T[i][1],R.T[i][0])-PI/2+PI,k=int(g.KT.query(q)[1])//g.CH);y,H=K.house(x,0,0,24.,20.,8,(.95,.95,.94),0.,3.2,True,(.94,.94,.93),(1.6,1.5),(.90,.90,.88))   # the white eight-storey block
     for a in(-5,5):K.box(y,a,0,H,(3.,3.,2.6),(.92,.92,.90),'wash')
     # towers far to the east, unfinished slabs
@@ -326,7 +327,7 @@ def signs(g,K):
     for i in range(9):K.box(x,0,0,.4*i,(.16,.16,.4),(WHITE,BLACK)[i%2],ob='fc')
     K.box(x,0,0,3.6,(.38,.3,1.1),(.07,.07,.07),ob='fc');K.box(x,0,-.17,4.2,(.2,.05,.2),(.75,.12,.10),ob='fc')
     K.mono(K['07'].at(1.9,16.),0,0,8.,8.,4.5,'plain');K.mono(K['07'].at(1.2,24.),0,0,9.,7.,4.,'dark')
-    x=K['15'].at(2.4,-9.);board(g,K,NSp(p=x.p,l=x.t,t=-x.l,z=x.z,yaw=x.yaw-PI/2,k=x.k),21.,4.6,3.,(.34,.16,.50),0)   # the long purple hoarding
+    x=K['15'].at(2.4,-9.);y=NSp(p=x.p,l=x.t,t=-x.l,z=x.z,yaw=x.yaw-PI/2,k=x.k);board(g,K,y,21.,4.6,3.,(.34,.16,.50),0);[K.board(y,o,-.03,3.1,w,4.4,m) for o,w,m in((-7.,7.,'chilli'),(0,6.6,'legend'),(7.,7.,'bihu'))]   # the long purple hoarding, three ads on it
     x=K['06'].at(10.25,-5.6);K.board(x,0,0,1.6,4.2,2.3,'plain',(.10,.36,.56),back=('plain',(.3,.3,.3)));[K.shape(x,0,-.01,1.6,[(-1.7,v),(1.7-.5*(i%2),v),(1.7-.5*(i%2),v+.2),(-1.7,v+.2)],WHITE) for i,v in enumerate((.3,.7,1.15,1.7))]
     for o in(-1.9,1.9):K.box(x,o,.1,-.2,(.1,.1,3.9),(.4,.4,.4),ob='fc')
 x_sd=lambda e:1 if e[1]=='E' else -1

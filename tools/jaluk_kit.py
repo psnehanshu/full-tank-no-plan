@@ -2,7 +2,7 @@
 road, painted walls, huts, signs, wrecks, rubbish.  Used by jaluk_scene.py."""
 import math,numpy as np,shapely
 from types import SimpleNamespace as NSp
-import junctions as JX,hawkers
+import junctions as JX,hawkers,nh27 as NH
 CREAM=(.93,.87,.68);OCHRE=(.80,.60,.27);WHITE=(.93,.93,.90);BLACK=(.055,.06,.06);RUST=(.44,.25,.15);MUD=(.56,.47,.38)
 ROADS={'03':'R03','05':'R05','06':'R06','07':'R07','08':'R08','09':'R09','10':'R15','15':'R15','13':'R06','14':'R07','17':'R17','18':'R08'}
 SIDE={'04':(1,1),'16':(1,1),'11':(-1,1),'12':(-1,-1)};DECK={'01':(-1,-1),'02':(1,1)}   # roads that run beside or on the highway: which side, which way
@@ -150,9 +150,11 @@ class Kit:
     def box(s,x,o,f,z,size,c,mt='plain',ob='lm',turn=0.,uv=1.):   # x: a place; o to its left, f forward
         p=x.p+x.l*o+x.t*f;s.g.boxm(s.g.get(ob,x.k,mt),[*p,x.z+z+size[2]/2],size,x.yaw+turn,c,uv);return p
     def board(s,x,o,f,z,w,h,mt,c=(1,1,1),uv=(0,0,1,1),back=None,turn=0.,ob='bb'):   # upright panel read by traffic coming along the road
+        if mt in NH.ADS:mt,uv=NH.ad(mt)
+        if back and back[0] in NH.ADS:m_,b_=NH.ad(back[0]);back=(m_,back[1],b_)
         p=x.p+x.l*o+x.t*f;a=x.yaw+turn;r=np.array([math.cos(a),math.sin(a)]);n=np.array([math.sin(a),-math.cos(a)]);V=lambda q,e:[[*(q-e*r*w/2),x.z+z],[*(q+e*r*w/2),x.z+z],[*(q+e*r*w/2),x.z+z+h],[*(q-e*r*w/2),x.z+z+h]];U=[[uv[0],uv[1]],[uv[2],uv[1]],[uv[2],uv[3]],[uv[0],uv[3]]]
         s.g.get(ob,x.k,mt).add(V(p,1),[[0,1,2],[0,2,3]],U,c)
-        if back:s.g.get(ob,x.k,back[0]).add(V(p-n*.06,-1),[[0,1,2],[0,2,3]],[[0,0],[1,0],[1,1],[0,1]] if back[0]!='plain' else None,back[1])
+        if back:s.g.get(ob,x.k,back[0]).add(V(p-n*.06,-1),[[0,1,2],[0,2,3]],(lambda u:[[u[0],u[1]],[u[2],u[1]],[u[2],u[3]],[u[0],u[3]]])(back[2] if len(back)>2 else (0,0,1,1)) if back[0]!='plain' else None,back[1])
     def shape(s,x,o,f,z,pts,c,turn=0.,lift=0.,ob='bb'):   # flat coloured outline in the plane of a board
         p=x.p+x.l*o+x.t*f;a=x.yaw+turn;r=np.array([math.cos(a),math.sin(a)]);n=np.array([math.sin(a),-math.cos(a)]);s.fan([[*(p+r*u+n*lift),x.z+z+v] for u,v in pts],c,x.k,n,'plain',ob)
     def chevron(s,e,n,o,right=True,w=.75):
