@@ -350,7 +350,7 @@ func _physics_process(dt: float) -> void:
 		model.rotation = Vector3(pitch + clampf(-gas, -1, 1) * -.012, 0, roll + clampf(yr * speed * .004, -.05, .05) * -1)
 		for i in wheels.size(): wheels[i].rotation = Vector3(wheels[i].rotation.x - speed * dt / wheel_r, ang if i < wheels.size() - 2 else 0.0, 0)
 	turned = maxf(0, turned - dt)
-	engine.pitch_scale = spec.tone * clampf(.75 + fmod(absf(speed), 11.5) / 11.5 * .75 + absf(speed) * .018, .5, 3); engine.volume_db = -21 + LOUD + (0.0 if rider and speed < .3 and gas < 0 else absf(gas)) * 5 - (16.0 if horn.playing else 6.0 if main.bang.near.playing else duck)   # dips under the horn and crashes so the sum does not clip
+	engine.pitch_scale = spec.tone * clampf(.75 + fmod(absf(speed), 11.5) / 11.5 * .75 + absf(speed) * .018, .5, 3); engine.volume_db = -21 + LOUD + (0.0 if rider and speed < .3 and gas < 0 else absf(gas)) * 5 - (16.0 if horn.playing else 8.0 if main.bang.screaming() else 6.0 if main.bang.near.playing else duck)   # dips under the horn and crashes so the sum does not clip
 	if spec.get("sound") == "more/whine": engine.pitch_scale = .40 + absf(speed) * .075; engine.volume_db -= 24 * (1 - smoothstep(0, 4, absf(speed)))   # an electric motor: no gears, and silent when it stands
 	if Engine.get_physics_frames() % 10 == 0:
 		var a := along("south"); var bd: float = a[1]; s_along = a[0]

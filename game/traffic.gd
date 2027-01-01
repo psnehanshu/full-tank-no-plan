@@ -107,7 +107,7 @@ func seat(b: Node3D, k: String) -> Array:   # who rides
 var l_at := {}
 
 func person(b: Node3D, n: String, x: Transform3D, ov: Dictionary, other: int, far := 0.0) -> Node3D:   # other: a different shirt
-	var p: Node3D = main.people.get_node(n).duplicate(); p.transform = x; b.add_child(p)
+	var p: Node3D = main.people.get_node(n).duplicate(); p.transform = x; b.add_child(p); p.set_meta("woman", "_f" in n)
 	if n.ends_with("m014") and other: ov.people = main.mats.people2
 	if n.ends_with("m012") and other: ov.people = main.mats.people3
 	main.skin(p, ov)
@@ -171,7 +171,9 @@ func bump(b: Node3D, cv: Vector3, go: Vector3, close: float, side: bool, m: floa
 	var r: Dictionary = b.get_meta("veh")
 	if main.testing and r.k: print("BUMP into %s: %.1f m ahead, %.1f to the right, its speed %.1f, sideways %.1f, want %.1f, ours %.1f in lane %d, at station %.1f" % [r.t, r.s - me.s, r.off - me.off, r.v, r.lv, r.want - me.off, me.v, main.car.lane, main.sta_of(r.k, r.s)])
 	if r.rd.is_empty(): veer(r, m, cv, go, close, side, main.car.global_position)
-	elif r.f.is_empty(): fall(r, cv, m)
+	elif r.f.is_empty():
+		fall(r, cv, m); var j := 0
+		for p in r.rd: main.bang.cry(p.get_meta("woman"), clampf(close / 9, .1, 1), j * rng.randf_range(.14, .28)); j += 1
 
 func verge(r: Dictionary) -> Vector2: return Vector2(-2.4, 2.4) if r.k == "" else Vector2(r.l0 - 3.1 + r.wd / 2, r.l0 + r.lw + 2.1 - r.wd / 2)   # how far to the left and right it can get
 
@@ -244,7 +246,7 @@ func trip() -> void:   # for tests
 	var n = null; var c: Node3D = main.car
 	for r in v:
 		if r.rd and r.f.is_empty() and (n == null or r.b.global_position.distance_to(c.global_position) < n.b.global_position.distance_to(c.global_position)): n = r
-	if n: n.k = c.near_route; n.s = c.along(n.k)[0] + 9.0; n.p = clampf((me.off - main.lane(n.k, n.s, 0)) / maxf(1, main.lane(n.k, n.s, 2) - main.lane(n.k, n.s, 0)), 0, 1); n.lv = 0.0; measure(n, 1); put(n); fall(n, -n.b.global_transform.basis.z * (n.v + 6))
+	if n: n.k = c.near_route; n.s = c.along(n.k)[0] + 9.0; n.p = clampf((me.off - main.lane(n.k, n.s, 0)) / maxf(1, main.lane(n.k, n.s, 2) - main.lane(n.k, n.s, 0)), 0, 1); n.lv = 0.0; measure(n, 1); put(n); bump(n.b, -n.b.global_transform.basis.z * (n.v + 6), Vector3.ZERO, 6, false, 1100)
 
 func get_up(r: Dictionary) -> void:
 	if r.f.is_empty(): return

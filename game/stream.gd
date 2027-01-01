@@ -90,7 +90,7 @@ func group(n: Node3D, m: Array, b: PackedFloat32Array) -> Variant:   # m: name, 
 		var k: Dictionary = H.kind(nm, false, func(): var hi: Mesh = main.mesh_of(nm); var lo: Mesh = main.mesh_of(nm + "far"); return [[hi, 0.0, 35.0, H.FRONT, H.off], [lo, 35.0, 190.0, H.FRONT, H.off], [lo, 0.0, 70.0, H.FRONT, H.only], [lo, 0.0, 120.0, H.BACK, H.off]])
 		var who := []; var mid := Vector3.ZERO
 		for i in range(0, buf.size(), 12): who.append(H.add(n, k, buf.slice(i, i + 12))); mid += who[-1].at / (buf.size() / 12)
-		var q := {"who": who, "mid": mid}; main.walkers.crowd.append(q); n.tree_exiting.connect(func(): main.walkers.crowd.erase(q)); return who
+		var q := {"who": who, "mid": mid, "woman": int(nm.substr(3)) > 3}; main.walkers.crowd.append(q); n.tree_exiting.connect(func(): main.walkers.crowd.erase(q)); return who
 	var o := multi(n, nm, buf, int(m[2]), main.VIS.get(nm, 300))
 	if nm in ["stub", "wpost", "sprig", "shrub", "tuft"]: o.layers = 2
 	if nm in ["stub", "sprig", "tuft", "tstub"]: o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

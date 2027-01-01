@@ -3,7 +3,7 @@ extends Node3D
 var main; var v := []; var groups := []; var on := {"south": [], "north": []}   # on: who stands on which carriageway, as the traffic sees it
 var rng := RandomNumberGenerator.new(); var tick := 0; var crossed := 0; var knocked := 0; var crowd := []   # crowd: the ones who only stand about, see stream.gd
 const Tumble := preload("res://tumble.gd")
-const WHO := ["m014", "f005", "m012", "m017", "f008", "m019", "m012", "m014", "f005", "m017", "m019", "f008"]; const PARTY := [1, 2, 3, 1, 2, 1, 2]
+const WHO := ["m014", "f005", "m012", "m017", "f008", "m019", "f005", "m014", "m012", "m017", "m019", "f008", "f008"]; const PARTY := [1, 2, 3, 1, 2, 1, 2, 1]
 const WALK := 1.35; const RUN := 3.3; const PACE := .5   # m between two samples of the way across
 
 func _ready() -> void:
@@ -151,7 +151,7 @@ func stop(g: Dictionary) -> void:
 func knock(m: Dictionary, cv: Vector3, l: Vector3) -> void:
 	var c: Node3D = main.car; var hard := clampf(cv.length() / 9, .15, 1); var a := signf(l.x) if absf(l.x) > .1 else (1.0 if rng.randf() < .5 else -1.0); var out: Vector3 = c.global_transform.basis.x * a
 	draw(m, 1.0, 0.0); var t := Tumble.new(); t.start(m.n, self, cv * .75 + out * (.6 + 1.4 * hard) + Vector3.UP * (.5 + 1.6 * hard), cv * .35 + out * (.8 + hard) + Vector3.UP * (.2 + .8 * hard), a, 1.0 / Engine.physics_ticks_per_second); m.fall = t
-	c.hits += 1; knocked += 1; c._crash(2.5 + 9 * hard, 70.0, "soft"); c.speed *= .90
+	c.hits += 1; knocked += 1; c._crash(2.5 + 9 * hard, 70.0, "soft"); c.speed *= .90; main.bang.cry(m.c.begins_with("f"), hard)
 
 func bystanders(c: Node3D, cv: Vector3, inv: Transform3D) -> void:   # the still figures at stops and stalls fall over too: one of the pool takes the place
 	var g: Vector3 = c.global_position
@@ -163,9 +163,14 @@ func bystanders(c: Node3D, cv: Vector3, inv: Transform3D) -> void:   # the still
 			if absf(l.x) > c.half.x + .25 or absf(l.z) > c.half.y + .23 or absf(l.y) > 1.2: continue
 			var who = null; var far := 60.0
 			for p in groups:
-				if p.who.size() == 1 and (not p.on or p.p.distance_to(g) > far) and not p.who[0].fall: who = p; far = 1e9 if not p.on else p.p.distance_to(g)
+				if p.who.size() > 1: continue
+				var d: float = minf(p.p.distance_to(g), 1e4) if p.on else 1e4
+				if d < 60: continue   # still in sight
+				if p.who[0].c.begins_with("f") == q.woman and (d > 110 or p.who[0].fall): d += 1e6
+				if not p.who[0].fall: d += 1e5   # a man for a man and a woman for a woman, even if they are crossing the road or lying somewhere else
+				if d > far: who = p; far = d
 			main.herd.hide_one(w); var at: Vector3 = w.at
-			if who == null: c.hits += 1; continue
+			if who == null: c.hits += 1; main.bang.cry(q.woman, .5); continue
 			stop(who); who.on = true; who.k = c.near_route; who.s = -1e6; who.p = at; who.dir = Vector3.RIGHT; who.age = 0.0; var m: Dictionary = who.who[0]; m.n.visible = true; m.at = at; m.old = at; m.u = 0.0; m.side = 0.0; m.done = 0.0; m.v = 0.0; m.hand = 0.0; m.look = 0.0; m.a = 0.0; m.y = at.y; m.h = 0.0; m.turn = atan2(w.b[2], w.b[10]); knock(m, cv, l); m.erase("turn")
 
 func _process(dt: float) -> void:
