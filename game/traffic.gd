@@ -1,5 +1,5 @@
 extends Node3D
-# Vehicles follow the two carriageways and are recycled around the player. Lanes are a suggestion: everyone looks for the best gap, squeezes through, overtakes and honks. Two-wheelers fall over when the player hits them, the others go out of control and veer aside.
+# Vehicles follow the two carriageways and are recycled around the player. Lanes are a suggestion: everyone looks for the best gap, squeezes through, overtakes and honks. Two-wheelers fall over when the player hits them, cars and three-wheelers go out of control and veer aside, buses and lorries only get a shove.
 var main; var v := []; var rng := RandomNumberGenerator.new(); var tick := 0
 # speed m/s, length, width, height, kind of driver
 const KIND := {"auto": [12.0, 2.6, 1.35, 1.8, 1], "bauto": [12.0, 2.6, 1.35, 1.8, 1], "cbus": [14.0, 9.2, 2.5, 3.2, 3], "amb": [24.0, 5.3, 1.9, 2.4, 2], "gogo": [12.5, 2.9, 1.37, 1.85, 1], "erick": [7.5, 2.8, 1.1, 1.8, 1], "truck": [12.5, 8.6, 2.5, 3.0, 3], "tanker": [12.0, 8.8, 2.5, 3.4, 3], "container": [12.5, 8.8, 2.5, 3.9, 3], "bus": [14.5, 10.2, 2.5, 3.1, 3], "sedan": [18.5, 4.4, 1.8, 1.5, 2], "hatch": [17.5, 3.9, 1.75, 1.5, 2],
@@ -173,15 +173,21 @@ func veer(r: Dictionary, cv: Vector3, go: Vector3, close: float, side: bool, fro
 	var x: Transform3D = r.b.global_transform; var d := Vector3(-x.basis.z.x, 0, -x.basis.z.z).normalized(); var right := d.cross(Vector3.UP); var ahead := maxf(r.v, minf(go.dot(d) + 1.5, 32.0)); var hard := clampf(close / 9, .32 if side else .15, 1)
 	if side: ahead = r.v
 	elif cv.dot(d) < -1: ahead = maxf(cv.dot(d) * .3, -5)   # head-on
+	if r.kind == 3:   # far too heavy for that: holds its line, only shoved on a little
+		if side: r.lv = clampf(r.lv + .3 * signf(right.dot(x.origin - from)) * (r.d if r.k == "" else 1), -.5, .5)
+		elif cv.dot(d) < -1: r.v *= .3
+		else: r.v = maxf(r.v, minf(ahead - 1, r.v + minf(close * .3, maxf(0, r.gap - 2))))
+		if r.ang < 90: r.ang = 99.0
+		return
 	if r.f: r.f.v += d * maxf(0, ahead - r.f.v.dot(d)); r.f.t = minf(r.f.t, .3); return   # once more
 	var a := right.dot(x.origin - from); var lim := verge(r); var off: float = r.off * (r.d if r.k == "" else 1); var s := signf(a) if absf(a) > .45 or side else -1.0 if off < (lim.x + lim.y) / 2 else 1.0
 	if not side and (lim.y - off if s > 0 else off - lim.x) < 1.0: s = -s   # no room there
 	if r.ang < 90: r.ang = 99.0   # furious
-	r.park = 0.0; r.f = {"car": true, "v": d * ahead + right * s * lerpf(1.0, 3.4, hard), "yaw": atan2(x.basis.z.x, x.basis.z.z), "spin": -s * lerpf(.3, 1.5, hard) * (.6 if r.kind == 3 else 1.0), "side": s, "hard": hard, "up": x.basis.y, "roll": 0.0, "t": 0.0, "who": []}
+	r.park = 0.0; r.f = {"car": true, "v": d * ahead + right * s * lerpf(1.0, 3.4, hard), "yaw": atan2(x.basis.z.x, x.basis.z.z), "spin": -s * lerpf(.3, 1.5, hard), "side": s, "hard": hard, "up": x.basis.y, "roll": 0.0, "t": 0.0, "who": []}
 
 func skid(r: Dictionary, dt: float, d: Vector3, off: float) -> bool:   # out of control. d: where the road leads, off: how far to the right of its line.  true: the driver has caught it again
 	var f: Dictionary = r.f; var b: AnimatableBody3D = r.b; var right := d.cross(Vector3.UP); var lim := verge(r); f.t += dt
-	var e := wrapf(f.yaw - atan2(-d.x, -d.z), -PI, PI); var wild: bool = f.t < .7 + .8 * f.hard; var aim: float = -f.side * lerpf(.12, .55, f.hard) * (.55 if r.kind == 3 else 1.0) if wild else 0.0   # e, aim: turned to the left of the road
+	var e := wrapf(f.yaw - atan2(-d.x, -d.z), -PI, PI); var wild: bool = f.t < .7 + .8 * f.hard; var aim: float = -f.side * lerpf(.12, .55, f.hard) if wild else 0.0   # e, aim: turned to the left of the road
 	if wild and off < lim.x + .3: aim = minf(aim, -.10)
 	elif wild and off > lim.y - .3: aim = maxf(aim, .10)
 	f.spin += ((aim - e) * (11.0 if wild else 16.0) - f.spin * (1.8 if wild else 6.5)) * dt; f.yaw += f.spin * dt   # the tail swings, then it settles
