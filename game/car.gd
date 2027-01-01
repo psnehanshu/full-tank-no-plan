@@ -12,7 +12,7 @@ var touch := {"gas": false, "brake": false, "steer": 0.0}   # steer: -1 left to 
 var engine: AudioStreamPlayer; var horn: AudioStreamPlayer
 var wheels := []; var cam_yaw := 0.0; var cam_w := 0.0; var peek := []   # debug: fixed camera, position and target
 var body_n := Vector3.UP; var top_y := 0.0   # highest point of a jump or fall
-var plate := ""; var honk := false; var honk_left := 0.0; var honks := 0; var crash: AudioStreamPlayer; var crash_wait := 0.0; var crashes := 0   # honk: horn button held; honk_left: how long it keeps sounding, so a quick tap is heard
+var plate := ""; var honk := false; var honk_left := 0.0; var honks := 0; var crash_wait := 0.0; var crashes := 0   # honk: horn button held; honk_left: how long it keeps sounding, so a quick tap is heard
 var duck := 0.0   # quieter engine while someone honks close by, in dB
 const LOUD := 12.04   # overall level in dB: 4x the original amplitude
 var near_route := "south"; var held := false   # held: the road here is still loading
@@ -53,7 +53,6 @@ func _ready() -> void:
 	_voice()
 	horn = AudioStreamPlayer.new(); horn.stream = load("res://assets/horn.wav"); horn.volume_db = -10 + LOUD; add_child(horn)
 	horn.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD; horn.stream.loop_begin = 2205; horn.stream.loop_end = 8820   # three whole periods, so holding it is seamless
-	crash = AudioStreamPlayer.new(); crash.stream = load("res://assets/crash.wav"); add_child(crash)
 	_plate(); restart()
 
 func choose(i: int) -> void:
@@ -117,10 +116,9 @@ func _paint(two: bool) -> StandardMaterial3D:   # two: in two lines, as at the b
 	var m := StandardMaterial3D.new(); m.albedo_texture = ImageTexture.create_from_image(im); m.roughness = .5; m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return m
 
-func _crash(v: float) -> void:   # v: speed into the obstacle in m/s.  brushing along a barrier stays silent
+func _crash(v: float, other := INF, what := "wall", along := 0.0) -> void:   # v: speed into the obstacle in m/s, other: its weight, what: see bang.gd.  brushing along a barrier stays silent
 	if v < 1.2 or (crash_wait > 0 and v < 5) or crash_wait > .25: return
-	var k := clampf((v - 1.2) / 11, 0, 1); crash.volume_db = lerpf(-20, -2, sqrt(k)); crash.pitch_scale = lerpf(1.3, .92, k) * randf_range(.94, 1.06)   # light knocks are higher and quieter
-	crash.play(); crash_wait = .45; crashes += 1
+	main.bang.hit(spec.mass, other, v, what, Vector3.INF, along); crash_wait = .45; crashes += 1
 
 func _horn(dt: float) -> void:
 	crash_wait -= dt
@@ -344,7 +342,7 @@ func _physics_process(dt: float) -> void:
 		for i in 4:
 			wheels[i].rotation = Vector3(wheels[i].rotation.x - speed * dt / wheel_r, ang if i < 2 else 0.0, 0)
 	turned = maxf(0, turned - dt)
-	engine.pitch_scale = spec.tone * clampf(.75 + fmod(absf(speed), 11.5) / 11.5 * .75 + absf(speed) * .018, .5, 3); engine.volume_db = -21 + LOUD + (0.0 if rider and speed < .3 and gas < 0 else absf(gas)) * 5 - (16.0 if horn.playing else 6.0 if crash.playing else duck)   # dips under the horn and crashes so the sum does not clip
+	engine.pitch_scale = spec.tone * clampf(.75 + fmod(absf(speed), 11.5) / 11.5 * .75 + absf(speed) * .018, .5, 3); engine.volume_db = -21 + LOUD + (0.0 if rider and speed < .3 and gas < 0 else absf(gas)) * 5 - (16.0 if horn.playing else 6.0 if main.bang.near.playing else duck)   # dips under the horn and crashes so the sum does not clip
 	if Engine.get_physics_frames() % 10 == 0:
 		var a := along("south"); var bd: float = a[1]; s_along = a[0]
 		if started and not finished and s_along > main.data.marks.south[1] and bd < 900: finished = true
@@ -371,14 +369,14 @@ func _ram(o: Node3D, veh: Dictionary, v: Vector3, nn: Vector3) -> Vector3:   # i
 	if side:
 		go += nn * maxf(0, (ov - go).dot(nn)); var fw := Vector3(-sin(yaw), 0, -cos(yaw)) * (-1.0 if speed < 0 else 1.0); var in_ := minf(0, fw.dot(nn))
 		if close > .6: go += nn * jolt(clampf(close / 5, 0, 1)); bend = clampf(fw.signed_angle_to(fw - nn * in_, Vector3.UP), -.35, .35) if in_ else 0.0
-	_crash(close + (2.5 if veh.rd else .5))
+	_crash(close + .5, traffic.MASS[veh.t], "bike" if veh.rd else "car")
 	if calm <= 0 and (close > 3 or veh.rd): hits += 1
 	if close > 2: calm = .7
 	traffic.bump(o, v, go, close, side, spec.mass)
 	return go.limit_length(maxf(veh.v + 1, v.length() * .25)) if veh.kind == 3 and not side else go   # a bus or a lorry hardly gives way: the car stays behind it
 
 func _scrape(c: KinematicCollision3D, v: Vector3, nn: Vector3, dt: float) -> Vector3:   # along a wall, a railing or something that stands about
-	var into := -v.dot(nn); var t := (v + nn * into) * .993; _crash(into); main.shove.hit(c.get_collider_shape(), spec.mass, -nn, into, c.get_position())
+	var into := -v.dot(nn); var t := (v + nn * into) * .993; var q = main.shove.one(c.get_collider_shape()) if c.get_collider_shape().has_meta("parked") else null; _crash(into, q.mass if q else INF, "wall" if not q else "bike" if q.two else "car", t.length()); main.shove.hit(c.get_collider_shape(), spec.mass, -nn, into, c.get_position())
 	if spare <= 0: way_s = -1.0 if speed < 0 else 1.0
 	var go := Vector3(-sin(yaw), 0, -cos(yaw)) * way_s; var steep := -go.dot(nn) > .85
 	if into > 2.5 and spare <= 0:

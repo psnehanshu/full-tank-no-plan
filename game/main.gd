@@ -11,7 +11,7 @@ var car: Node3D
 var fx: Node3D
 var stream: Node3D; var way = preload("res://way.gd").new()   # where one may drive
 var herd = preload("res://herd.gd").new()   # trees, parked vehicles, people standing about
-var paan: Node3D; var roadside: Node3D; var service: Node3D; var walkers: Node3D; var shove: Node3D
+var paan: Node3D; var roadside: Node3D; var service: Node3D; var walkers: Node3D; var shove: Node3D; var bang: Node
 var warm: Node3D         # still preparing behind the loading page
 var mats := {}; var meshes := {}
 const START := -73.2     # Amingaon, just before the flyover
@@ -44,7 +44,7 @@ func _ready() -> void:
 		more.free()
 	_materials(); _sky(); var w: Node = load("res://assets/base.glb").instantiate(); add_child(w); dress(w)
 	car = preload("res://car.gd").new(); car.main = self; add_child(car)
-	shove = preload("res://shove.gd").new(); shove.main = self; add_child(shove); herd.main = self; add_child(herd); stream = preload("res://stream.gd").new(); stream.main = self; stream.car = car; add_child(stream)
+	bang = preload("res://bang.gd").new(); bang.main = self; add_child(bang); shove = preload("res://shove.gd").new(); shove.main = self; add_child(shove); herd.main = self; add_child(herd); stream = preload("res://stream.gd").new(); stream.main = self; stream.car = car; add_child(stream)
 	walkers = preload("res://walkers.gd").new(); walkers.main = self
 	var t := preload("res://traffic.gd").new(); t.main = self; add_child(t); car.traffic = t; add_child(walkers)
 	service = preload("res://service.gd").new(); service.main = self; service.traffic = t; add_child(service)

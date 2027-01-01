@@ -40,7 +40,7 @@ func _physics_process(dt: float) -> void:
 			var stop := false
 			for h in near(o, yaw, at):
 				stop = true; var b: Node = h.collider; var s = b.shape_owner_get_owner(b.shape_find_owner(h.shape))
-				if s and s.has_meta("parked"): hit(s, o.mass, v, was, at)   # the next one in the row
+				if s and s.has_meta("parked"): hit(s, o.mass, v, was, at); main.bang.hit(o.mass, one(s).mass, was, "bike" if one(s).two else "car", at)   # the next one in the row
 			var g: Dictionary = main.roadside.ray(at + Vector3.UP * .9, at + Vector3.DOWN * .6)
 			if not g or absf(g.position.y - o.at.y) > .16: stop = true   # a kerb or an edge
 			if stop: v = Vector3.ZERO; at = o.at; yaw = o.yaw

@@ -36,7 +36,7 @@ func run() -> void:
 	for k in ["hatchfar", "gogofar", "gogo1far", "gogo2far", "bikefar", "bautofar", "cbusfar", "ambfar", "magicfar", "tankerfar", "cbus", "amb", "magic", "tanker"]: jobs.append(func(): return one(main.baked(k), null, false))
 	for i in 6: var m: Mesh = main.mesh_of("ppl%d" % i); jobs.append(func(): return one(m, null, true))
 	for n in ["drv_m017", "sit_f005", "walk_m014", "walk_f005"]: jobs.append(func(): var h := Node3D.new(); var p: Node3D = main.people.get_node(n).duplicate(); p.transform = Transform3D(Basis().scaled(Vector3.ONE * .07), Vector3.ZERO); main.skin(p); h.add_child(p); return h)
-	for s in main.car.sounds.values() + [main.car.horn.stream, main.car.crash.stream, main.paan.sound.stream] + main.car.traffic.sounds.values().reduce(func(a, b): return a + b, []): AudioServer.register_stream_as_sample(s)
+	for s in main.car.sounds.values() + [main.car.horn.stream, main.paan.sound.stream] + main.bang.sounds.values() + main.car.traffic.sounds.values().reduce(func(a, b): return a + b, []): AudioServer.register_stream_as_sample(s)
 	var levels := range(main.fx.q, -1, -1); var n := 0; var all := levels.size() - 1 + ceili(jobs.size() / float(PER))
 	for q in levels:
 		main.fx.set_q(q); var per := PER if q == levels[0] else jobs.size()

@@ -207,6 +207,7 @@ func skid(r: Dictionary, dt: float, d: Vector3, off: float) -> bool:   # out of 
 			var into := (ov - v).dot(n)
 			if into > 0:
 				var was := v; v += n * into * (1.0 if o == c else 1.15)
+				if o != c and into > 1.5: main.bang.hit(MASS[r.t], MASS[w.t] if w else INF, into, "bike" if w and w.rd else "car" if w else "wall", p, was.length())
 				if w and into > 2.5 and w.f.is_empty():   # and that one loses control too
 					if w.rd: fall(w, was, MASS[r.t])
 					else: veer(w, MASS[r.t], was, was * .5, into, absf(was.normalized().dot(n)) < .5, p)
@@ -230,7 +231,7 @@ func fall(r: Dictionary, cv: Vector3, mass := 1100.0) -> void:
 	var b: Node3D = r.b; var c: Node3D = main.car; var x := b.global_transform; var bv: Vector3 = -x.basis.z * r.v; var dt := 1.0 / Engine.physics_ticks_per_second
 	var push := (cv - bv).limit_length(15) * minf(1.1, kick(mass, MASS[r.t], .94)); var away := signf((c.global_transform.affine_inverse() * x.origin).x); away = 1.0 if away == 0 else away; var out: Vector3 = c.global_transform.basis.x * away
 	var hard := clampf(push.length() / 8, 0, 1); b.collision_layer = 0
-	r.f = {"v": bv + push * .80 + out * (.5 + 1.6 * hard), "yaw": atan2(x.basis.z.x, x.basis.z.z), "spin": randf_range(.4, 1.6) * hard * (1 if randf() < .5 else -1), "tilt": .08, "tv": 1.0 + 1.6 * hard, "side": 1.0 if out.dot(x.basis.x) < 0 else -1.0, "t": 0.0, "who": []}
+	r.f = {"v": bv + push * .80 + out * (.5 + 1.6 * hard), "yaw": atan2(x.basis.z.x, x.basis.z.z), "spin": randf_range(.4, 1.6) * hard * (1 if randf() < .5 else -1), "tilt": .08, "tv": 1.0 + 1.6 * hard, "side": 1.0 if out.dot(x.basis.x) < 0 else -1.0, "t": 0.0, "who": [], "at": x.origin, "vy": 0.0, "over": false}
 	for p in r.rd:
 		var m := Tumble.new(); m.start(p, self, bv + push * .72 + out * (.3 + 1.3 * hard) + Vector3.UP * (.4 + 2.2 * hard), bv + push * .30 + out * (1.0 + 1.2 * hard) + Vector3.UP * (.2 + 1.2 * hard), away, dt); r.f.who.append(m)
 
@@ -243,28 +244,61 @@ func trip() -> void:   # for tests
 func get_up(r: Dictionary) -> void:
 	if r.f.is_empty(): return
 	for m in r.f.who: m.back()
+	if r.f.get("over", false): r.b.visible = true
 	r.f = {}; r.b.collision_layer = 4
 
 func slide(r: Dictionary, dt: float) -> void:   # a fallen two-wheeler and its people
 	var f: Dictionary = r.f; var b: Node3D = r.b; var c: Node3D = main.car; f.t += dt
 	var cv: Vector3 = Vector3(-sin(c.yaw), 0, -cos(c.yaw)) * c.speed
 	for m in f.who:
-		if m.age < 14 or m.node.global_position.distance_to(c.global_position) < 6: m.step(dt, c, cv)
+		if m.age < 14 or m.node.global_position.distance_to(c.global_position) < 6:
+			if m.step(dt, c, cv): splash(m.p[0], .8)
+	if f.over: plunge(r, dt); return
 	f.tv += 9.0 * dt; f.tilt += f.tv * dt
 	if f.tilt > 1.24: f.tilt = 1.24; f.tv *= -.22
 	var v: Vector3 = f.v; v = v.move_toward(Vector3.ZERO, (6.5 if f.tilt > 1.0 else 1.5) * dt); f.spin = move_toward(f.spin, 0, 1.1 * dt); f.yaw += f.spin * dt * minf(1, v.length())
-	var p := b.global_position; var l: Vector3 = c.global_transform.affine_inverse() * p
+	var p: Vector3 = f.at; var l: Vector3 = c.global_transform.affine_inverse() * p
 	if absf(l.x) < c.half.x + .45 and absf(l.z) < c.half.y + .53 and f.t > .1:   # pushed along or aside by the car
 		var a := signf(l.x) if l.x != 0 else 1.0; v = v.lerp(cv * 1.02 + c.global_transform.basis.x * a * 2.0, .5); p += c.global_transform.basis.x * a * dt * 1.5
-	var sp := c.get_world_3d().direct_space_state; var to := p + v * dt
+	var d := Vector3.ZERO; var right := Vector3.ZERO
+	if r.k != "": d = main.dir_at(r.k, int(r.s / main.step)); right = d.cross(Vector3.UP).normalized()
+	var aside := v.dot(right); var to := p + v * dt
+	if absf(aside) > 1.2:   # a railing with nothing but the river behind it: over it goes
+		var e := p + right * signf(aside) * 1.25; var g := ground(e, 1.4, 60)
+		if not g or g.position.y < WATER: f.over = true; f.vy = 4.3; f.v = v + right * (signf(aside) * maxf(0, 2.7 - absf(aside))); r.off = 99.0; r.want = 99.0; r.fwd = 99.0; return
 	if v.length() > .05:
-		var h := sp.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * .4, to + Vector3.UP * .4 + v.normalized() * .7, 1))
+		var h := ground(p + Vector3.UP * .4, 0, 0, v * dt + v.normalized() * .7)
 		if h and absf(h.normal.y) < .6: v = v.bounce(Vector3(h.normal.x, 0, h.normal.z).normalized()) * .3; to = p
-	f.v = v; var g := sp.intersect_ray(PhysicsRayQueryParameters3D.create(to + Vector3.UP * .9, to + Vector3.DOWN * 5, 1)); var n: Vector3 = g.normal if g else Vector3.UP
-	if g: to.y = g.position.y
-	var fw := Vector3(-sin(f.yaw), 0, -cos(f.yaw)); b.global_transform = Transform3D(Basis.looking_at(fw - n * fw.dot(n), n) * Basis(Vector3.BACK, f.tilt * f.side), to + n * .035 * f.tilt)
-	if r.k == "": return   # on the service road
-	var d: Vector3 = main.dir_at(r.k, int(r.s / main.step)); r.v = maxf(0, v.dot(d)); r.s += v.dot(d) * dt
+	var g := ground(to, .9, 60)
+	for o in [.15, -.15]: if not g or g.position.y < to.y - .5: var g2 := ground(to + right * o, .9, 60); g = g2 if g2 and (not g or g2.position.y > g.position.y) else g   # not through the joint between road and kerb
+	var n := Vector3.UP
+	if not g or g.position.y < to.y - 2.5 and f.vy == 0: to = p; v = Vector3.ZERO; f.vy = 0.0   # the edge of a flyover: lies against the railing
+	elif g.position.y < to.y - .06: f.vy -= 9.8 * dt; to.y = maxf(g.position.y, to.y + f.vy * dt)
+	else: to.y = g.position.y; f.vy = 0.0
+	if g and g.normal.y > .6: n = g.normal
+	f.v = v; f.at = to; lay(r, n, f.tilt * f.side)
+	if r.k != "": r.v = maxf(0, v.dot(d)); r.s += v.dot(d) * dt; r.off += v.dot(right) * dt; r.want = r.off; r.fwd = r.off
+
+const WATER := -8.0   # the Brahmaputra
+func ground(p: Vector3, up: float, down: float, along := Vector3.ZERO) -> Dictionary: return main.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * up, p + along + Vector3.DOWN * down, 1))
+
+func lay(r: Dictionary, n: Vector3, tilt: float) -> void:   # n: the slope it lies on
+	var fw := Vector3(-sin(r.f.yaw), 0, -cos(r.f.yaw)); r.b.global_transform = Transform3D(Basis.looking_at(fw - n * fw.dot(n), n) * Basis(Vector3.BACK, tilt), r.f.at + n * .035 * minf(absf(tilt), 1.24))
+
+func plunge(r: Dictionary, dt: float) -> void:   # over the railing of the bridge, down into the river
+	var f: Dictionary = r.f
+	if f.at.y < WATER - 2.5: r.b.visible = false; return
+	if f.at.y > WATER:
+		f.vy -= 9.8 * dt; f.tilt += 3.2 * dt; f.yaw += f.spin * dt; f.at += (f.v + Vector3.UP * f.vy) * dt
+		if f.at.y <= WATER: f.vy = -1.3; f.v *= .1; splash(f.at, 1.0)
+	else: f.at += (f.v + Vector3.UP * f.vy) * dt   # goes under
+	lay(r, Vector3.UP, f.tilt * f.side)
+
+var spray: CPUParticles3D; var wet := 0
+func splash(at: Vector3, big: float) -> void:
+	wet += 1; main.bang.splash(at)
+	if not spray: spray = main.puff(Color(.93, .96, .97, .75), 26, 1.5, .7, 3.4); spray.one_shot = true; spray.explosiveness = .9; spray.direction = Vector3.UP; spray.spread = 28; spray.initial_velocity_min = 3; spray.initial_velocity_max = 9; add_child(spray)
+	spray.global_position = Vector3(at.x, WATER + .2, at.z); spray.scale = Vector3.ONE * big; spray.restart(); spray.emitting = true
 
 func _process(dt_: float) -> void:
 	var duck := 0.0; hush -= dt_

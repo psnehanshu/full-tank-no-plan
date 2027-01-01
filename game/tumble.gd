@@ -7,6 +7,7 @@ const APART := [[4, 0, .62], [4, 1, .62], [2, 7, .24], [3, 8, .24], [0, 11, .42]
 var node: Node3D; var sk: Skeleton3D; var home: Node; var stay: Transform3D; var p := PackedVector3Array(); var o := PackedVector3Array(); var q := PackedVector3Array()
 var rest := PackedVector3Array(); var len_ := PackedFloat32Array(); var bone := {}; var bind := {}; var age := 0.0; var still := 0.0; var space: PhysicsDirectSpaceState3D; var ray := PhysicsRayQueryParameters3D.new()
 
+const WATER := -8.05
 var off := 1.0   # the side of the car they come off
 func start(n: Node3D, to: Node3D, low: Vector3, high: Vector3, side: float, dt: float) -> void:   # low, high: speed of the hips and of the head
 	off = side; node = n; home = n.get_parent(); stay = n.transform; sk = n.find_children("*", "Skeleton3D", true, false)[0]; space = to.get_world_3d().direct_space_state; ray.collision_mask = 1
@@ -34,15 +35,17 @@ func shove(v: Vector3, hx: float, top: float, z0: float, z1: float) -> Vector3: 
 	else: v.z = z1
 	return v
 
-func step(dt: float, car: Node3D, cv: Vector3) -> void:
-	age += dt; var was := p.duplicate(); q = was
+func step(dt: float, car: Node3D, cv: Vector3) -> bool:   # true: just fell into the river
+	var dry := p[0].y > WATER; age += dt; var was := p.duplicate(); q = was
 	if still > 1.2 and age > 3.2:   # dazed, sits up
 		var hip := (p[0] + p[1]) / 2; var side := (p[1] - p[0]).normalized(); side.y = 0
 		for i in [2, 3, 4]:
 			var t: Vector3 = hip + Vector3.UP * (.52 if i < 4 else .86) + side * ([-.17, .17, 0.0][i - 2]); p[i] += (t - p[i]) * minf(1, dt * 2.2) + Vector3.UP * 9.8 * dt * dt; o[i] = p[i] - (p[i] - was[i]) * .5
 	var fast := 0.0
 	for i in p.size():
-		var v := (p[i] - o[i]) * .996; fast = maxf(fast, v.length() / dt); o[i] = p[i]; p[i] += v.limit_length(22 * dt) + Vector3.DOWN * 9.8 * dt * dt
+		var v := (p[i] - o[i]) * .996
+		if p[i].y < WATER: v *= .90; v.y += minf(1.6, (WATER - p[i].y) * 2.5) * 9.8 * dt * dt   # in the river: bobs up again
+		fast = maxf(fast, v.length() / dt); o[i] = p[i]; p[i] += v.limit_length(22 * dt) + Vector3.DOWN * 9.8 * dt * dt
 	still = still + dt if fast < .9 else 0.0 if age < 3.2 else still
 	for it in 6:
 		for k in STICK.size():
@@ -69,6 +72,7 @@ func step(dt: float, car: Node3D, cv: Vector3) -> void:
 			if h.normal.y > .5:
 				var mv := p[i] - o[i]; p[i].y = maxf(p[i].y, h.position.y + r); mv.y = 0; o[i] = p[i] - mv * (.90 if i != 4 else .93); o[i].y = p[i].y + minf(0, 0)
 			else: p[i] = Vector3(was[i].x, p[i].y, was[i].z); o[i] = p[i] + Vector3(p[i].x - o[i].x, 0, p[i].z - o[i].z) * -.2
+	return dry and p[0].y <= WATER
 
 func frame(x: Vector3, y: Vector3) -> Basis:
 	y = y.normalized(); var z := x.cross(y).normalized(); return Basis(y.cross(z), y, z)

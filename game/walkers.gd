@@ -151,7 +151,7 @@ func stop(g: Dictionary) -> void:
 func knock(m: Dictionary, cv: Vector3, l: Vector3) -> void:
 	var c: Node3D = main.car; var hard := clampf(cv.length() / 9, .15, 1); var a := signf(l.x) if absf(l.x) > .1 else (1.0 if rng.randf() < .5 else -1.0); var out: Vector3 = c.global_transform.basis.x * a
 	draw(m, 1.0, 0.0); var t := Tumble.new(); t.start(m.n, self, cv * .75 + out * (.6 + 1.4 * hard) + Vector3.UP * (.5 + 1.6 * hard), cv * .35 + out * (.8 + hard) + Vector3.UP * (.2 + .8 * hard), a, 1.0 / Engine.physics_ticks_per_second); m.fall = t
-	c.hits += 1; knocked += 1; c._crash(2.5 + 3 * hard); c.speed *= .90
+	c.hits += 1; knocked += 1; c._crash(2.5 + 9 * hard, 70.0, "soft"); c.speed *= .90
 
 func bystanders(c: Node3D, cv: Vector3, inv: Transform3D) -> void:   # the still figures at stops and stalls fall over too: one of the pool takes the place
 	var g: Vector3 = c.global_position
