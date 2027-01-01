@@ -45,7 +45,7 @@ def plan(G):
     return NSp(mouths=out,ways=cross,free=lambda p:~shapely.contains_xy(u,*np.atleast_2d(p).T),gap=gap)
 def cut(g,A,B,e):           # the point between A (outside) and B (inside) that lies on the edge
     fa,fb=abs(g.lat(A)[1][0])-e,abs(g.lat(B)[1][0])-e;return A+(B-A)*np.clip(fa/max(fa-fb,1e-6),0,1)
-def ways(g,J,strip,side,Me):
+def ways(g,J,strip,side,Me,more):
     """all mapped roads, draped over the ground; at the service roads they spread and come up to the same height"""
     for W in J.ways:
         P=W['P'];w=W['w'];inner='ends' not in W;s=np.r_[0,np.cumsum(np.hypot(*np.diff(P,axis=0).T))]
@@ -68,9 +68,11 @@ def ways(g,J,strip,side,Me):
         A,B=X+A_*hw[:,None],X-A_*hw[:,None];z0=hzz+.004+.006*(W['n']%4);za,zb=(g.samp(g.ter,*Y.T)+lift for Y in(A,B));za,zb=z0*up+za*(1-up),z0*up+zb*(1-up)
         k=int(np.minimum(i[len(i)//2]//g.CH,g.NS-1))
         if g.mine(k):strip(side.setdefault(k,{'side':Me(),'lane':Me()})['side' if w>5 else 'lane'],np.c_[A,za],np.c_[B,zb],0,1,q,12)
+        d=np.zeros(len(q))+(0 if inner else np.minimum(q if ends[0] else 1e9,q[-1]-q if ends[1] else 1e9));a,b=np.c_[A,za],np.c_[B,zb]   # the crossings, and the first metres of the roads that lead away, belong to the way one may drive
+        for j in np.flatnonzero((d[:-1]<24)&(d[1:]<26)) if g.mine(k) else ():more.append((k,np.array([[a[j],b[j],b[j+1]],[a[j],b[j+1],a[j+1]]])))
 # ---------- the ground under the flyovers
 def under(g):               # openings with service roads on both sides, as sample masks
-    return [(u,v,g.within([(u-.06,v+.06)])) for u,v in N.OPENINGS]
+    return [(u,v,g.within([(u-.06,v+.06)])) for u,v in N.OPENINGS if not 0<u<9]   # Jalukbari has its own builder
 def litter(g,p,z,r,s=None,k=None):   # one scatter of paper, plastic and leaves lying flat
     k=int(g.KT.query(p)[1])//g.CH if k is None else k
     if not g.mine(k):return

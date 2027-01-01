@@ -50,7 +50,7 @@ func _process(dt: float) -> void:
 	if tick % 10 == 1:
 		aim(car.global_position); mount()
 		for k in live.keys():
-			if not k in want and absi(k - here) > maxi(span[0], span[1]): live[k].node.queue_free(); live.erase(k); break
+			if not k in want and absi(k - here) > maxi(span[0], span[1]): main.way.close(live[k].get("way", [])); live[k].node.queue_free(); live.erase(k); break
 	for k in want:
 		if not live.has(k) and have(k): open(k)
 	var t0 := Time.get_ticks_usec(); var budget := maxf(3500, dt * 150000) if car.started and not waiting else 30000.0   # a slow device takes bigger steps
@@ -64,7 +64,7 @@ func _process(dt: float) -> void:
 
 func open(k: int) -> void:
 	var n := Node3D.new(); n.name = "sec%d" % k; add_child(n); var e := {"node": n, "todo": [], "solid": false}; live[k] = e
-	e.todo = steps(k, "c") + steps(k, "a") + [func(): e.solid = true, props.bind(k)] + steps(k, "b")
+	e.todo = steps(k, "c") + steps(k, "a") + [func edges(): e.way = main.way.open(k), func(): e.solid = true, props.bind(k)] + steps(k, "b")
 
 func steps(k: int, w: String) -> Array:   # one file in small bites: read, build, dress, hand over
 	var f := "res://assets/sec/s%02d%s.glb" % [k, w]; var o := {}

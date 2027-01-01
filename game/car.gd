@@ -214,6 +214,23 @@ func ground(f: Vector3, r: Vector3, dt: float) -> Array:
 		for j in 4: tilt[j] = clampf(h[j] - gy, -1.2, 1.2)
 	return [h, gy]
 
+# The car stays on the tarmac: where a corner comes over the edge it is led along it, like a wheel along a kerb.
+var lost := 0.0; var kept := 0   # for how long it has been off the road; how often it was held back
+func _keep(dt: float) -> void:
+	var p := global_position; var f := Vector3(-sin(yaw), 0, -cos(yaw)); var r := Vector3(cos(yaw), 0, -sin(yaw)); var v := f * speed + r * slip; var held_ := false
+	for o: Vector3 in [f * (half.y - .1) + r * (half.x - .1), f * (half.y - .1) - r * (half.x - .1), -f * (half.y - .1) + r * (half.x - .1), -f * (half.y - .1) - r * (half.x - .1)]:
+		var d: float = main.way.at(p + o)
+		if d >= 0: continue
+		var n: Vector3 = main.way.inward(p + o)
+		if n == Vector3.ZERO: continue
+		held_ = true; p += n * minf(-d, 3.0 * dt + maxf(0, -v.dot(n)) * dt * 1.2); var into := -v.dot(n)
+		if into > 0:
+			v += n * into; var way_ := v.normalized(); var go := f * signf(speed)
+			if v.length() > 1.0 and go.dot(way_) > .5: yaw = wrapf(yaw + clampf(go.signed_angle_to(way_, Vector3.UP), -2.2 * dt, 2.2 * dt), -PI, PI)   # turns along the edge
+	if held_: kept += 1; speed = v.dot(f); slip = v.dot(r); global_position = Vector3(p.x, global_position.y, p.z)
+	lost = lost + dt if main.way.at(p) < -1.2 and grounded and not held else 0.0
+	if lost > .8: lost = 0.0; rescue()
+
 func sunk() -> float:   # height of a surface that cuts through the car, or of a road just above it: there it belongs
 	var p := global_position; var h := cast(p + Vector3.UP * 2.3, p + Vector3.UP * .35)
 	if not h or h.normal.y < .7: return -INF
@@ -297,6 +314,7 @@ func _physics_process(dt: float) -> void:
 			if c.get_collider().has_meta("veh"): traffic.bump(c.get_collider(), 2.5, v)
 		mv = c.get_remainder().slide(nn)
 	if thud: speed = 0; slip = 0; rider.stop()
+	if main.way.tiles and peek.is_empty(): _keep(dt)
 	# vertical
 	var y := maxf(global_position.y, y0)   # bumping into something may push the car aside or up, never into the ground
 	var flew := not grounded

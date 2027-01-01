@@ -86,8 +86,8 @@ def stops(g,LM):
         for j in range(ppl):
             i=int(np.searchsorted(g.sta,r.uniform(a,b)));p=H.X[i]+H.L[i]*sd*(S[i]+g.SW+2.6+r.uniform(0,2.))+H.T[i]*r.uniform(-2,2);g.prop('ppl%d'%r.integers(6),p,g.hz[i]-.08,r.uniform(0,6.3),1.,k=i//g.CH)
     IC=[(8,None)]*3;CB=[(11,0),(11,0),(11,1)];MX=IC+CB+[(3,None),(4,None)]
-    # Jalukbari: beside and below the flyover, and where the highway comes back to the ground
-    for a,b,sd,ks in((3.4,5.3,1,CB+[(8,None)]),(5.2,6.7,-1,MX),(8.7,10.2,1,CB),(9.0,10.8,-1,IC+[(3,None)]),(14.0,14.9,1,MX),(16.6,17.6,1,CB+[(8,None)]),(16.8,17.6,-1,MX)):bay(a,b,sd,ks,ppl=12)
+    # Jalukbari, where the highway comes back to the ground; the interchange itself is in jaluk_scene.py
+    for a,b,sd,ks in((14.0,14.9,1,MX),(16.6,17.6,1,CB+[(8,None)]),(16.8,17.6,-1,MX)):bay(a,b,sd,ks,ppl=12)
     # Khanapara: before the junction, at the roundabout, and where the long distance buses for the east stop
     for a,b,sd,ks in((367.9,369.1,1,MX),(366.6,368.2,-1,CB+[(8,None),(3,None)]),(377.6,379.4,1,IC+[(3,None)]),(378.0,379.4,-1,MX),(382.4,383.6,1,CB+[(8,None)]),(382.5,383.8,-1,IC)):bay(a,b,sd,ks,ppl=13)
 def build(g,LM):field(g,LM);terminal(g,LM);stops(g,LM)

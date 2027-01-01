@@ -4,7 +4,7 @@ Shapes were read off street-level photos; names of businesses are left out or in
 import math,sys,numpy as np,shapely
 from types import SimpleNamespace as NSp
 from nh27 import K,TRUSS,SPAN_L,SPAN_R
-import places,temple,hubs,approach,amingaon
+import places,temple,hubs,approach,amingaon,jalukbari
 box=lambda a,b,o,p:[(a,o),(b,o),(b,p),(a,p)]
 CLEAR=[box(K+24.3,K+30.4,23,128),box(K+30.7,K+35.6,23,78),box(K+34.6,K+36.2,-60,-24),box(4.,6.2,-70,-28)]+places.CLEAR+temple.CLEAR+hubs.CLEAR+approach.CLEAR+amingaon.CLEAR   # no generic buildings or trees here
 NOWALL=[(K+24,K+35.6,1),(K+34.6,K+36,-1),(K+219.5,K+223,1),(K+216,K+223,-1),(309,310.6,-1),(316.4,319,1)]
@@ -18,7 +18,7 @@ def stadium(m,c,yaw,lx,ly,z0,z1,col,grow=0.):   # pier with rounded ends, lx acr
 # ---------- railways
 def railways(G):
     g=NSp(**G);H=g.H
-    for X in g.P_['rails']:
+    for X in g.P_['tracks']:
         P_=g.along(X,5,3);i,off,dd=g.lat(P_.X);z=None;s=g.sta[i];gz=g.g1(g.samp(g.ter,*P_.X.T),4)
         br=(s>-47)&(s<-20)&(np.abs(off)<30)
         if br.sum()>60:   # under the road deck of the old bridge, then down its own embankments
@@ -28,6 +28,7 @@ def railways(G):
             g.rib(P_,'rl','ground',2.8,z-.3,-2.8,z-.3,keep,(0,1),4.,(.50,.47,.42));g.rib(P_,'rb','rail',1.5,z,-1.5,z,keep,(0,1),3.);continue
         cr=np.flatnonzero((np.diff(np.sign(off))!=0)&(np.abs(s[1:]-22.3)<1.5))
         if len(cr):girder(g,P_,i,off,gz,int(cr[0]));continue
+        if np.hypot(*(P_.X-g.JK['rail'].C).T).min()<30:over(g,P_,gz);continue
         k=(dd<450)&(np.abs(off)>24);g.rib(P_,'rb','rail',1.6,gz+.35,-1.6,gz+.35,k,(0,1),3.)
         for sd in(1,-1):a,b=((sd*3.,gz-.2),(sd*1.6,gz+.34));a,b=(a,b) if sd>0 else (b,a);g.rib(P_,'rb','path',*a,*b,k,(0,1),4.,(.62,.58,.54))
 def girder(g,P,ii,off,gz,c):   # the plate girder bridge across the highway near station 22
@@ -46,6 +47,13 @@ def girder(g,P,ii,off,gz,c):   # the plate girder bridge across the highway near
         k=sk[np.argmin(np.abs(off[sk]-o*(g.ED[1][i]+1.4)))];h=z[k]-1.-hz[i]
         for c_,e in(((.62,.16,.13),0),((.86,.85,.82),1),((.62,.16,.13),2)):g.boxm(g.get('rl',P.sec[k],'slab'),[*P.X[k],hz[i]+h*(e+.5)/3],(4.6,1.3,h/3),yaw(k),c_)
     for k in(sk[0],sk[-1]):g.boxm(g.get('rl',P.sec[k],'slab'),[*P.X[k],(gz[k]+z[k])/2-.6],(7.5,2.,z[k]-gz[k]+.6),yaw(k),CON)
+def over(g,P,gz):   # the line on its embankment beside the Jalukbari interchange; the underpass itself is in jaluk_scene.py
+    J=g.JK['rail'];j=int(np.hypot(*(P.X-J.C).T).argmin());q=np.abs(P.s-P.s[j]);top=J.z+J.top+.35;z=g.g1(np.maximum(top-np.maximum(q-40,0)*.012,gz+.35),4);z=np.where(q<20,top,z);v=z-gz;kp=q<620;run=1.45*v
+    for k,R in g.JK.items():
+        if k in('R06','R07','R17'):run=np.minimum(run,np.maximum(.5,R.K.query(P.X)[0]-R.w-3.6))
+    for sd in(1,-1):a,b=((sd*2.6,z-.3),(sd*(2.6+run),gz-.6));a,b=(b,a) if sd>0 else (a,b);g.rib(P,'rl','ground',*a,*b,kp&(q>12.5),(0,1),4.,(.34,.42,.22),1)
+    g.rib(P,'rl','ground',2.6,z-.3,-2.6,z-.3,kp&(q>12.5),(0,1),4.,(.50,.47,.42),1);g.rib(P,'rl','rail',1.5,z,-1.5,z,kp,(0,1),3.,step=1)
+    if J.zr is None:J.zr=np.interp(J.P.s-J.s0,P.s-P.s[j],z)
 # ---------- Saraighat
 def saraighat(g):
     H,sta,CH=g.H,g.sta,g.CH;W=g.W_;oc=g.mi[1]+W[1]/2;OX=H.X+H.L*oc[:,None];js=np.linspace(TRUSS[0],TRUSS[1],TRUSS[2]+1);at=lambda s:np.array([np.interp(s,sta,OX[:,0]),np.interp(s,sta,OX[:,1])])
@@ -182,29 +190,6 @@ def dome(m,c,r,h,z,col,n=20,k=7,rib=0.):
 def cone(m,c,prof,col,n=16,rib=0.):   # revolved profile of (radius, height)
     v=[[c[0]+r*(1+rib*(j%2))*math.cos(j*math.tau/n),c[1]+r*(1+rib*(j%2))*math.sin(j*math.tau/n),z] for r,z in prof for j in range(n)];k=len(prof)-1
     m.add(v,[t for i in range(k) for j in range(n) for t in((i*n+j,i*n+(j+1)%n,(i+1)*n+(j+1)%n),(i*n+j,(i+1)*n+(j+1)%n,(i+1)*n+j))],None,col)
-# ---------- Jalukbari
-def jalukbari(g):
-    s=Site(g,5.05,-45);z=s.z;m=g.get('lm',s.k,'slab')   # pale lotus spire in the garden of the north loop
-    for r,h in((9,.5),(7.6,1.),(6.2,1.5)):cone(m,s.o,[(r,z-.5),(r,z+h),(0,z+h)],(.86,.84,.80),24)
-    cone(m,s.o,[(4.4,z+1.5),(4.9,z+3.2),(4.3,z+5.4),(3.,z+8.),(1.7,z+11.),(.8,z+14.),(.28,z+17.),(.05,z+19.)],(.95,.94,.92),16,-.16)
-    for j in range(8):a=j*math.tau/8;cone(m,s.o+np.array([math.cos(a),math.sin(a)])*5.3,[(.9,z+1.3),(1.15,z+2.6),(.6,z+4.4),(.05,z+6.)],(.93,.91,.88),8)
-    GARD=[]
-    for l,(P_,_) in zip(sorted(g.RP,key=lambda l:-l.length),g.RPP):   # lawns, hedges, palms and a mast inside the loops
-        X=P_.X;i,off,dd=g.lat(X);c=X.mean(0)
-        if l.length>420:continue
-        pg=shapely.Polygon(X).buffer(0);pg=max(pg.geoms,key=lambda q:q.area) if hasattr(pg,'geoms') else pg;pg=pg.buffer(-9)
-        if pg.is_empty:continue
-        pg=max(pg.geoms,key=lambda q:q.area) if hasattr(pg,'geoms') else pg;GARD.append(pg);k=int(P_.sec[len(P_.sec)//2]);ct=np.array(pg.representative_point().coords[0]) if not pg.contains(pg.centroid) else np.array(pg.centroid.coords[0])
-        g.prop('mast',ct,g.samp(g.ter,*ct)-.1,0.,1.15,k=k);r=np.random.default_rng(3)
-        for d,nm,gap,sc in((0,'shrub',1.1,(.8,1.)),(7,'shrub',1.3,(.7,.9)),(3.4,'tree1',12.,(.7,.95)),(15,'tree1',15.,(.8,1.1)),(22,'shrub',1.6,(.9,1.2))):
-            q=pg.buffer(-d)
-            for e in(q.geoms if hasattr(q,'geoms') else [q]):
-                if e.is_empty or e.area<30:continue
-                for u in np.arange(0,e.exterior.length,gap):p=np.array(e.exterior.interpolate(u).coords[0]);g.prop(nm,p,g.samp(g.ter,*p)-.02,r.uniform(0,6.3),r.uniform(*sc),k=k)
-    g.G_['GARD']=GARD
-    for a in np.arange(4.6,8.9,.07):   # autos and vans waiting along the far kerb of the wide deck
-        i=int(np.searchsorted(g.sta,a));q=np.random.default_rng(int(a*100))
-        if q.random()<.55:g.park(g.H.X[i]+g.H.L[i]*-(g.ED[-1][i]-1.05),g.dz[-1][i]+.01,g.yawT[i]+math.pi+q.normal(0,.03),int(q.choice([4,4,5,3])))
 # ---------- the bus terminal and the flyover beside it
 def isbt(g):
     r=np.random.default_rng(12);pave(g,K+24.5,K+30.3,24.6,62,'side',.05,(.96,.93,.88));pave(g,K+24.6,K+30.2,62,124,'side',.06,(.92,.90,.86))
@@ -279,7 +264,7 @@ def khanapara(g):
     for a in np.arange(K+214.6,K+216.4,.09):   # cars left under the trees on the verge
         if r.random()<.5:i=int(np.searchsorted(g.sta,a));g.park(g.H.X[i]+g.H.L[i]*(g.ED[1][i]+3.4),g.hz[i]+.02,g.yawT[i]+r.normal(0,.06),int(r.choice([0,2,3])))
 def build(G):
-    g=NSp(**G);g.G_=G;saraighat(g);jalukbari(g);isbt(g);khanapara(g);places.build(g,sys.modules[__name__]);temple.build(g,sys.modules[__name__]);hubs.build(g,sys.modules[__name__]);approach.build(g,sys.modules[__name__]);amingaon.build(g,sys.modules[__name__])
+    g=NSp(**G);g.G_=G;saraighat(g);jalukbari.build(g);isbt(g);khanapara(g);places.build(g,sys.modules[__name__]);temple.build(g,sys.modules[__name__]);hubs.build(g,sys.modules[__name__]);approach.build(g,sys.modules[__name__]);amingaon.build(g,sys.modules[__name__])
 def keep_clear(G):
     g=NSp(**G);pg=[shapely.Polygon([P(g,a,o)[0] for a,o in q]) for q in CLEAR]+G.get('GARD',[])+[G['LOOP']]+[shapely.Point(382271.-g.O[0],2889444.5-g.O[1]).buffer(27)]
     s,e=np.searchsorted(g.sta,[K+219.6,K+222.6]);pg.append(shapely.Polygon([g.H.X[i]+g.H.L[i]*o for i,o in((s,12),(e,12),(e,46),(s,46))]));u=shapely.union_all(pg);shapely.prepare(u);return lambda p:shapely.contains_xy(u,*np.atleast_2d(p).T)

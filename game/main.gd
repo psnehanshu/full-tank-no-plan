@@ -9,7 +9,7 @@ var models: Node
 var people: Node          # the riders, see tools/people.py
 var car: Node3D
 var fx: Node3D
-var stream: Node3D
+var stream: Node3D; var way = preload("res://way.gd").new()   # where one may drive
 var paan: Node3D; var roadside: Node3D; var service: Node3D; var walkers: Node3D
 var warm: Node3D         # still preparing behind the loading page
 var mats := {}; var meshes := {}
@@ -132,10 +132,10 @@ func _materials() -> void:
 		"side": shd("road", {"alb": tex("side"), "nrm": tex("side_n"), "orm": tex("side_orm"), "wet": 0.0, "gain": .80}),
 		"lane": shd("road", {"alb": tex("lane"), "nrm": tex("lane_n"), "orm": tex("lane_orm"), "wet": 0.0, "gain": .85}),
 		"rail": mat(Color(.6, .6, .6), 1, "rail"), "kerb": pbr("kerb", {"grime": .35}), "jersey": pbr("jersey", {"grime": .35}),
-		"wall": pbr("concrete", {"world_uv": true, "scale": .30, "grime": .8}), "path": pbr("dirt", {"world_uv": true, "scale": .22, "grime": .3, "bump_k": .7}), "steel": mat(Color.WHITE, .5, "", true, .25),
+		"wall": pbr("concrete", {"world_uv": true, "scale": .30, "grime": .8}), "path": pbr("dirt", {"world_uv": true, "scale": .22, "grime": .3, "bump_k": .7}), "dust": pbr("dirt", {"world_uv": true, "scale": .22, "grime": .25, "bump_k": .7, "gain": 1.55}), "steel": mat(Color.WHITE, .5, "", true, .25),
 		"panel": pbr("panel", {"grime": .25}), "glassw": pbr("glassw", {"grime": .25}), "brick": pbr("brick", {"grime": .6}), "adwall": mat(Color(.95, .95, .95), .8, "adwall"),
 		"fence": cutm("fence", {"cut_far": .32}), "mesh": cutm("mesh", {"cut_far": .13}), "net": cutm("net", {"thin": .5}), "net2": cutm("net", {"tint": Color(.80, .84, .86), "thin": .2}), "slow": cutm("slow", {"cut_far": .4}), "slow1": cutm("slow1", {"cut_far": .4}), "bars": cutm("bars"), "hatch": cutm("hatch"), "gore": cutm("gore"),
-		"concrete": pbr("concrete", {"world_uv": true, "scale": .28, "grime": .9}), "slab": pbr("concrete", {"world_uv": true, "scale": .22, "grime": .6}),
+		"concrete": pbr("concrete", {"world_uv": true, "scale": .28, "grime": .9}), "slab": pbr("concrete", {"world_uv": true, "scale": .22, "grime": .6}), "wash": pbr("concrete", {"world_uv": true, "scale": .22, "grime": .35, "gain": 1.75}),
 		"tin": pbr("tin", {"grime": .7, "bump_k": 1.2}), "plain": mat(Color.WHITE, .5, "", true),
 		"house": pbr("house", {"grime": .35, "bump_k": 1.3}), "flats": pbr("flats", {"grime": .35, "bump_k": 1.3}), "office": pbr("office", {"grime": .10}), "carved": pbr("carved", {"grime": .12, "bump_k": 1.2}), "plaster": pbr("plaster", {"world_uv": true, "scale": .25, "grime": .16}), "shop": pbr("shop", {"grime": .4, "bump_k": 1.2}),
 		"paint": car_paint(Color(.80, .81, .82)), "glass": mat(Color(.025, .03, .035), .04, "", false, .0), "dark": mat(Color(.025, .025, .027), .75),
@@ -248,18 +248,18 @@ const PARK := [["hatch", Vector3(1.75, 1.5, 3.9)], ["bikep", Vector3(.7, 1.1, 1.
 
 func parked(to: Node3D, list: Array, near := 300.0) -> void:   # each: x, y, z, yaw, kind, colour
 	if list.is_empty(): return
-	var g := {}; var tint := []; var body := StaticBody3D.new(); body.collision_layer = 4; body.collision_mask = 0; to.add_child(body)
+	var g := {}; var tone := {}; var tint := []; var body := StaticBody3D.new(); body.collision_layer = 4; body.collision_mask = 0; to.add_child(body)
 	for a in list:
 		var k := int(a[4])
 		if k == 4: k = [10, 12, 10, 12, 12, 10, 12, 10, 12, 4][absi(int(a[0] * 7.3 + a[2] * 2.1)) % 10]   # the electric GoGo and the black petrol auto, few green CNG ones
 		var x := Transform3D(Basis(Vector3.UP, a[3]) * (Basis(Vector3.BACK, .13) if k == 1 else Basis()), Vector3(a[0], a[1], a[2]));   # bikes lean on the stand
 		var z: Vector3 = PARK[k][1]
 		if not g.has(k): g[k] = []
-		g[k].append(x); if k == 11: tint.append(CITY[int(a[5])])
+		g[k].append(x); tone[k] = tone.get(k, []) + [int(a[5])]; if k == 11: tint.append(CITY[int(a[5])])
 		var c := CollisionShape3D.new(); c.shape = BoxShape3D.new(); c.shape.size = z; c.transform = x; c.position.y += z.y / 2; body.add_child(c)
 	for k in g:
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = baked(PARK[k][0]); mm.instance_count = g[k].size(); var pal: Array = BUSES if k == 8 else LORRY if k in [7, 9] else ERICK if k == 5 else GOGO if k == 10 else PAINT if k != 11 else tint
-		for i in g[k].size(): mm.set_instance_transform(i, g[k][i]); mm.set_instance_color(i, pal[i if k == 11 else int(absf(g[k][i].origin.x * 3.7 + g[k][i].origin.z * 1.3)) % pal.size()].srgb_to_linear())
+		for i in g[k].size(): mm.set_instance_transform(i, g[k][i]); mm.set_instance_color(i, pal[i if k == 11 else tone[k][i] if tone[k][i] >= 0 else int(absf(g[k][i].origin.x * 3.7 + g[k][i].origin.z * 1.3)) % pal.size()].srgb_to_linear())
 		var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.layers = 64; o.visibility_range_end = near; to.add_child(o)
 		mm = mm.duplicate(); mm.mesh = baked(PARK[k][0] + "far")   # a lighter one further away, and in the mirror
 		for m in 2: o = MultiMeshInstance3D.new(); o.multimesh = mm; o.layers = [1, 128][m]; o.visibility_range_begin = [near, 0.0][m]; o.visibility_range_end = 240.0 if m else 700.0 if k in [7, 8, 9, 11] else 420.0; to.add_child(o)
