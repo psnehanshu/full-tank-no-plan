@@ -38,7 +38,7 @@ func run(top := -1, low := 0) -> void:   # the quality levels to prepare, from t
 	for i in 6: var m: Mesh = main.mesh_of("ppl%d" % i); jobs.append(func(): return one(m, null, true))
 	for n in ["drv_m017", "sit_f005", "walk_m014", "walk_f005"]: jobs.append(func(): var h := Node3D.new(); var p: Node3D = main.people.get_node(n).duplicate(); p.transform = Transform3D(Basis().scaled(Vector3.ONE * .07), Vector3.ZERO); main.skin(p); h.add_child(p); return h)
 	for m in main.glass.samples(): jobs.append(func(): return one(box, m, false))
-	if first: for s in main.car.sounds.values() + [main.car.horn.stream, main.paan.sound.stream] + main.bang.sounds.values() + main.car.traffic.sounds.values().reduce(func(a, b): return a + b, []): AudioServer.register_stream_as_sample(s)
+	if first and OS.has_feature("web"): for s in main.car.sounds.values() + [main.car.horn.stream, main.paan.sound.stream] + main.bang.sounds.values() + main.car.traffic.sounds.values().reduce(func(a, b): return a + b, []): AudioServer.register_stream_as_sample(s)
 	var levels := range(top, low - 1, -1); var n := 0; var all := levels.size() - 1 + ceili(jobs.size() / float(PER))
 	for q in levels:
 		main.fx.set_q(q); var per := PER if q == levels[0] else jobs.size()
@@ -51,9 +51,10 @@ func run(top := -1, low := 0) -> void:   # the quality levels to prepare, from t
 				for p in o.find_children("*", "CPUParticles3D", true, false): p.emitting = true
 			await RenderingServer.frame_post_draw; await RenderingServer.frame_post_draw
 			for o in made: o.queue_free()
-			n += 1; JavaScriptBridge.eval("window.warm&&warm(%f)" % (.95 * n / all))
+			n += 1; main.hud.progress(.95 * n / all)
 			if main.stream.prof: print("WARM ", q, " ", i)
 	main.fx.set_q(levels[0]); main.fx.ready_ = top
 	while main.stream.left() > 0 or main.car.held: await get_tree().process_frame
 	await RenderingServer.frame_post_draw; await RenderingServer.frame_post_draw
-	JavaScriptBridge.eval("window.warm&&warm(1)"); main.warm = null; queue_free()
+	main.hud.progress(1); main.warm = null; queue_free()
+	if first and main.app: main.hud.cover("")

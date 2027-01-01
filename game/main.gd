@@ -13,11 +13,20 @@ var stream: Node3D; var way = preload("res://way.gd").new()   # where one may dr
 var herd = preload("res://herd.gd").new()   # trees, parked vehicles, people standing about
 var paan: Node3D; var roadside: Node3D; var service: Node3D; var walkers: Node3D; var shove: Node3D; var glass; var bang: Node
 var hud
+var app := OS.has_feature("android") or "--app" in OS.get_cmdline_user_args()   # on its own on a phone, without a web page around it
 var warm: Node3D         # still preparing behind the loading page
 var mats := {}; var meshes := {}
 const START := -73.2     # Amingaon, just before the flyover
 const FINISH := 370.0     # Khanapara; the other way ends past the bridge
 const FAR_END := -74.0    # more than 250 m before the modelled road ends, where cars are turned back
+
+func keep(k: String, v: String) -> void:   # the player's choices, still there next time
+	if OS.has_feature("web"): JavaScriptBridge.eval("try{localStorage.setItem('ftnp-%s','%s')}catch(e){}" % [k, v])
+	elif app: var f := ConfigFile.new(); f.load("user://choices.cfg"); f.set_value("", k, v); f.save("user://choices.cfg")
+func kept(k: String) -> String:
+	if OS.has_feature("web"): var v = JavaScriptBridge.eval("(()=>{try{return localStorage.getItem('ftnp-%s')}catch(e){return null}})()" % k); return "" if v == null else str(v)
+	if not app: return ""
+	var f := ConfigFile.new(); f.load("user://choices.cfg"); return str(f.get_value("", k, ""))
 
 func _ready() -> void:
 	if OS.has_feature("web"): ProjectSettings.load_resource_pack("/x.pck")   # assets/more, which the page has loaded as well
@@ -56,7 +65,8 @@ func _ready() -> void:
 	fx = preload("res://fx.gd").new(); fx.main = self; fx.car = car; add_child(fx)
 	glass = preload("res://glass.gd").new(); glass.main = self; glass.car = car; add_child(glass)
 	var h := preload("res://hud.gd").new(); hud = h; h.main = self; h.car = car; add_child(h)
-	if OS.has_feature("web"): warm = preload("res://warm.gd").new(); warm.main = self; add_child(warm); warm.run()
+	if app: get_tree().quit_on_go_back = false; hud.cover("Getting the road ready…")
+	if app or OS.has_feature("web"): warm = preload("res://warm.gd").new(); warm.main = self; add_child(warm); warm.run()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--drive-test"): _drive_test(["south", "north"] if not "=" in a else [a.get_slice("=", 1)])
 

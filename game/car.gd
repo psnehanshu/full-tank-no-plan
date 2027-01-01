@@ -45,9 +45,7 @@ func _ready() -> void:
 	collision_layer = 2; collision_mask = 1 | 4; motion_mode = MOTION_MODE_FLOATING
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--car="): kind = maxi(0, CARS.map(func(q): return q.id).find(a.get_slice("=", 1)))
-	if OS.has_feature("web"):   # the car of the last visit
-		var q = JavaScriptBridge.eval("(()=>{try{return localStorage.getItem('ftnp-car')}catch(e){return null}})()")
-		if q != null: kind = maxi(0, CARS.map(func(o): return o.id).find(str(q)))
+	if main.kept("car"): kind = maxi(0, CARS.map(func(o): return o.id).find(main.kept("car")))   # the car of the last visit
 	choose(kind)
 	cam = Camera3D.new(); cam.far = 14500; cam.near = .15; cam.fov = 68; cam.cull_mask = 0xFFFFF & ~(32 | 128); cam.top_level = true; cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(cam); cam.make_current()
 	engine = AudioStreamPlayer.new(); engine.volume_db = -20 + LOUD; add_child(engine)

@@ -42,6 +42,7 @@ So far: National Highway 27 in Guwahati, 22 km each way, from Amingaon over the 
 - `game/shove.gd` moves parked vehicles that get hit: they slide a bit, turn, push the next one along, and bikes fall over. It costs nothing until something is hit
 - `game/bang.gd` picks the sound of a crash: the momentum that changes hands decides between a tap, a dent, a crunch and a smash, and how loud and deep it is; two-wheelers, walls, people and the river have their own. `tools/crashes.py` mixes the files from CC0 recordings
 - `tools/screams.py` prepares the screams of bikers and pedestrians whom the player hits; `game/bang.gd` picks one that fits the man or woman
+- `tools/android.sh` builds the same game as an Android app (64-bit phones, Android 7 or newer); `android/` holds its icon. In `game/main.gd`, `app` is true there: own loading screen, choices kept in a file, back button
 - `game/service.gd` keeps slow two-way traffic going on the service roads, `game/walkers.gd` sends people across the highway: they wait for a gap, stop at the median, hurry when something comes, and can be knocked over
 - `game/paan.gd` lays paan stains on roads, kerbs and barriers (`tools/paan.py` paints them) and lets the auto and e-rickshaw drivers add new ones
 - `game/mirror.gd` is the rear-view mirror, a second small camera without shadows
