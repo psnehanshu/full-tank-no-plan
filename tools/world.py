@@ -518,6 +518,14 @@ for k in range(NS):
     for q,h in zip(p[ok],(dz[1]+(dz[-1]-dz[1])*.5)[i][ok]+.14):v=r.random();prop('tuft',q,h,v*6.28,.7+v*.6,.35+v*.55,k=k)
 # ---------- write: instance transforms as ready-made buffers, grouped into cells
 SIZE={'tree':130,'tuft':60};B32=lambda a:np.asarray(a,np.float32)
+CROWN={'tree0':(8.9,3.7),'tree1':(9.2,3.),'tree2':(2.5,2.1),'tree3':(10.7,4.1),'tree4':(6.7,3.1),'tree5':(8.4,4.3),'tree6':(9.8,6.7)}   # height and reach of each kind
+def pokes(nm,q):   # a tree far below a raised carriageway whose crown would come up through the tarmac
+    p=np.array([q[0],-q[2]]);i=int(KT.query(p)[1]);o=float((p-H.X[i])@H.L[i]);h,r=CROWN[nm]
+    return any(q[1]<dz[sd][i]-6 and q[1]+h*q[5]>dz[sd][i]-.5 and abs(o-sd*(mi[sd][i]+W_[sd][i]/2))<W_[sd][i]/2+r*q[4] for sd in(1,-1))
+for k in INST:
+    for nm in CROWN:
+        if nm in INST[k]:INST[k][nm]=[q for q in INST[k][nm] if not pokes(nm,q)]
+        if nm in INST[k] and not INST[k][nm]:del INST[k][nm]
 for k in range(NS):
     if not mine(k):continue
     buf=[];n=0;mm=[]

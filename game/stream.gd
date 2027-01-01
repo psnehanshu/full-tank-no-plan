@@ -63,7 +63,7 @@ func _process(dt: float) -> void:
 			if Time.get_ticks_usec() - t0 > budget: return
 
 func open(k: int) -> void:
-	var n := Node3D.new(); n.name = "sec%d" % k; add_child(n); var e := {"node": n, "todo": [], "solid": false}; live[k] = e
+	var n := Node3D.new(); n.name = "sec%d" % k; add_child(n); var e := {"node": n, "todo": [], "solid": false, "mm": []}; live[k] = e
 	e.todo = steps(k, "c") + steps(k, "a") + [func edges(): e.way = main.way.open(k), func(): e.solid = true, props.bind(k)] + steps(k, "b")
 
 func steps(k: int, w: String) -> Array:   # one kind of file in small bites: read, build, dress, hand over. Big ones come in several parts, see tools/cut.py
@@ -76,24 +76,25 @@ func steps(k: int, w: String) -> Array:   # one kind of file in small bites: rea
 
 func props(k: int) -> void:
 	var f := "res://assets/sec/s%02d" % k; var j: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(f + ".json")); var b := FileAccess.get_file_as_bytes(f + ".bin").to_float32_array(); var e: Dictionary = live[k]; var jobs := []
-	for m in j.mm: jobs.append(func plants(): group(e.node, m, b))
+	e.mm.resize(j.mm.size()); for i in j.mm.size(): jobs.append(func plants(): e.mm[i] = group(e.node, j.mm[i], b))
 	jobs.append(func wires(): main.wires(e.node, j.wires))
 	for i in range(0, j.park.size(), 30): jobs.append(func parked(): main.parked(e.node, j.park.slice(i, i + 30)))
 	e.todo.append_array(jobs)
 
-func group(n: Node3D, m: Array, b: PackedFloat32Array) -> void:   # m: name, first float, count, floats per instance
+func group(n: Node3D, m: Array, b: PackedFloat32Array) -> Variant:   # m: name, first float, count, floats per instance.  Returns what glass.gd needs to find a single one again
 	var nm: String = m[0]; var buf := b.slice(int(m[1]), int(m[1] + m[2] * m[3])); posts(n, nm, buf, int(m[3]))
 	var H = main.herd
 	if nm.begins_with("tree"):
-		H.add(n, H.kind(nm, false, func(): var hi: Mesh = main.mesh_of(nm); var lo: Mesh = main.mesh_of(nm + "far"); return [[hi, 0.0, 210.0, H.FRONT, H.off], [lo, 210.0, 500.0 if nm == "tree2" else 1300.0, H.FRONT, H.off], [hi, 0.0, 150.0, H.FRONT, H.only], [lo, 0.0, 240.0, H.BACK, H.off]]), buf); return
+		return H.add(n, H.kind(nm, false, func(): var hi: Mesh = main.mesh_of(nm); var lo: Mesh = main.mesh_of(nm + "far"); return [[hi, 0.0, 210.0, H.FRONT, H.off], [lo, 210.0, 500.0 if nm == "tree2" else 1300.0, H.FRONT, H.off], [hi, 0.0, 150.0, H.FRONT, H.only], [lo, 0.0, 240.0, H.BACK, H.off]]), buf)
 	if nm.begins_with("ppl"):   # they can be run into, see walkers.gd
 		var k: Dictionary = H.kind(nm, false, func(): var hi: Mesh = main.mesh_of(nm); var lo: Mesh = main.mesh_of(nm + "far"); return [[hi, 0.0, 35.0, H.FRONT, H.off], [lo, 35.0, 190.0, H.FRONT, H.off], [lo, 0.0, 70.0, H.FRONT, H.only], [lo, 0.0, 120.0, H.BACK, H.off]])
 		var who := []; var mid := Vector3.ZERO
 		for i in range(0, buf.size(), 12): who.append(H.add(n, k, buf.slice(i, i + 12))); mid += who[-1].at / (buf.size() / 12)
-		var q := {"who": who, "mid": mid}; main.walkers.crowd.append(q); n.tree_exiting.connect(func(): main.walkers.crowd.erase(q)); return
+		var q := {"who": who, "mid": mid}; main.walkers.crowd.append(q); n.tree_exiting.connect(func(): main.walkers.crowd.erase(q)); return who
 	var o := multi(n, nm, buf, int(m[2]), main.VIS.get(nm, 300))
 	if nm in ["stub", "wpost", "sprig", "shrub", "tuft"]: o.layers = 2
 	if nm in ["stub", "sprig", "tuft", "tstub"]: o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return [o, buf, int(m[3]), {}]
 
 const POST := {"lamp": .16, "lamp1": .14, "lamp1s": .12, "mast": .2, "pole": .14, "tree": .2, "palm": .17, "post": .1}
 func posts(n: Node3D, nm: String, b: PackedFloat32Array, w: int) -> void:   # lamps, poles and trunks beside the road that a car can run into

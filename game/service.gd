@@ -2,7 +2,7 @@ extends Node3D
 # Slow traffic on the service roads on both sides of the highway: it goes both ways, keeps left, squeezes past what stands about, stops for passengers and turns round where the road ends.
 var main; var traffic; var v := []; var rng := RandomNumberGenerator.new(); var tick := 0; var here := 0; var n := 0
 var line := [PackedVector3Array(), PackedVector3Array()]; var side_ := [PackedVector3Array(), PackedVector3Array()]; var open_ := [PackedByteArray(), PackedByteArray()]   # left and right of the highway when driving to Khanapara, a point every 4 m
-const MIX := ["erick", "bike", "bauto", "scooter", "hatch", "gogo", "bike2", "erick", "sedan", "bauto", "scooter", "van", "gogo", "pickup"]
+const MIX := ["erick", "npc_speed400", "bauto", "scooter", "npc_maruti", "gogo", "bike2", "erick", "npc_alto", "bauto", "npc_ntorq", "van", "gogo", "npc_dmax"]
 const STEP := 4.0; const NEAR := 60.0; const REACH := 290.0
 const LANE := [1.75, 1.45, 1.35]; const PACE := [[7.0, 10.5], [5.0, 7.5], [6.0, 9.5]]; const PULL := [3.5, 2.0, 2.6]   # by kind of driver
 
@@ -43,7 +43,7 @@ func spread(r: Dictionary, near_too: bool) -> void:   # a new start, out of sigh
 		if not clear(s, a, 26): continue
 		if v.any(func(o): return o != r and o.live and o.side == s and absf(o.s - a) < 14): continue
 		r.live = true; r.side = s; r.s = a; r.d = 1 if rng.randf() < .5 else -1; r.v = r.vm * .8; r.off = -r.d * r.lane; r.lv = 0.0; r.pass = 0.0; r.turn = -1.0; r.gap = 999.0; r.wait = 0.0; put(r); r.b.reset_physics_interpolation(); break
-	r.b.visible = r.live; r.b.collision_layer = 4 if r.live else 0
+	r.b.visible = r.live; r.b.collision_layer = 12 if r.live else 0
 
 func put(r: Dictionary) -> void:
 	var h: float = r.len * .35; var t: float = clampf(r.turn, 0, 1); var a := point(r.side, r.s - h * r.d, r.off); var b := point(r.side, r.s + h * r.d, r.off + r.lv / maxf(r.v, 3) * r.len * .5); var w := Basis.looking_at(b - a, Vector3.UP)
@@ -107,7 +107,7 @@ func _physics_process(dt: float) -> void:
 		r.v = move_toward(r.v, want, (PULL[r.kind] if want > r.v else 8.0) * dt); r.s += r.v * r.d * dt
 		var aim: float = r.pass if r.pass else -r.d * (r.lane + (.35 if r.wait > 0 else 0.0)); var most := minf(1.6, .05 + r.v * .16); r.lv = move_toward(r.lv, clampf((aim - r.off) * 1.4, -most, most), 4.0 * dt); r.off += r.lv * dt; put(r)
 		if away < NEAR:
-			for w in r.w: w.rotate_object_local(Vector3.RIGHT, -r.v * dt / (.30 if r.kind == 0 else .25 if r.kind == 1 else .4))
+			for w in r.w: w.rotate_object_local(Vector3.RIGHT, -r.v * dt / r.wr)
 
 func _process(_dt: float) -> void:
 	var k := Engine.get_physics_interpolation_fraction()

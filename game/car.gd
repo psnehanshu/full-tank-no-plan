@@ -25,10 +25,12 @@ const CARS := [   # models from tools/indigo.py, tools/cars.py, tools/meteor.py,
 	{"id": "xuv", "name": "Mahindra XUV 3XO", "mass": 1200.0, "say": "The quick one", "paint": Color(.80, .81, .82), "top": 46.0, "pull": 7.6, "brake": 14.5, "turn": .56, "hold": 7.8, "tone": .92},
 	{"id": "meteor", "name": "Royal Enfield Meteor 350", "mass": 300.0, "say": "Two wheels, one thump, no traffic jam", "paint": Color(.026, .090, .215), "metal": .35, "top": 33.5, "pull": 6.4, "brake": 12.5, "turn": .37, "fine": .043, "hold": 8.0, "tone": .72, "two": "met_m014", "sound": "thump", "rake": 26.0, "plates": [.10, -.26]},
 	{"id": "speed400", "name": "Triumph Speed 400", "mass": 290.0, "say": "The sporty one: quick, and quick to stop", "paint": Color(.50, .006, .012), "metal": .20, "top": 42.0, "pull": 8.4, "brake": 13.6, "turn": .40, "fine": .046, "hold": 8.6, "tone": 1.02, "two": "tri_m014", "sound": "thump", "rake": 24.6, "plates": [.08, -.31]},
-	{"id": "ntorq", "name": "TVS Ntorq 125", "mass": 225.0, "say": "Hop on, twist, go", "paint": Color(.52, .010, .014), "metal": .10, "top": 27.0, "pull": 5.6, "brake": 11.5, "turn": .46, "fine": .055, "hold": 7.6, "tone": .95, "two": "nto_m014", "sound": "more/purr", "rake": 20.0, "plates": [-.83, -.50]}]   # two: a two-wheeler and who rides it, rake: how far its steering axis leans back, plates: how the number plates lean, fine: steering angle at speed
+	{"id": "ntorq", "name": "TVS Ntorq 125", "mass": 225.0, "say": "Hop on, twist, go", "paint": Color(.52, .010, .014), "metal": .10, "top": 27.0, "pull": 5.6, "brake": 11.5, "turn": .46, "fine": .055, "hold": 7.6, "tone": .95, "two": "nto_m014", "sound": "more/purr", "rake": 20.0, "plates": [-.83, -.50]},
+	{"id": "gogo", "name": "Bajaj GoGo", "mass": 620.0, "say": "Three wheels, no fuel tank, still no plan", "paint": Color(.0072, .355, .570), "top": 21.0, "pull": 5.2, "brake": 10.5, "turn": .60, "hold": 5.8, "tone": 1.0, "sound": "more/whine",
+		"crew": [["drv_m012", Vector3(0, .385, -.24)], ["sit_f005", Vector3(-.37, .37, .90)], ["sit_m017", Vector3(.38, .37, .90)]], "hang": [[Vector3(0, 1.094, -1.088), PI, -.39, Vector2(.206, .103)], [Vector3(0, .8165, 1.337), 0.0, -.17, Vector2(.296, .102)]]}]   # two: a two-wheeler and who rides it, rake: how far its steering axis leans back, plates: how the number plates lean, fine: steering angle at speed; crew: who sits where, hang: where the number plates of the three-wheeler are
 var kind := 0; var spec: Dictionary = CARS[0]
 var wb := 1.225; var tw := .70; var wheel_r := .292; var long_ := 2.0; var tall := 1.45   # half wheelbase and track, wheel radius, half length, height: read from the model
-var shape := CollisionShape3D.new(); var plate_mat: StandardMaterial3D; var plate2_mat: StandardMaterial3D
+var shape := CollisionShape3D.new(); var plate_mat: StandardMaterial3D; var plate2_mat: StandardMaterial3D; var plate3_mat: StandardMaterial3D; var plate4_mat: StandardMaterial3D
 var sag := 0.0; var perch := 0   # how far it went down in the last step, and for how many steps in a row something pushed it up again
 var half := Vector2(.80, 2.07)   # half width and length, for people who get in the way
 const Rider := preload("res://rider.gd")
@@ -49,7 +51,7 @@ func _ready() -> void:
 	choose(kind)
 	cam = Camera3D.new(); cam.far = 14500; cam.near = .15; cam.fov = 68; cam.cull_mask = 0xFFFFF & ~(32 | 128); cam.top_level = true; cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(cam); cam.make_current()
 	engine = AudioStreamPlayer.new(); engine.volume_db = -20 + LOUD; add_child(engine)
-	for n in ["engine", "thump", "more/purr"]: var w: AudioStreamWAV = load("res://assets/%s.wav" % n); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_begin = w.mix_rate / 4; w.loop_end = w.mix_rate * 5 / 4; sounds[n] = w   # one second, with spare sound on both sides: browsers click when a loop starts or ends at the edge of the file
+	for n in ["engine", "thump", "more/purr", "more/whine"]: var w: AudioStreamWAV = load("res://assets/%s.wav" % n); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_begin = w.mix_rate / 4; w.loop_end = w.mix_rate * 5 / 4; sounds[n] = w   # one second, with spare sound on both sides: browsers click when a loop starts or ends at the edge of the file
 	_voice()
 	horn = AudioStreamPlayer.new(); horn.stream = load("res://assets/horn.wav"); horn.volume_db = -10 + LOUD; add_child(horn)
 	horn.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD; horn.stream.loop_begin = 2205; horn.stream.loop_end = 8820   # three whole periods, so holding it is seamless
@@ -63,6 +65,10 @@ func choose(i: int) -> void:
 	if spec.has("two"):
 		var fk: Node3D = model.get_node(id + "_fork"); wheels = [fk.get_node(id + "_wf"), model.get_node(id + "_wr")]; a = fk.position + wheels[0].position; b = wheels[1].position; wb = (b.z - a.z) / 2; tw = .03; wheel_r = a.y
 		var z: float = a.z - wheel_r; box = AABB(Vector3(-.39, 0, z), Vector3(.78, 1.45, box.end.z - z)); head = .33; half = Vector2(.42, 1.07); rider = Rider.new()
+	elif spec.has("crew"):   # three wheels, the front one in the middle
+		for n in ["f", "l", "r"]: wheels.append(model.get_node(id + "_w" + n))
+		a = wheels[0].position; b = wheels[2].position; wb = (b.z - a.z) / 2; tw = b.x; wheel_r = a.y; half = Vector2(.68, 1.43)
+		for q in spec.crew: var w: Node3D = main.people.get_node(q[0]).duplicate(); w.transform = Transform3D(Basis(), q[1]); main.skin(w); model.add_child(w)
 	else:
 		for n in ["fl", "fr", "rl", "rr"]: wheels.append(model.get_node(id + "_w" + n))
 		a = wheels[0].position; b = wheels[3].position; wb = (b.z - a.z) / 2; tw = (b.x - a.x) / 2; wheel_r = a.y
@@ -91,6 +97,9 @@ func _hang() -> void:   # the number plates, front and back
 		for a in [[model.find_child(spec.id + "_pf", true, false), PI, spec.plates[0], Vector2(.244, .061), plate_mat], [model.get_node(spec.id + "_pb"), 0.0, spec.plates[1], Vector2(.28, .165), plate2_mat]]:
 			var q := MeshInstance3D.new(); q.mesh = QuadMesh.new(); q.mesh.size = a[3]; q.material_override = a[4]; q.basis = Basis(Vector3.UP, a[1]) * Basis(Vector3.RIGHT, a[2]); a[0].add_child(q)
 		return
+	if spec.has("hang"):   # an electric auto has green ones with yellow letters
+		for a in spec.hang: var q := MeshInstance3D.new(); q.mesh = QuadMesh.new(); q.mesh.size = a[3]; q.material_override = plate3_mat if a[3].x < a[3].y * 2.4 else plate4_mat; q.position = a[0]; q.basis = Basis(Vector3.UP, a[1]) * Basis(Vector3.RIGHT, a[2]); model.add_child(q)
+		return
 	var f := model.get_node_or_null(spec.id + "_pf"); var b := model.get_node_or_null(spec.id + "_pb")
 	for a in [[f.position if f else Vector3(0, .468, -2.105), PI, Vector2(.49, .1225)], [b.position if b else Vector3(0, .838, 2.021), 0.0, Vector2(.49, .1225) if b else Vector2(.52, .130)]]:
 		var q := MeshInstance3D.new(); q.mesh = QuadMesh.new(); q.mesh.size = a[2]; q.material_override = plate_mat; q.position = a[0]; q.rotation.y = a[1]; model.add_child(q)
@@ -99,18 +108,18 @@ func _plate() -> void:   # a random Guwahati (AS 01) number, painted once into a
 	const L := "ABCDEFGHJKLMNPQRSTUVWXYZ"   # plates never use I or O
 	var g := RandomNumberGenerator.new(); g.randomize(); plate = "AS 01 %s%s %04d" % [L[g.randi() % 24], L[g.randi() % 24], g.randi_range(1, 9999)]
 	if DisplayServer.get_name() == "headless": return
-	plate_mat = await _paint(false); plate2_mat = await _paint(true); _hang()
+	plate_mat = await _paint(false); plate2_mat = await _paint(true); plate3_mat = await _paint(true, true); plate4_mat = await _paint(false, true); _hang()
 
-func _paint(two: bool) -> StandardMaterial3D:   # two: in two lines, as at the back of a motorcycle
-	var v := SubViewport.new(); v.size = Vector2i(512, 256) if two else Vector2i(1024, 256); v.disable_3d = true; v.render_target_update_mode = SubViewport.UPDATE_ONCE; add_child(v)
+func _paint(two: bool, ev := false) -> StandardMaterial3D:   # two: in two lines, as at the back of a motorcycle; ev: of an electric auto
+	var v := SubViewport.new(); v.size = Vector2i(512, 256) if two else Vector2i(1024, 352 if ev else 256); var up := 48.0 if ev and not two else 0.0; var ground := Color(.02, .30, .12) if ev else Color(.93, .93, .90); var ink := Color(.98, .80, .05) if ev else Color(.03, .03, .04); var blue := ink if ev else Color(.10, .22, .55); v.disable_3d = true; v.render_target_update_mode = SubViewport.UPDATE_ONCE; add_child(v)
 	var c := Control.new(); c.size = v.size; v.add_child(c); var f := FontVariation.new(); f.base_font = ThemeDB.fallback_font; f.variation_embolden = 1.1; var w := float(v.size.x)
 	c.draw.connect(func():
-		c.draw_rect(Rect2(0, 0, w, 256), Color(.03, .03, .04)); c.draw_rect(Rect2(10, 10, w - 20, 236), Color(.93, .93, .90))
-		c.draw_arc(Vector2(66, 92), 26, 0, TAU, 32, Color(.10, .22, .55), 7, true); c.draw_circle(Vector2(66, 92), 8, Color(.10, .22, .55)); c.draw_string(f, Vector2(26, 178), "IND", HORIZONTAL_ALIGNMENT_CENTER, 80, 38, Color(.10, .22, .55))
+		c.draw_rect(Rect2(0, 0, w, v.size.y), ink if ev else Color(.03, .03, .04)); c.draw_rect(Rect2(10, 10, w - 20, v.size.y - 20), ground); c.draw_set_transform(Vector2(0, up))
+		c.draw_arc(Vector2(66, 92), 26, 0, TAU, 32, blue, 7, true); c.draw_circle(Vector2(66, 92), 8, blue); c.draw_string(f, Vector2(26, 178), "IND", HORIZONTAL_ALIGNMENT_CENTER, 80, 38, blue)
 		for l in ([[plate.left(8), 98, 352, 92], [plate.right(4), 212, 352, 118]] if two else [[plate, 0, 876, 170]]):
 			var z: int = l[3]
 			while f.get_string_size(l[0], HORIZONTAL_ALIGNMENT_LEFT, -1, z).x > l[2]: z -= 2
-			c.draw_string(f, Vector2(120, l[1] if two else 128 + z * .36), l[0], HORIZONTAL_ALIGNMENT_CENTER, l[2] + 8, z, Color(.03, .03, .04)))
+			c.draw_string(f, Vector2(120, l[1] if two else 128 + z * .36), l[0], HORIZONTAL_ALIGNMENT_CENTER, l[2] + 8, z, ink))
 	await RenderingServer.frame_post_draw; await RenderingServer.frame_post_draw
 	var im := v.get_texture().get_image(); v.queue_free(); im.generate_mipmaps()
 	var m := StandardMaterial3D.new(); m.albedo_texture = ImageTexture.create_from_image(im); m.roughness = .5; m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
@@ -339,10 +348,10 @@ func _physics_process(dt: float) -> void:
 		for w in wheels: w.rotation.x -= speed * dt / wheel_r
 	else:
 		model.rotation = Vector3(pitch + clampf(-gas, -1, 1) * -.012, 0, roll + clampf(yr * speed * .004, -.05, .05) * -1)
-		for i in 4:
-			wheels[i].rotation = Vector3(wheels[i].rotation.x - speed * dt / wheel_r, ang if i < 2 else 0.0, 0)
+		for i in wheels.size(): wheels[i].rotation = Vector3(wheels[i].rotation.x - speed * dt / wheel_r, ang if i < wheels.size() - 2 else 0.0, 0)
 	turned = maxf(0, turned - dt)
 	engine.pitch_scale = spec.tone * clampf(.75 + fmod(absf(speed), 11.5) / 11.5 * .75 + absf(speed) * .018, .5, 3); engine.volume_db = -21 + LOUD + (0.0 if rider and speed < .3 and gas < 0 else absf(gas)) * 5 - (16.0 if horn.playing else 6.0 if main.bang.near.playing else duck)   # dips under the horn and crashes so the sum does not clip
+	if spec.get("sound") == "more/whine": engine.pitch_scale = .40 + absf(speed) * .075; engine.volume_db -= 24 * (1 - smoothstep(0, 4, absf(speed)))   # an electric motor: no gears, and silent when it stands
 	if Engine.get_physics_frames() % 10 == 0:
 		var a := along("south"); var bd: float = a[1]; s_along = a[0]
 		if started and not finished and s_along > main.data.marks.south[1] and bd < 900: finished = true

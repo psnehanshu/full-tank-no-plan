@@ -3,18 +3,21 @@ extends Node3D
 var main; var v := []; var rng := RandomNumberGenerator.new(); var tick := 0
 # speed m/s, length, width, height, kind of driver
 const KIND := {"auto": [12.0, 2.6, 1.35, 1.8, 1], "bauto": [12.0, 2.6, 1.35, 1.8, 1], "cbus": [14.0, 9.2, 2.5, 3.2, 3], "amb": [24.0, 5.3, 1.9, 2.4, 2], "gogo": [12.5, 2.9, 1.37, 1.85, 1], "erick": [7.5, 2.8, 1.1, 1.8, 1], "truck": [12.5, 8.6, 2.5, 3.0, 3], "tanker": [12.0, 8.8, 2.5, 3.4, 3], "container": [12.5, 8.8, 2.5, 3.9, 3], "bus": [14.5, 10.2, 2.5, 3.1, 3], "sedan": [18.5, 4.4, 1.8, 1.5, 2], "hatch": [17.5, 3.9, 1.75, 1.5, 2],
-	"magic": [14.5, 3.8, 1.5, 1.9, 2], "van": [16.5, 5.1, 1.8, 2.1, 2], "pickup": [15.5, 4.7, 1.75, 1.9, 2], "bike": [17.0, 2.0, .8, 1.7, 0], "bike2": [15.0, 2.0, .8, 1.7, 0], "scooter": [14.0, 1.9, .8, 1.7, 0]}
-const MASS := {"auto": 550.0, "bauto": 550.0, "gogo": 650.0, "erick": 480.0, "hatch": 950.0, "sedan": 1200.0, "magic": 1050.0, "van": 1600.0, "pickup": 1700.0, "amb": 2600.0, "truck": 14000.0, "tanker": 16000.0, "container": 16000.0, "bus": 11000.0, "cbus": 12500.0, "bike": 250.0, "bike2": 250.0, "scooter": 210.0, "bikep": 140.0, "gogo1": 450.0, "gogo2": 450.0}   # kg, with the people in it; the last three are parked
-const MIX := ["bike", "gogo", "hatch", "bike2", "magic", "erick", "sedan", "bauto", "scooter", "bauto", "truck", "bike", "gogo", "sedan", "cbus", "hatch", "bike", "gogo", "van", "erick", "magic", "scooter", "hatch", "gogo", "container", "bike", "sedan", "bauto", "bike2", "auto", "pickup", "magic", "gogo", "cbus", "bus", "bauto", "tanker", "hatch", "bike", "tanker"]
+	"magic": [14.5, 3.8, 1.5, 1.9, 2], "van": [16.5, 5.1, 1.8, 2.1, 2], "pickup": [15.5, 4.7, 1.75, 1.9, 2], "bike": [17.0, 2.0, .8, 1.7, 0], "bike2": [15.0, 2.0, .8, 1.7, 0], "scooter": [14.0, 1.9, .8, 1.7, 0],
+	"npc_indigo": [18.5, 4.2, 1.65, 1.55, 2], "npc_tiago": [17.5, 3.8, 1.68, 1.53, 2], "npc_maruti": [15.5, 3.4, 1.45, 1.42, 2], "npc_alto": [17.0, 3.6, 1.5, 1.52, 2], "npc_dmax": [17.5, 5.3, 1.88, 1.85, 2], "npc_xuv": [19.5, 4.05, 1.83, 1.66, 2], "npc_meteor": [17.0, 2.15, .85, 1.75, 0], "npc_speed400": [20.0, 2.1, .83, 1.75, 0], "npc_ntorq": [15.0, 1.9, .8, 1.75, 0]}   # npc_: what the player can choose, see tools/npc.py
+const MASS := {"auto": 550.0, "bauto": 550.0, "gogo": 650.0, "erick": 480.0, "hatch": 950.0, "sedan": 1200.0, "magic": 1050.0, "van": 1600.0, "pickup": 1700.0, "amb": 2600.0, "truck": 14000.0, "tanker": 16000.0, "container": 16000.0, "bus": 11000.0, "cbus": 12500.0, "bike": 250.0, "bike2": 250.0, "scooter": 210.0, "npc_indigo": 1130.0, "npc_tiago": 1000.0, "npc_maruti": 650.0, "npc_alto": 740.0, "npc_dmax": 1950.0, "npc_xuv": 1200.0, "npc_meteor": 290.0, "npc_speed400": 280.0, "npc_ntorq": 215.0, "bikep": 140.0, "gogo1": 450.0, "gogo2": 450.0}   # kg, with the people in it; the last three are parked
+const MIX := ["bike", "gogo", "npc_tiago", "bike2", "magic", "erick", "npc_indigo", "bauto", "npc_ntorq", "bauto", "truck", "npc_meteor", "gogo", "npc_xuv", "cbus", "npc_maruti", "npc_speed400", "gogo", "van", "erick", "magic", "scooter", "npc_alto", "gogo", "container", "bike", "sedan", "bauto", "bike2", "auto", "npc_dmax", "magic", "gogo", "cbus", "bus", "bauto", "tanker", "hatch", "bike", "tanker"]
+const OWN := {"npc_indigo": [Color(.80, .81, .82), Color(.46, .47, .48), Color(.17, .014, .02)], "npc_tiago": [Color(.80, .81, .82), Color(.42, .02, .018), Color(.10, .11, .12)], "npc_maruti": [Color(.78, .78, .74), Color(.42, .018, .022), Color(.02, .06, .20)], "npc_alto": [Color(.020, .19, .43), Color(.80, .81, .82), Color(.40, .02, .02)],
+	"npc_dmax": [Color(.030, .031, .034), Color(.80, .81, .82), Color(.28, .012, .014)], "npc_xuv": [Color(.80, .81, .82), Color(.34, .016, .02), Color(.55, .34, .03)], "npc_meteor": [Color(.026, .090, .215), Color(.016, .016, .018), Color(.33, .012, .015)], "npc_speed400": [Color(.50, .006, .012), Color(.018, .065, .20), Color(.02, .02, .022)], "npc_ntorq": [Color(.52, .010, .014), Color(.02, .07, .30), Color(.16, .17, .18)]}   # colours they are sold in
 # how each kind drives: 0 two-wheelers, 1 three-wheelers, 2 cars, 3 heavy.  sideways m/s, space wanted on each side, how far past the left and the right lane, steps when looking for a gap, headway in seconds, acceleration
 const WAY := [[2.6, .14, .9, 1.0, .6, .09, 4.5], [1.7, .20, .4, .6, .8, .18, 2.6], [1.9, .30, .1, .5, 1.1, .22, 3.4], [1.0, .40, 0.0, .2, 1.75, .30, 1.7]]
-const TOOT := {"auto": "h_auto", "bauto": "h_auto", "cbus": "h_bus", "gogo": "h_auto", "erick": "h_erick", "truck": "h_truck", "tanker": "h_truck", "container": "h_truck", "bus": "h_bus", "bike": "h_bike", "bike2": "h_bike", "scooter": "h_bike"}
+const TOOT := {"auto": "h_auto", "bauto": "h_auto", "cbus": "h_bus", "gogo": "h_auto", "erick": "h_erick", "truck": "h_truck", "tanker": "h_truck", "container": "h_truck", "bus": "h_bus", "bike": "h_bike", "bike2": "h_bike", "scooter": "h_bike", "npc_meteor": "h_bike", "npc_speed400": "h_bike", "npc_ntorq": "h_bike"}
 const SEATS := {"auto": [Vector3(0, .36, -.06), [Vector3(-.34, .36, .84), Vector3(.34, .36, .84), Vector3(0, .36, .82)]], "bauto": [Vector3(0, .36, -.06), [Vector3(-.34, .36, .84), Vector3(.34, .36, .84), Vector3(0, .36, .82)]], "gogo": [Vector3(0, .385, -.24), [Vector3(-.37, .37, .90), Vector3(.38, .37, .90), Vector3(0, .37, .88)]],
 	"magic": [Vector3(.34, .46, -1.0), [Vector3(-.36, .48, .30), Vector3(.36, .48, .30), Vector3(-.36, .48, 1.25), Vector3(0, .48, .28), Vector3(.36, .48, 1.25), Vector3(-.36, .46, -1.0), Vector3(0, .48, 1.27)]],
 	"erick": [Vector3(0, .40, -.44), [Vector3(-.24, .40, 1.04), Vector3(.24, .40, 1.04), Vector3(.22, .40, -.02), Vector3(-.22, .40, -.02)]]}   # driver, passengers; the last two of the e-rickshaw look backwards
 const SITS := ["m017", "f005", "m012", "f008", "m019", "m014"]; const DRVS := ["m012", "m014", "m017", "m019"]
 const Tumble := preload("res://tumble.gd")
-const WHO := {"bike": ["bike_m014", "bike_m017", "bike_m012", "bike_m019"], "scooter": ["scoot_m012", "scoot_f008", "scoot_m014"], "pill": ["pill_f005", "pill_m017", "pill_f008"]}   # in people.glb
+const WHO := {"bike": ["bike_m014", "bike_m017", "bike_m012", "bike_m019"], "scooter": ["scoot_m012", "scoot_f008", "scoot_m014"], "pill": ["pill_f005", "pill_m017", "pill_f008"], "npc_meteor": ["met_m017", "met_m014"], "npc_speed400": ["tri_m012", "tri_m014"], "npc_ntorq": ["nto_f008", "nto_m014"]}   # in people.glb and riders.glb
 const HELM := [Color(.03, .03, .035), Color(.03, .03, .035), Color(.45, .05, .05), Color(.62, .63, .65), Color(.10, .20, .45)]
 const MANY := 46
 const AHEAD := 430.0; const BEHIND := 235.0; const GONE := 90.0   # everybody lives this close to the player; on the other carriageway they leave soon after passing
@@ -37,7 +40,7 @@ func _ready() -> void:
 
 func make(k: String, i: int) -> Dictionary:   # one vehicle with its people
 	var q: Array = KIND[k]; var w: Array = WAY[q[4]]
-	var b := AnimatableBody3D.new(); b.sync_to_physics = false; b.collision_layer = 4; b.collision_mask = 0
+	var b := AnimatableBody3D.new(); b.sync_to_physics = false; b.collision_layer = 12; b.collision_mask = 0   # 8: what can block the view, see glass.gd
 	var c := CollisionShape3D.new(); c.shape = BoxShape3D.new(); c.shape.size = Vector3(q[2], q[3], q[1]); c.position.y = q[3] / 2 + .1; b.add_child(c)
 	var m: Node3D = main.models.get_node("bike" if k == "bike2" else k).duplicate(); m.transform = Transform3D(); b.add_child(m)
 	var two: bool = q[4] == 0; var col: Color = main.PAINT[rng.randi() % main.PAINT.size()]
@@ -53,6 +56,7 @@ func make(k: String, i: int) -> Dictionary:   # one vehicle with its people
 	var livery: int = [0, 1, 0, 2, 1, 0, 1][rng.randi() % 7] if k == "gogo" else 0
 	if k == "gogo": col = main.GOGO[livery]
 	if two: col = [Color(.04, .04, .05), Color(.45, .04, .05), Color(.08, .14, .35), Color(.25, .26, .28), Color(.70, .71, .72), Color(.05, .20, .24)][rng.randi() % 6]
+	if OWN.has(k): col = OWN[k][l_at.get(k + "c", 0) % 3].linear_to_srgb(); l_at[k + "c"] = l_at.get(k + "c", 0) + 1
 	var ov := {"paint": main.car_paint(col.srgb_to_linear())}
 	if k == "tanker": ov.tankskin = skins(oil)
 	if livery: for q2 in ["gtrim", "gtop"]: ov[q2] = main.mats[q2 + str(livery)]
@@ -65,7 +69,8 @@ func make(k: String, i: int) -> Dictionary:   # one vehicle with its people
 	if q[4] == 3 and k != "cbus": main.fx_exhaust(b, Vector3(.9, .6, 4.4 if k == "truck" else 5.2))
 	var r := {"b": b, "k": "south" if i % 5 < 3 else "north", "t": k, "s": 0.0, "v": 0.0, "vm": q[0] * rng.randf_range(.85, 1.15), "len": q[1], "wd": q[2], "way": w, "kind": q[4],
 		"n": i, "l0": 0.0, "lw": 7.0, "l1": 0.0, "lw1": 7.0, "p": 0.0, "tp": 0.0, "hp": 0.0, "lv": 0.0, "off": 0.0, "fwd": 0.0, "want": 0.0, "hot": q[4] in [0, 2] and rng.randf() < .55, "home": 0.0, "nb": [], "fl": -NEVER, "fr": NEVER, "gap": 999.0, "gv": 0.0,
-		"out": false, "park": 0.0, "ang": 0.0, "pat": rng.randf_range(1, 4), "hn": 0, "ht": 0.0, "pit": rng.randf_range(.92, 1.09), "behind": false, "give": false, "w": m.find_children("*_w*", "MeshInstance3D", true, false), "rd": seat(b, k) if two else [], "drv": crew(b, k) if SEATS.has(k) else null, "f": {}}
+		"out": false, "park": 0.0, "ang": 0.0, "pat": rng.randf_range(1, 4), "hn": 0, "ht": 0.0, "pit": rng.randf_range(.92, 1.09), "behind": false, "give": false, "w": m.find_children("*_w*", "MeshInstance3D", true, false), "wr": .30 if two else .25 if q[4] == 1 else .4, "rd": seat(b, k) if two else [], "drv": crew(b, k) if SEATS.has(k) else null, "f": {}}
+	if OWN.has(k): r.wr = r.w[0].position.y
 	b.set_meta("veh", r); return r
 
 func skins(i: int) -> StandardMaterial3D:   # the tank in the colours of one of the oil companies
@@ -95,7 +100,7 @@ func mood(r: Dictionary) -> void:   # where on the road it likes to be, 0 = left
 
 func seat(b: Node3D, k: String) -> Array:   # who rides
 	var l := []
-	for w in ["scooter"] if k == "scooter" else ["bike", "pill"] if k == "bike2" else ["bike"]:
+	for w in [k] if k == "scooter" or k.begins_with("npc_") else ["bike", "pill"] if k == "bike2" else ["bike"]:
 		var n: String = WHO[w][l_at.get(w, 0) % WHO[w].size()]; l_at[w] = l_at.get(w, 0) + 1
 		l.append(person(b, n, Transform3D(), {"helmet": main.mat(HELM[rng.randi() % HELM.size()].srgb_to_linear(), .22)}, l_at[w] / WHO[w].size() % 2))
 	return l
@@ -245,7 +250,7 @@ func get_up(r: Dictionary) -> void:
 	if r.f.is_empty(): return
 	for m in r.f.who: m.back()
 	if r.f.get("over", false): r.b.visible = true
-	r.f = {}; r.b.collision_layer = 4
+	r.f = {}; r.b.collision_layer = 12
 
 func slide(r: Dictionary, dt: float) -> void:   # a fallen two-wheeler and its people
 	var f: Dictionary = r.f; var b: Node3D = r.b; var c: Node3D = main.car; f.t += dt
@@ -412,7 +417,7 @@ func ambulance(dt: float, ps: Dictionary) -> void:   # comes from behind or on t
 	var k: String = me.k if rng.randf() < .7 else "north" if me.k == "south" else "south"; var t: float = ps[k] - (rng.randf_range(170, 210) if k == me.k else 330.0); amb_in = 2.0
 	if t < 20 or t > main.routes[k].size() * main.step - 500 or v.any(func(o): return o.k == k and absf(o.s - t) < 11): return
 	amb.k = k; amb.s = t; amb.v = 20.0; amb.hp = .86; amb.p = .86; amb.tp = .86; amb.lv = 0.0; amb.nb = []; amb.gap = 999.0; amb.gv = 0.0; amb.out = false; amb.park = 0.0; amb.behind = false; amb.fl = -NEVER; amb.fr = NEVER; amb.home = 9.0; measure(amb, 1); put(amb); amb.want = amb.off
-	v.append(amb); amb.b.visible = true; amb.b.collision_layer = 4; amb.b.reset_physics_interpolation(); sirens.v = -29.0 + main.car.LOUD; place_horn(sirens); sirens.l.play(); sirens.r.play()
+	v.append(amb); amb.b.visible = true; amb.b.collision_layer = 12; amb.b.reset_physics_interpolation(); sirens.v = -29.0 + main.car.LOUD; place_horn(sirens); sirens.l.play(); sirens.r.play()
 
 func top(r: Dictionary) -> float:   # those in a hurry will not stay behind the player
 	return clampf(me.v + 5, r.vm, 30) if r.hot and me.k == r.k and r.s < me.s + 25 and r.s > me.s - 260 and me.v > 4 else r.vm
@@ -477,7 +482,7 @@ func _physics_process(tick_: float) -> void:
 		if r.out: r.out = r.p < p0 or r.p > p1; p0 = minf(p0, r.p); p1 = maxf(p1, r.p)   # comes back from the verge, where it ended up after a crash
 		r.p = clampf(r.p + r.lv * dt / wide, p0, p1)
 		if away < NEAR + 5:
-			for w in r.w: w.rotate_object_local(Vector3.RIGHT, -r.v * dt / (.30 if r.kind == 0 else .25 if r.kind == 1 else .4))
+			for w in r.w: w.rotate_object_local(Vector3.RIGHT, -r.v * dt / r.wr)
 		var n: float = main.routes[r.k].size() * main.step; var d: float = r.s - ps[r.k]; var jump := false
 		if r.k == me.k and r.s > me.s + 6 and r.behind: passed += 1
 		r.behind = r.k == me.k and (r.s < me.s - 3 or r.behind and r.s <= me.s + 6) and absf(r.s - me.s) < 90

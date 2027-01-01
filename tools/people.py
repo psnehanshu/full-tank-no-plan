@@ -1,7 +1,7 @@
 """The people on the two-wheelers, made from Microsoft's Rocketbox avatars (MIT licence, see game/assets/people-LICENSE.txt):
 seated, hands on the grips, with helmets, and a small skeleton so they can fall off.
 usage: people.py <Microsoft-Rocketbox/Assets/Avatars/Adults> <out dir> [kinds]   -> people.glb, people.png, people_n.png
-All but the riders of the Speed 400 and the Ntorq; those are made with the kinds "tri nto" in another directory and saved as assets/more/riders.glb
+All but the riders of the Speed 400 and the Ntorq and those of the same bikes in the traffic; those are made with the kinds "met tri nto" in another directory and saved as assets/more/riders.glb
 Written with y forward, x right, z up."""
 import bpy,bmesh,sys,math,colorsys,numpy as np
 from mathutils import Vector
@@ -176,13 +176,14 @@ def shell(full):
     return np.array(V),F,M
 bpy.ops.wm.read_factory_settings(use_empty=True);SC=bpy.context.scene.collection;MT={n:bpy.data.materials.new(n) for n in('people','helmet','glass','dark')};LIST=list(MT)
 AVS={c:avatar(c) for c in CELL};LOW={c:avatar(c,.34) for c in CELL};FAR={c:avatar(c,.15) for c in CELL};SH={True:shell(True),False:shell(False)}
-KI=(('met',(('m014',True),)),('tri',(('m014',True),)),('nto',(('m014',True),)),('bike',(('m014',False),('m017',True),('m012',False),('m019',True))),('scoot',(('m012',False),('f008',False),('m014',True))),('pill',(('f005',False),('m017',False),('f008',True))),
+KI=(('met',(('m014',True),('m017',True))),('tri',(('m014',True),('m012',True))),('nto',(('m014',True),('f008',True))),('bike',(('m014',False),('m017',True),('m012',False),('m019',True))),('scoot',(('m012',False),('f008',False),('m014',True))),('pill',(('f005',False),('m017',False),('f008',True))),
                ('drv',(('m014',None),('m017',None),('m012',None),('m019',None))),('sit',(('m017',None),('f005',None),('m012',None),('f008',None),('m019',None),('m014',None))),
                ('walk',tuple((c,None) for c in CELL)),('ppl',tuple((c,None) for c in CELL)))   # None: no helmet; drv and sit belong in three-wheelers
 for kind,cs in KI:
     if kind not in KINDS if KINDS else kind in('tri','nto'):continue   # the riders of the later bikes go into a file of their own
     for c,full in cs:
-        a=(FAR if kind=='ppl' else LOW if full is None else AVS)[c];a=heavy(a,34) if kind in('met','tri','nto') else a;V,hd,RH,J=pose(a,POSE[kind] if kind in POSE else upright(a,CELL.index(c) if kind=='ppl' else 0));hc=a['hc'];i0=CELL.index(c);cx,cy=i0%4*512,i0//4*768;keep=[]
+        if kind=='met' and (c=='m014')==bool(KINDS):continue   # the player's own rider is in people.glb, the other one with the later riders
+        a=(FAR if kind=='ppl' else LOW if full is None else AVS)[c];a=heavy(a,34) if kind in('met','tri','nto') and c=='m014' else a;V,hd,RH,J=pose(a,POSE[kind] if kind in POSE else upright(a,CELL.index(c) if kind=='ppl' else 0));hc=a['hc'];i0=CELL.index(c);cx,cy=i0%4*512,i0//4*768;keep=[]
         d=(a['V']-hc);el=np.degrees(np.arctan2(d[:,2],np.hypot(d[:,0],d[:,1])));az=np.degrees(np.arctan2(d[:,0],d[:,1]));near=np.linalg.norm(d,axis=1)<.21
         inside=near&((el>-30) if full else ((el>-24)&((np.abs(az)>62)|(el>16))))   # what the helmet hides
         if full is None:inside[:]=False

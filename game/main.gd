@@ -11,7 +11,7 @@ var car: Node3D
 var fx: Node3D
 var stream: Node3D; var way = preload("res://way.gd").new()   # where one may drive
 var herd = preload("res://herd.gd").new()   # trees, parked vehicles, people standing about
-var paan: Node3D; var roadside: Node3D; var service: Node3D; var walkers: Node3D; var shove: Node3D; var bang: Node
+var paan: Node3D; var roadside: Node3D; var service: Node3D; var walkers: Node3D; var shove: Node3D; var glass; var bang: Node
 var warm: Node3D         # still preparing behind the loading page
 var mats := {}; var meshes := {}
 const START := -73.2     # Amingaon, just before the flyover
@@ -36,6 +36,8 @@ func _ready() -> void:
 	data.marks = {"south": [s_of("south", START), s_of("south", FINISH)], "north": [s_of("north", FINISH), s_of("north", FAR_END)]}
 	models = load("res://assets/models.glb").instantiate(); var more: Node = load("res://assets/more/more.glb").instantiate()
 	for c in more.get_children(): c.owner = null; more.remove_child(c); models.add_child(c)
+	more.free(); more = load("res://assets/more/npc.glb").instantiate()   # light copies of the player's vehicles, see tools/npc.py
+	for c in more.get_children(): c.owner = null; more.remove_child(c); models.add_child(c)
 	more.free()
 	people = load("res://assets/people.glb").instantiate()
 	for who in ["riders", "bystanders"]:
@@ -51,6 +53,7 @@ func _ready() -> void:
 	roadside = preload("res://roadside.gd").new(); roadside.main = self; add_child(roadside)
 	paan = preload("res://paan.gd").new(); paan.main = self; add_child(paan)
 	fx = preload("res://fx.gd").new(); fx.main = self; fx.car = car; add_child(fx)
+	glass = preload("res://glass.gd").new(); glass.main = self; glass.car = car; add_child(glass)
 	var h := preload("res://hud.gd").new(); h.main = self; h.car = car; add_child(h)
 	if OS.has_feature("web"): warm = preload("res://warm.gd").new(); warm.main = self; add_child(warm); warm.run()
 	for a in OS.get_cmdline_user_args():
@@ -241,7 +244,7 @@ func wires(to: Node3D, list: Array) -> void:   # sagging cables from pole to pol
 					var t := k / 7.0; var n: Vector3 = a.lerp(b, t) + o - Vector3.UP * w[2] * 4 * t * (1 - t); v.append(q); v.append(n); q = n
 		if v.is_empty(): continue
 		var ar := []; ar.resize(Mesh.ARRAY_MAX); ar[Mesh.ARRAY_VERTEX] = v; var me := ArrayMesh.new(); me.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, ar); me.surface_set_material(0, wire_mat)
-		var o := MeshInstance3D.new(); o.mesh = me; o.visibility_range_end = 420; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; o.layers = 2; to.add_child(o)
+		var o := MeshInstance3D.new(); o.name = "wires"; o.mesh = me; o.visibility_range_end = 420; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; o.layers = 2; to.add_child(o)
 
 const LIVE := ["paint", "glass", "clear"]   # keep their own material close by
 var pal := {}; var pal_mat: StandardMaterial3D   # plain colours share one material with a tiny picture of them all: one draw call instead of ten
@@ -280,7 +283,7 @@ const PARK := [["hatch", Vector3(1.75, 1.5, 3.9)], ["bikep", Vector3(.7, 1.1, 1.
 func parked(to: Node3D, list: Array, still := []) -> void:   # each: x, y, z, yaw, kind, colour
 	if list.is_empty(): return
 	var i := 0
-	var body := StaticBody3D.new(); body.collision_layer = 4; body.collision_mask = 0; to.add_child(body)
+	var body := StaticBody3D.new(); body.collision_layer = 12; body.collision_mask = 0; to.add_child(body)
 	for a in list:
 		var k := int(a[4])
 		if k == 4: k = [10, 12, 10, 12, 12, 10, 12, 10, 12, 4][absi(int(a[0] * 7.3 + a[2] * 2.1)) % 10]   # the electric GoGo and the black petrol auto, few green CNG ones
