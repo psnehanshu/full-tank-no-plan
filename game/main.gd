@@ -196,11 +196,12 @@ func dress(w: Node) -> void:   # materials, collisions, draw distances for a fre
 	skin(w)
 	for c in w.find_children("*", "CollisionShape3D", true, false):
 		if c.shape is ConcavePolygonShape3D: c.shape.backface_collision = true
+		if String(c.get_parent().name).left(2) == "xw" or String(c.get_parent().get_parent().name).left(2) == "fc": c.get_parent().collision_layer = 4   # railings stop the body of a car, but its wheels do not climb them
 	for m in w.find_children("*", "MeshInstance3D", true, false):
 		var n := String(m.name); var a := n.left(2)
 		if a == "bl": m.visibility_range_end = 1500 if n.ends_with("f") else 1700
 		elif n.begins_with("side"): m.visibility_range_end = 1000
-		elif a in ["kb", "fc", "dk"]: m.visibility_range_end = 900
+		elif a in ["kb", "fc", "fq", "dk"]: m.visibility_range_end = 900
 		if a in ["hw", "rp", "sv", "vg", "dk", "si", "te"]: m.layers = 2   # not drawn in the reflection
 		if a in ["dk", "fa", "te", "wa"]: m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 

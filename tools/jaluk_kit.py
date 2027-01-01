@@ -71,8 +71,9 @@ class Kit:
                 for u in(.16,-.16):s.g.boxm(s.g.get('fc',y.k,'plain'),[*w.p,zz+h*.52+u],(.05,.22,.22),w.yaw+.0,(.62,.48,.16))
     def pales(s,e,a,b,o,h0,h1,gap=.34,c=WHITE,th=.035,rails=(.25,.75),post=0.):   # single upright bars
         q=s[e]
-        for i,k in enumerate(q.walk(a,b,gap)):x=q.at(0,o,k=k);z=float(np.interp(k,q.key,q.z));p=post and i%int(post/gap)==0;s.g.boxm(s.g.get('fc',x.k,'plain'),[*x.p,z+(h0+h1)/2+.05*p],(th*(2.4 if p else 1),th*(2.4 if p else 1),h1-h0+.1*p),x.yaw,c)
-        for f in rails:s.bar(e,a,b,o,h0+(h1-h0)*f-.02,h0+(h1-h0)*f+.02,.03,'plain',c,'fc')
+        for i,k in enumerate(q.walk(a,b,gap)):x=q.at(0,o,k=k);z=float(np.interp(k,q.key,q.z));p=post and i%int(post/gap)==0;s.g.boxm(s.g.get('fq',x.k,'plain'),[*x.p,z+(h0+h1)/2+.05*p],(th*(2.4 if p else 1),th*(2.4 if p else 1),h1-h0+.1*p),x.yaw,c)
+        for f in rails:s.bar(e,a,b,o,h0+(h1-h0)*f-.02,h0+(h1-h0)*f+.02,.03,'plain',c,'fq')
+        x=q.c+q.dr*o;s.g.rib(q.P,'xw','plain',x,q.z+h0,x,q.z+h1,q.rng(a,b),c=(1,1,1),step=1)   # one plain wall for collisions instead of hundreds of bars
     def chain(s,e,a,b,o,h0,h1,c=(.15,.16,.15)):
         q=s[e];x=q.c+q.dr*o;s.g.rib(q.P,'fw','mesh',x,q.z+h0,x,q.z+h1,q.rng(a,b),(0,2.6),.8,c,1)
         for k in q.walk(a,b,2.8):y=q.at(0,o,k=k);z=float(np.interp(k,q.key,q.z));s.g.boxm(s.g.get('fc',y.k,'plain'),[*y.p,z+(h0+h1)/2+.1],(.09,.09,h1-h0+.3),y.yaw,BLACK)

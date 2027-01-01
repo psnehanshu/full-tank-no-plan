@@ -438,7 +438,7 @@ def heap(p,z,k,sc,seed):   # dug earth
 for n_,(a,s_,sc) in enumerate(N.HEAPS):i=int(np.searchsorted(sta,a));o={'L':ED[1][i]+3.2,'R':-(ED[-1][i]+3.2),'M':c0[i]}[s_];heap(H.X[i]+H.L[i]*o,hz[i],i//CH,sc,n_)
 def along(X,step,sm=2):P=shapely.LineString(X);X=shapely.get_coordinates(shapely.line_interpolate_point(P,np.linspace(0,P.length,max(8,int(P.length/step)))));P=Path(np.c_[g1(X[:,0],sm),g1(X[:,1],sm)]);P.sec=np.minimum(KT.query(P.X)[1]//CH,NS-1);return P
 G=dict(globals());LM.railways(G);LM.build(G);junctions.dress(junctions.NSp(**G),JN)
-for (ob,k),m in list(OB.items()):emit(f"{ob}_{k}{'-col' if ob in('hw','sv','sw','rl','vg','lm','lw','fw') or ob[:2]=='rp' else ''}",m,True,k)
+for (ob,k),m in list(OB.items()):emit(f"{ob}_{k}{'-col' if ob in('hw','sv','sw','rl','vg','lm','lw','fw','fc') or ob[:2]=='rp' else '-colonly' if ob=='xw' else ''}",m,True,k)
 # ---------- all other roads, draped over the ground
 side={}
 MORE=[];junctions.ways(junctions.NSp(**G),JN,strip,side,Me,MORE);way.dump(OB,MORE,OUT)

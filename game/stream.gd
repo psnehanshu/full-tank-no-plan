@@ -77,7 +77,7 @@ func props(k: int) -> void:
 	jobs.append(func wires(): main.wires(e.node, j.wires)); jobs.append(func parked(): main.parked(e.node, j.park)); e.todo.append_array(jobs)
 
 func group(n: Node3D, m: Array, b: PackedFloat32Array) -> void:   # m: name, first float, count, floats per instance
-	var nm: String = m[0]; var buf := b.slice(int(m[1]), int(m[1] + m[2] * m[3]))
+	var nm: String = m[0]; var buf := b.slice(int(m[1]), int(m[1] + m[2] * m[3])); posts(n, nm, buf, int(m[3]))
 	if nm.begins_with("tree"):
 		multi(n, nm, buf, int(m[2]), 210).layers = 64; var f := multi(n, nm + "far", buf, int(m[2]), 500 if nm == "tree2" else 1300, 210); f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var r := MultiMeshInstance3D.new(); r.multimesh = f.multimesh; r.layers = 128; r.visibility_range_end = 240; r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(r)   # the rear-view mirror makes do with the simple ones
@@ -89,6 +89,18 @@ func group(n: Node3D, m: Array, b: PackedFloat32Array) -> void:   # m: name, fir
 		var q := {"mm": o.multimesh, "at": at, "mid": mid}; main.walkers.crowd.append(q); n.tree_exiting.connect(func(): main.walkers.crowd.erase(q))
 	if nm in ["stub", "wpost", "sprig", "shrub", "tuft"]: o.layers = 2
 	if nm in ["stub", "sprig", "tuft", "tstub"]: o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+const POST := {"lamp": .16, "lamp1": .14, "lamp1s": .12, "mast": .2, "pole": .14, "tree": .2, "palm": .17, "post": .1}
+func posts(n: Node3D, nm: String, b: PackedFloat32Array, w: int) -> void:   # lamps, poles and trunks beside the road that a car can run into
+	var r: float = 0.0
+	for q in POST: if nm == q or q in ["tree", "palm"] and nm.begins_with(q): r = POST[q]
+	if r == 0: return
+	var body: StaticBody3D
+	for i in range(0, b.size(), w):   # rows of the transform: the last number of each is the place
+		var p := Vector3(b[i + 3], b[i + 7], b[i + 11]); var d: float = main.way.at(p + Vector3.UP * .3)
+		if d > -.15 or d < -6: continue
+		if not body: body = StaticBody3D.new(); body.collision_layer = 4; body.collision_mask = 0; n.add_child(body)
+		var c := CollisionShape3D.new(); c.shape = CylinderShape3D.new(); c.shape.radius = r * clampf(Vector3(b[i], b[i + 4], b[i + 8]).length(), .6, 1.4); c.shape.height = 3.0; c.position = p + Vector3.UP * 1.5; body.add_child(c)
 
 func multi(n: Node3D, nm: String, buf: PackedFloat32Array, c: int, vis: float, from := 0.0) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = main.mesh_of(nm); mm.instance_count = c; mm.buffer = buf

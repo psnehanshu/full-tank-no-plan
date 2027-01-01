@@ -216,12 +216,13 @@ func ground(f: Vector3, r: Vector3, dt: float) -> Array:
 		for j in 4: tilt[j] = clampf(h[j] - gy, -1.2, 1.2)
 	return [h, gy]
 
-# The car stays on the tarmac: where a corner comes over the edge it is led along it, like a wheel along a kerb.
+# The car stays near the road: 10 ft beside the tarmac are free, also across a divider with nothing on it. Further out it is led along, like a wheel along a kerb.
+const OUT := 3.9   # metres from the tarmac to the outermost corner: the middle of the car is then 10 ft out
 var lost := 0.0; var kept := 0   # for how long it has been off the road; how often it was held back
 func _keep(dt: float) -> void:
 	var p := global_position; var f := Vector3(-sin(yaw), 0, -cos(yaw)); var r := Vector3(cos(yaw), 0, -sin(yaw)); var v := f * speed + r * slip; var held_ := false
 	for o: Vector3 in [f * (half.y - .1) + r * (half.x - .1), f * (half.y - .1) - r * (half.x - .1), -f * (half.y - .1) + r * (half.x - .1), -f * (half.y - .1) - r * (half.x - .1)]:
-		var d: float = main.way.at(p + o)
+		var d: float = main.way.at(p + o) + OUT
 		if d >= 0: continue
 		var n: Vector3 = main.way.inward(p + o)
 		if n == Vector3.ZERO: continue
@@ -230,7 +231,7 @@ func _keep(dt: float) -> void:
 			v += n * into; var way_ := v.normalized(); var go := f * signf(speed)
 			if v.length() > 1.0 and go.dot(way_) > .5: yaw = wrapf(yaw + clampf(go.signed_angle_to(way_, Vector3.UP), -2.2 * dt, 2.2 * dt), -PI, PI)   # turns along the edge
 	if held_: kept += 1; speed = v.dot(f); slip = v.dot(r); global_position = Vector3(p.x, global_position.y, p.z)
-	lost = lost + dt if main.way.at(p) < -1.2 and grounded and not held else 0.0
+	lost = lost + dt if main.way.at(p) < -OUT - 1.2 and grounded and not held else 0.0
 	if lost > .8: lost = 0.0; rescue()
 
 func sunk() -> float:   # height of a surface that cuts through the car, or of a road just above it: there it belongs

@@ -3,7 +3,7 @@ Every part of the world build leaves its road surfaces behind (dump); when all a
 Two layers where roads cross: 0 = on the ground, 1 = raised; on a ramp both hold for a while, so that one can change over."""
 import os,struct,zlib,numpy as np,shapely
 from multiprocessing import Pool
-TILE=64;R=5.;UNIT=.04;LOW=2.2;HIGH=1.2      # metres, reach of the stored distance, its step, heights above the ground that count as low and as high
+TILE=64;R=8.;UNIT=.064;LOW=2.2;HIGH=1.2      # metres, reach of the stored distance, its step, heights above the ground that count as low and as high
 ROAD=('road','road2','road3','roadt','side')
 def faces(m):
     v=np.vstack(m.v);f=np.vstack(m.f);t=v[f];n=np.cross(t[:,1]-t[:,0],t[:,2]-t[:,0]);l=np.linalg.norm(n,axis=1);return t[(l>2e-3)&(np.abs(n[:,2])>.7*l)]
@@ -19,7 +19,7 @@ G={}
 def tiles(k):
     T=G['T'];tree=G['tree'];n=0;buf=[];tot=[0,0]
     for i,j in G['own'][k]:
-        x0,y0=i*TILE,j*TILE;q=tree.query(shapely.box(x0-9,y0-9,x0+TILE+9,y0+TILE+9))
+        x0,y0=i*TILE,j*TILE;q=tree.query(shapely.box(x0-11,y0-11,x0+TILE+11,y0+TILE+11))
         if not len(q):continue
         t=T[q];c=t[:,:,2]-G['samp'](*t[:,:,:2].reshape(-1,2).T).reshape(-1,3);X,Y=np.meshgrid(np.arange(-2,TILE+3)+x0,np.arange(-2,TILE+3)+y0)
         ref=np.round(G['samp'](*(a.ravel() for a in np.meshgrid(x0+np.arange(5)*16.,y0+np.arange(5)*16.)))/.02).astype('<i2')
@@ -30,12 +30,12 @@ def tiles(k):
             if P.is_empty:continue
             p=shapely.points(X.ravel(),Y.ravel());shapely.prepare(P);e=P.boundary;shapely.prepare(e);d=np.minimum(shapely.distance(e,p),R+1)*np.where(shapely.contains_xy(P,X.ravel(),Y.ravel()),1,-1);d=d.reshape(X.shape)
             w=np.array([.25,.5,.25]);d=np.apply_along_axis(np.convolve,0,d,w,'same');d=np.apply_along_axis(np.convolve,1,d,w,'same')[2:-2,2:-2]
-            if d.max()<-.2:continue
+            if d.max()<-R+.2:continue
             a=np.clip(np.round(d/UNIT),-125,125).astype(np.int8);buf.append(struct.pack('<hhh',i,j,lay)+ref.tobytes()+a.tobytes());tot[lay]+=1
     b=b''.join(buf);open(f"{G['out']}/s{k:02d}r.bin",'wb').write(struct.pack('<I',len(b))+zlib.compress(b,9));return k,tot,os.path.getsize(f"{G['out']}/s{k:02d}r.bin")
 def make(out,samp,owner,only=None):
     fs=sorted(f for f in os.listdir(out+'/way') if f[0]=='r');T=np.vstack([np.load(f'{out}/way/{f}') for f in fs]).astype(float);P=shapely.polygons(T[:,:,:2]);P=np.where(shapely.is_valid(P),P,shapely.buffer(P,0))
-    a=np.floor(T[:,:,:2].min(1)/TILE-.05).astype(int);b=np.floor(T[:,:,:2].max(1)/TILE+.05).astype(int);S=set()
+    a=np.floor(T[:,:,:2].min(1)/TILE-.12).astype(int);b=np.floor(T[:,:,:2].max(1)/TILE+.12).astype(int);S=set()
     for (i0,j0),(i1,j1) in zip(a,b):S|={(i,j) for i in range(i0,i1+1) for j in range(j0,j1+1)}
     S=sorted(S);k=owner(np.array(S)*TILE+TILE/2.);own={}
     for s,q in zip(S,k):own.setdefault(int(q),[]).append(s)
