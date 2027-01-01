@@ -136,7 +136,7 @@ func restart() -> void:
 func place(k: String, s: float) -> void:
 	var d: Vector3 = main.dir_at(k, int(s / main.step)); yaw = atan2(-d.x, -d.z); cam_yaw = yaw; cam_w = 0
 	lane_now = main.lane(k, s, 0); global_position = main.at(k, s, lane_now) + Vector3.UP * .1; near_route = k
-	if rider: rider.up()
+	if rider: rider.ready()
 	speed = 0; slip = 0; vy = 0; grounded = true; top_y = global_position.y; tilt.fill(0.0); lane = 0; rotation = Vector3(0, yaw, 0); reset_physics_interpolation()
 	if traffic: traffic.arrive()
 
@@ -253,8 +253,7 @@ func _physics_process(dt: float) -> void:
 			gas = clampf((lim - speed) * .5, -1, 1)
 			if lim < .5 and speed < .5: gas = 0
 		if not finished: time += dt
-	if rider and rider.fell > 0:   # lying on the road
-		rider.lie(dt, gas > 0); gas = 0; st = 0; hb = false; var go := Vector2(speed, slip).move_toward(Vector2.ZERO, 7.5 * dt); speed = go.x; slip = go.y; yaw = wrapf(yaw + rider.spin * dt * minf(1, go.length()), -PI, PI)
+	if rider and rider.halt > 0: rider.halt -= dt; gas = 0; st = 0; speed = 0; slip = 0   # stopped by a crash
 	# engine, brakes, drag
 	var top: float = spec.top
 	if grounded:
@@ -277,16 +276,16 @@ func _physics_process(dt: float) -> void:
 	if gy == -INF: rescue(); return
 	# flat move with wall slides
 	rotation = Vector3(0, yaw, 0)
-	var mv := (f * speed + r * slip) * dt; var y0 := global_position.y; var thrown := []
+	var mv := (f * speed + r * slip) * dt; var y0 := global_position.y; var thud := false
 	for i in 3:
 		var c := move_and_collide(mv)
 		if c == null: break
 		var nn := c.get_normal(); nn.y = 0
 		if nn.length() < .3: break
 		nn = nn.normalized(); var v := f * speed + r * slip; var into := -v.dot(nn)
-		if rider and rider.fell <= 0:   # too hard for two wheels, compared with the speed of what it ran into
+		if rider:   # a crash, compared with the speed of what it ran into, stops two wheels for good
 			var o: Node = c.get_collider(); var ov: Vector3 = -o.global_transform.basis.z * o.get_meta("veh").v if o.has_meta("veh") else Vector3.ZERO
-			if (ov - v).dot(nn) > 7.0: thrown = [v, nn]
+			if (ov - v).dot(nn) > 4.5: thud = true
 		if into > 0 and c.get_collider().has_meta("veh") and c.get_collider().get_meta("veh").rd:   # a two-wheeler is knocked over, the car goes on
 			traffic.bump(c.get_collider(), 0, v); hits += 1; _crash(into + 2.5); speed *= .84; slip *= .84; mv = c.get_remainder(); continue
 		if into > 0:
@@ -295,7 +294,7 @@ func _physics_process(dt: float) -> void:
 			_crash(into)
 			if c.get_collider().has_meta("veh"): traffic.bump(c.get_collider(), 2.5, v)
 		mv = c.get_remainder().slide(nn)
-	if thrown: rider.fall(thrown[0], thrown[1])
+	if thud: speed = 0; slip = 0; rider.stop()
 	# vertical
 	var y := maxf(global_position.y, y0)   # bumping into something may push the car aside or up, never into the ground
 	var flew := not grounded
@@ -322,7 +321,7 @@ func _physics_process(dt: float) -> void:
 		pitch = lerpf(pitch, a, q); roll = lerpf(roll, atan2((h[1] + h[3] - h[0] - h[2]) / 2, tw * 2), q)
 	drop = move_toward(drop, 0, dt * .9); model.position.y = drop
 	if rider:   # stands upright whatever the ground under it does, and leans by itself
-		rider.pose(ang, yr if grounded else 0.0, dt); model.rotation = Vector3(pitch + clampf(-gas, -1, 1) * -.02, 0, rider.roll()); model.position.y += .05 * rider.tilt
+		rider.pose(ang, yr if grounded else 0.0, dt); model.rotation = Vector3(pitch + clampf(-gas, -1, 1) * -.02, 0, rider.lean)
 		for w in wheels: w.rotation.x -= speed * dt / wheel_r
 	else:
 		model.rotation = Vector3(pitch + clampf(-gas, -1, 1) * -.012, 0, roll + clampf(yr * speed * .004, -.05, .05) * -1)
@@ -341,21 +340,20 @@ func _physics_process(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	_horn(dt)
-	if rider and rider.tum: rider.tum.draw(Engine.get_physics_interpolation_fraction())
 	var t := get_global_transform_interpolated(); var p := t.origin
 	# The camera swings after the tail like something on a soft spring: it starts late, catches up and settles without overshooting
 	var late := clampf(wrapf(cam_yaw - yaw, -PI, PI), -LAZY_MAX, LAZY_MAX); var om := 2.0 / LAZY; var od := om * dt; var ease_ := 1.0 / (1 + od + .48 * od * od + .235 * od * od * od); var pull := (cam_w + om * late) * dt
 	cam_w = (cam_w - om * pull) * ease_; cam_yaw = wrapf(yaw + (late + pull) * ease_, -PI, PI)
 	var f := Vector3(-sin(cam_yaw), 0, -cos(cam_yaw)); var f0 := Vector3(-sin(yaw), 0, -cos(yaw)); var k := clampf(speed / 40, 0, 1)
 	var far := 1 + maxf(0, long_ - 2.05) * .20 - maxf(0, 2.0 - long_) * .10   # a long car is seen from further away
-	if rider: far = .76; rider.headless(cam_mode == 2 and rider.fell <= 0)
+	if rider: far = .76; rider.headless(cam_mode == 2)
 	model.visible = cam_mode != 2 or rider != null
-	if cam_mode == 2 and rider and rider.fell <= 0:   # through the rider's eyes, hands and handlebar in view
-		var e: Transform3D = model.get_global_transform_interpolated() * rider.seen(); cam.global_position = e.origin; cam.look_at(e.origin + f0 * 10 + Vector3.UP * (tan(pitch) * 10 - 2.3), Vector3.UP.rotated(-f0, -rider.roll() * .55))
-	elif cam_mode == 2 and not rider: cam.global_position = p + Vector3.UP * (tall - .22) + f0 * (wb * .57); cam.look_at(cam.global_position + f0 * 10 + Vector3.UP * (tan(pitch) * 10 - .3))
+	if cam_mode == 2 and rider:   # through the rider's eyes, hands and handlebar in view
+		var e: Transform3D = model.get_global_transform_interpolated() * rider.seen(); cam.global_position = e.origin; cam.look_at(e.origin + f0 * 10 + Vector3.UP * (tan(pitch) * 10 - 2.3), Vector3.UP.rotated(-f0, -rider.lean * .55))
+	elif cam_mode == 2: cam.global_position = p + Vector3.UP * (tall - .22) + f0 * (wb * .57); cam.look_at(cam.global_position + f0 * 10 + Vector3.UP * (tan(pitch) * 10 - .3))
 	else:
-		var dd := ((5.6 if cam_mode != 1 else 10.5) + k * 1.2) * far
-		cam.global_position = p - f * dd + Vector3.UP * ((2.15 if cam_mode != 1 else 4.4) + (tall - 1.45) * .8 - tan(pitch) * dd * .8); cam.look_at(p + Vector3.UP * 1.15 + f * 3)
+		var dd := ((5.6 if cam_mode == 0 else 10.5) + k * 1.2) * far
+		cam.global_position = p - f * dd + Vector3.UP * ((2.15 if cam_mode == 0 else 4.4) + (tall - 1.45) * .8 - tan(pitch) * dd * .8); cam.look_at(p + Vector3.UP * 1.15 + f * 3)
 	cam.fov = lerpf(66, 80, k)
 	if not started: show_t += dt; glide = 1.0
 	elif glide > 0: glide = maxf(0, glide - dt / 1.1)

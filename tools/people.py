@@ -122,7 +122,7 @@ def shell(full):
         ca,sa,ce,se=math.cos(a),math.sin(a),math.cos(e),math.sin(e);x,y,z=sa*ce,ca*ce,se;n=2.35;q=(abs(x/.128)**n+abs(y/(.158 if y>0 else .150))**n+abs(z/(.137 if z>0 else .165))**n)**(-1/n)+k;p=A(x*q,y*q,z*q)
         if full and e<0:p[1]+=.030*max(0,ca)**2*min(1,-e/.45);p[0]*=1-.10*min(1,-e/.8)*max(0,ca)   # chin bar
         return p
-    def add(ks,m):F.append(ks);M.append(m)
+    def add(ks,m):F.append(ks[::-1]);M.append(m)   # listed as seen from inside
     def grid(rows,cols,k,m,flip=False):
         o=len(V);V.extend(pt(a,e,k) for e in rows for a in cols);n=len(cols)
         for i in range(len(rows)-1):

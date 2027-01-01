@@ -8,7 +8,6 @@ var node: Node3D; var sk: Skeleton3D; var home: Node; var stay: Transform3D; var
 var rest := PackedVector3Array(); var len_ := PackedFloat32Array(); var bone := {}; var bind := {}; var age := 0.0; var still := 0.0; var space: PhysicsDirectSpaceState3D; var ray := PhysicsRayQueryParameters3D.new()
 
 var off := 1.0   # the side of the car they come off
-var own := false   # the player's own rider: nothing to be pushed away by
 func start(n: Node3D, to: Node3D, low: Vector3, high: Vector3, side: float, dt: float) -> void:   # low, high: speed of the hips and of the head
 	off = side; node = n; home = n.get_parent(); stay = n.transform; sk = n.find_children("*", "Skeleton3D", true, false)[0]; space = to.get_world_3d().direct_space_state; ray.collision_mask = 1
 	for i in sk.get_bone_count(): bone[sk.get_bone_name(i)] = i; bind[sk.get_bone_name(i)] = sk.get_bone_global_rest(i)
@@ -60,7 +59,7 @@ func step(dt: float, car: Node3D, cv: Vector3) -> void:
 	var cx := car.global_transform; var inv := cx.affine_inverse()
 	for i in p.size():
 		var v := inv * p[i]; var w := v; var r: float = RAD[i]
-		if not own and absf(v.x) < 1.2 and absf(v.z) < 2.5 and v.y < 1.8:
+		if absf(v.x) < 1.2 and absf(v.z) < 2.5 and v.y < 1.8:
 			w = shove(w, car.half.x + r, .93 + r, -car.half.y - r, car.half.y + r)
 			if car.rider == null: w = shove(w, .70 + r, 1.50 + r, -.75, 1.45)
 			if w.y > v.y: p[i] = cx * w; o[i].y = p[i].y; o[i] -= cx.basis.x * off * 7.0 * dt * dt   # on the bonnet or the roof: slides off
