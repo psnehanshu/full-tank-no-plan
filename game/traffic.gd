@@ -3,12 +3,13 @@ extends Node3D
 var main; var v := []; var rng := RandomNumberGenerator.new(); var tick := 0
 # speed m/s, length, width, height, kind of driver
 const KIND := {"auto": [12.0, 2.6, 1.35, 1.8, 1], "bauto": [12.0, 2.6, 1.35, 1.8, 1], "cbus": [14.0, 9.2, 2.5, 3.2, 3], "amb": [24.0, 5.3, 1.9, 2.4, 2], "gogo": [12.5, 2.9, 1.37, 1.85, 1], "erick": [7.5, 2.8, 1.1, 1.8, 1], "truck": [12.5, 8.6, 2.5, 3.0, 3], "tanker": [12.0, 8.8, 2.5, 3.4, 3], "container": [12.5, 8.8, 2.5, 3.9, 3], "bus": [14.5, 10.2, 2.5, 3.1, 3], "sedan": [18.5, 4.4, 1.8, 1.5, 2], "hatch": [17.5, 3.9, 1.75, 1.5, 2],
-	"van": [16.5, 5.1, 1.8, 2.1, 2], "pickup": [15.5, 4.7, 1.75, 1.9, 2], "bike": [17.0, 2.0, .8, 1.7, 0], "bike2": [15.0, 2.0, .8, 1.7, 0], "scooter": [14.0, 1.9, .8, 1.7, 0]}
-const MIX := ["bike", "gogo", "hatch", "bike2", "erick", "sedan", "bauto", "scooter", "bauto", "truck", "bike", "gogo", "sedan", "cbus", "hatch", "bike", "gogo", "van", "erick", "scooter", "hatch", "gogo", "container", "bike", "sedan", "bauto", "bike2", "auto", "pickup", "gogo", "cbus", "bus", "bauto", "tanker"]
+	"magic": [14.5, 3.8, 1.5, 1.9, 2], "van": [16.5, 5.1, 1.8, 2.1, 2], "pickup": [15.5, 4.7, 1.75, 1.9, 2], "bike": [17.0, 2.0, .8, 1.7, 0], "bike2": [15.0, 2.0, .8, 1.7, 0], "scooter": [14.0, 1.9, .8, 1.7, 0]}
+const MIX := ["bike", "gogo", "hatch", "bike2", "magic", "erick", "sedan", "bauto", "scooter", "bauto", "truck", "bike", "gogo", "sedan", "cbus", "hatch", "bike", "gogo", "van", "erick", "magic", "scooter", "hatch", "gogo", "container", "bike", "sedan", "bauto", "bike2", "auto", "pickup", "magic", "gogo", "cbus", "bus", "bauto", "tanker", "hatch", "bike", "tanker"]
 # how each kind drives: 0 two-wheelers, 1 three-wheelers, 2 cars, 3 heavy.  sideways m/s, space wanted on each side, how far past the left and the right lane, steps when looking for a gap, headway in seconds, acceleration
 const WAY := [[2.6, .14, .9, 1.0, .6, .09, 4.5], [1.7, .20, .4, .6, .8, .18, 2.6], [1.9, .30, .1, .5, 1.1, .22, 3.4], [1.0, .40, 0.0, .2, 1.75, .30, 1.7]]
 const TOOT := {"auto": "h_auto", "bauto": "h_auto", "cbus": "h_bus", "gogo": "h_auto", "erick": "h_erick", "truck": "h_truck", "tanker": "h_truck", "container": "h_truck", "bus": "h_bus", "bike": "h_bike", "bike2": "h_bike", "scooter": "h_bike"}
 const SEATS := {"auto": [Vector3(0, .36, -.06), [Vector3(-.34, .36, .84), Vector3(.34, .36, .84), Vector3(0, .36, .82)]], "bauto": [Vector3(0, .36, -.06), [Vector3(-.34, .36, .84), Vector3(.34, .36, .84), Vector3(0, .36, .82)]], "gogo": [Vector3(0, .37, -.10), [Vector3(-.37, .37, .90), Vector3(.38, .37, .90), Vector3(0, .37, .88)]],
+	"magic": [Vector3(.34, .46, -1.0), [Vector3(-.36, .48, .30), Vector3(.36, .48, .30), Vector3(-.36, .48, 1.25), Vector3(0, .48, .28), Vector3(.36, .48, 1.25), Vector3(-.36, .46, -1.0), Vector3(0, .48, 1.27)]],
 	"erick": [Vector3(0, .40, -.44), [Vector3(-.24, .40, 1.04), Vector3(.24, .40, 1.04), Vector3(.22, .40, -.02), Vector3(-.22, .40, -.02)]]}   # driver, passengers; the last two of the e-rickshaw look backwards
 const SITS := ["m017", "f005", "m012", "f008", "m019", "m014"]; const DRVS := ["m012", "m014", "m017", "m019"]
 const Tumble := preload("res://tumble.gd")
@@ -44,20 +45,29 @@ func make(k: String, i: int) -> Dictionary:   # one vehicle with its people
 	if k == "amb": col = Color(.95, .95, .94)
 	if k == "truck": col = [Color(.85, .5, .08), Color(.6, .1, .08), Color(.12, .3, .5)][rng.randi() % 3]
 	if k == "container": col = [Color(.62, .22, .10), Color(.15, .32, .50), Color(.55, .12, .10)][rng.randi() % 3]
-	if k == "tanker": col = Color(.80, .42, .10)
+	var oil: int = [0, 1, 0, 2][i % 4] if k == "tanker" else 0
+	if k == "tanker": col = main.OIL[oil].linear_to_srgb()
+	if k == "magic": col = main.MAGIC[rng.randi() % main.MAGIC.size()].linear_to_srgb()
 	if k == "erick": col = main.ERICK[rng.randi() % 4]
 	if k == "gogo": col = main.GOGO[rng.randi() % main.GOGO.size()]
 	if two: col = [Color(.04, .04, .05), Color(.45, .04, .05), Color(.08, .14, .35), Color(.25, .26, .28), Color(.70, .71, .72), Color(.05, .20, .24)][rng.randi() % 6]
 	var ov := {"paint": main.car_paint(col.srgb_to_linear())}
+	if k == "tanker": ov.tankskin = skins(oil)
 	if k == "cbus": var led: StandardMaterial3D = main.mats.busled.duplicate(); led.uv1_offset.y = (i % 7 + 1) / 8.0; ov.busled = led   # everyone goes somewhere else
 	main.skin(m, ov); add_child(b); var far := MeshInstance3D.new(); far.mesh = main.baked("bikefar" if k == "bike2" else k + "far"); far.visibility_range_begin = NEAR; b.add_child(far)   # one piece with still wheels in the distance: far fewer things to draw
 	if far.mesh.get_meta("paint") >= 0: far.set_surface_override_material(far.mesh.get_meta("paint"), ov.paint)
+	if k == "tanker":
+		for j in far.mesh.get_surface_count(): if far.mesh.surface_get_material(j) == main.mats.tankskin: far.set_surface_override_material(j, ov.tankskin)
 	for x in m.find_children("*", "MeshInstance3D", true, false): x.visibility_range_end = NEAR
 	if q[4] == 3 and k != "cbus": main.fx_exhaust(b, Vector3(.9, .6, 4.4 if k == "truck" else 5.2))
 	var r := {"b": b, "k": "south" if i % 5 < 3 else "north", "t": k, "s": 0.0, "v": 0.0, "vm": q[0] * rng.randf_range(.85, 1.15), "len": q[1], "wd": q[2], "way": w, "kind": q[4],
 		"n": i, "l0": 0.0, "lw": 7.0, "l1": 0.0, "lw1": 7.0, "p": 0.0, "tp": 0.0, "hp": 0.0, "lv": 0.0, "off": 0.0, "fwd": 0.0, "want": 0.0, "hot": q[4] in [0, 2] and rng.randf() < .55, "home": 0.0, "nb": [], "fl": -NEVER, "fr": NEVER, "gap": 999.0, "gv": 0.0,
 		"stop": 0.0, "park": 0.0, "ang": 0.0, "pat": rng.randf_range(1, 4), "hn": 0, "ht": 0.0, "pit": rng.randf_range(.92, 1.09), "behind": false, "give": false, "w": m.find_children("*_w*", "MeshInstance3D", true, false), "rd": seat(b, k) if two else [], "drv": crew(b, k) if SEATS.has(k) else null, "f": {}}
 	b.set_meta("veh", r); return r
+
+func skins(i: int) -> StandardMaterial3D:   # the tank in the colours of one of the oil companies
+	if not main.mats.has("tankskin%d" % i): var m: StandardMaterial3D = main.mats.tankskin.duplicate(); m.uv1_offset.y = i * .3125; main.mats["tankskin%d" % i] = m
+	return main.mats["tankskin%d" % i]
 
 func halves(s: AudioStreamWAV) -> Array:   # the same sound for the left ear only and for the right ear only. With a volume for each, it comes from the right direction
 	var out := []; var n := s.data.size() / 2
@@ -98,7 +108,7 @@ func person(b: Node3D, n: String, x: Transform3D, ov: Dictionary, other: int, fa
 
 func crew(b: Node3D, k: String) -> Dictionary:   # the driver of a three-wheeler and who is on board
 	var n: String = DRVS[l_at.get("d", 0) % DRVS.size()]; l_at.d = l_at.get("d", 0) + 1; var at: Vector3 = SEATS[k][0]; var d := person(b, "drv_" + n, Transform3D(Basis(), at), {}, l_at.d / DRVS.size() % 2, 170)
-	var free: Array = range(SEATS[k][1].size()); var many: int = [0, 1, 2, 2, 3, 3, 4][rng.randi() % 7]
+	var free: Array = range(SEATS[k][1].size()); var many: int = [0, 1, 2, 2, 3, 3, 4][rng.randi() % 7] + (2 if k == "magic" else 0)
 	for j in mini(many, free.size()):
 		var i: int = free.pop_at(rng.randi() % free.size()) if k == "erick" else free.pop_front(); var w: String = SITS[l_at.get("p", 0) % SITS.size()]; l_at.p = l_at.get("p", 0) + 1
 		person(b, "sit_" + w, Transform3D(Basis(Vector3.UP, (PI if i > 1 and k == "erick" else 0.0) + rng.randf_range(-.12, .12)), SEATS[k][1][i]), {}, l_at.p / SITS.size() % 2, 110)

@@ -16,14 +16,16 @@ var plate := ""; var honk := false; var honk_left := 0.0; var honks := 0; var cr
 var duck := 0.0   # quieter engine while someone honks close by, in dB
 const LOUD := 12.04   # overall level in dB: 4x the original amplitude
 var near_route := "south"; var held := false   # held: the road here is still loading
-const CARS := [   # models from tools/indigo.py, tools/cars.py and tools/meteor.py.  top in m/s, pull and brake in m/s2, turn: largest steering angle, hold: grip, tone: engine pitch
+const CARS := [   # models from tools/indigo.py, tools/cars.py, tools/meteor.py, tools/speed400.py and tools/ntorq.py.  top in m/s, pull and brake in m/s2, turn: largest steering angle, hold: grip, tone: engine pitch
 	{"id": "indigo", "name": "Tata Indigo", "say": "The loyal old sedan", "paint": Color(.80, .81, .82), "top": 40.0, "pull": 6.2, "brake": 13.0, "turn": .56, "hold": 7.0, "tone": 1.0},
 	{"id": "tiago", "name": "Tata Tiago", "say": "Small, solid and willing", "paint": Color(.80, .81, .82), "top": 41.0, "pull": 6.6, "brake": 13.5, "turn": .57, "hold": 7.4, "tone": 1.06},
 	{"id": "maruti", "name": "Maruti 800", "say": "Tiny, slow, fits into any gap", "paint": Color(.42, .018, .022), "top": 35.0, "pull": 5.4, "brake": 11.5, "turn": .62, "hold": 6.4, "tone": 1.24},
 	{"id": "alto", "name": "Alto K10", "say": "Light and nippy", "paint": Color(.020, .19, .43), "top": 40.0, "pull": 6.8, "brake": 13.0, "turn": .60, "hold": 7.0, "tone": 1.15},
 	{"id": "dmax", "name": "Isuzu V-Cross", "say": "Big, heavy, everyone makes way", "paint": Color(.030, .031, .034), "top": 43.0, "pull": 5.9, "brake": 12.0, "turn": .53, "hold": 6.2, "tone": .74},
 	{"id": "xuv", "name": "Mahindra XUV 3XO", "say": "The quick one", "paint": Color(.80, .81, .82), "top": 46.0, "pull": 7.6, "brake": 14.5, "turn": .56, "hold": 7.8, "tone": .92},
-	{"id": "meteor", "name": "Royal Enfield Meteor 350", "say": "Two wheels, one thump, no traffic jam", "paint": Color(.026, .090, .215), "metal": .35, "top": 33.5, "pull": 6.4, "brake": 12.5, "turn": .37, "fine": .043, "hold": 8.0, "tone": .72, "two": "met_m014", "sound": "thump"}]   # two: a two-wheeler and who rides it, fine: steering angle at speed
+	{"id": "meteor", "name": "Royal Enfield Meteor 350", "say": "Two wheels, one thump, no traffic jam", "paint": Color(.026, .090, .215), "metal": .35, "top": 33.5, "pull": 6.4, "brake": 12.5, "turn": .37, "fine": .043, "hold": 8.0, "tone": .72, "two": "met_m014", "sound": "thump", "rake": 26.0, "plates": [.10, -.26]},
+	{"id": "speed400", "name": "Triumph Speed 400", "say": "The sporty one: quick, and quick to stop", "paint": Color(.50, .006, .012), "metal": .20, "top": 42.0, "pull": 8.4, "brake": 13.6, "turn": .40, "fine": .046, "hold": 8.6, "tone": 1.02, "two": "tri_m014", "sound": "thump", "rake": 24.6, "plates": [.08, -.31]},
+	{"id": "ntorq", "name": "TVS Ntorq 125", "say": "Hop on, twist, go", "paint": Color(.52, .010, .014), "metal": .10, "top": 27.0, "pull": 5.6, "brake": 11.5, "turn": .46, "fine": .055, "hold": 7.6, "tone": .95, "two": "nto_m014", "sound": "more/purr", "rake": 20.0, "plates": [-.83, -.50]}]   # two: a two-wheeler and who rides it, rake: how far its steering axis leans back, plates: how the number plates lean, fine: steering angle at speed
 var kind := 0; var spec: Dictionary = CARS[0]
 var wb := 1.225; var tw := .70; var wheel_r := .292; var long_ := 2.0; var tall := 1.45   # half wheelbase and track, wheel radius, half length, height: read from the model
 var shape := CollisionShape3D.new(); var plate_mat: StandardMaterial3D; var plate2_mat: StandardMaterial3D
@@ -47,7 +49,7 @@ func _ready() -> void:
 	choose(kind)
 	cam = Camera3D.new(); cam.far = 14500; cam.near = .15; cam.fov = 68; cam.cull_mask = 0xFFFFF & ~(32 | 128); cam.top_level = true; cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(cam); cam.make_current()
 	engine = AudioStreamPlayer.new(); engine.volume_db = -20 + LOUD; add_child(engine)
-	for n in ["engine", "thump"]: var w: AudioStreamWAV = load("res://assets/%s.wav" % n); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_begin = w.mix_rate / 4; w.loop_end = w.mix_rate * 5 / 4; sounds[n] = w   # one second, with spare sound on both sides: browsers click when a loop starts or ends at the edge of the file
+	for n in ["engine", "thump", "more/purr"]: var w: AudioStreamWAV = load("res://assets/%s.wav" % n); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_begin = w.mix_rate / 4; w.loop_end = w.mix_rate * 5 / 4; sounds[n] = w   # one second, with spare sound on both sides: browsers click when a loop starts or ends at the edge of the file
 	_voice()
 	horn = AudioStreamPlayer.new(); horn.stream = load("res://assets/horn.wav"); horn.volume_db = -10 + LOUD; add_child(horn)
 	horn.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD; horn.stream.loop_begin = 2205; horn.stream.loop_end = 8820   # three whole periods, so holding it is seamless
@@ -87,7 +89,7 @@ func paint_of(i: int) -> StandardMaterial3D:
 func _hang() -> void:   # the number plates, front and back
 	if plate_mat == null: return
 	if rider:   # a slim one that turns with the fork, and one in two lines at the back
-		for a in [[rider.fork.get_node(spec.id + "_pf"), PI, .10, Vector2(.244, .061), plate_mat], [model.get_node(spec.id + "_pb"), 0.0, -.26, Vector2(.28, .165), plate2_mat]]:
+		for a in [[model.find_child(spec.id + "_pf", true, false), PI, spec.plates[0], Vector2(.244, .061), plate_mat], [model.get_node(spec.id + "_pb"), 0.0, spec.plates[1], Vector2(.28, .165), plate2_mat]]:
 			var q := MeshInstance3D.new(); q.mesh = QuadMesh.new(); q.mesh.size = a[3]; q.material_override = a[4]; q.basis = Basis(Vector3.UP, a[1]) * Basis(Vector3.RIGHT, a[2]); a[0].add_child(q)
 		return
 	var f := model.get_node_or_null(spec.id + "_pf"); var b := model.get_node_or_null(spec.id + "_pb")

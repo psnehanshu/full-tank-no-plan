@@ -40,9 +40,9 @@ const full=async()=>{try{await doc.requestFullscreen({navigationUI:'hide'});for(
 const doc=document.documentElement,begin=e=>{if($('load')||e.target.closest?.('a,button')||navigator.userActivation&&!navigator.userActivation.isActive||document.fullscreenElement)return;full()};
 if(document.fullscreenEnabled){for(const t of taps)addEventListener(t,begin,true);
  addEventListener('fullscreenchange',left);$('full').onclick=()=>{full();$('canvas').focus()}}
-const sizes={'index.pck':__PCK__,'index.wasm':__WASM__};
+const sizes={'index.pck':__PCK__,'index.wasm':__WASM__,'x.pck':__X__};   // x.pck: later vehicles, see tools/pack.gd
 const parts=[__PARTS__];   // the road, ten 400 m sections to a file; the first comes with the game, the rest while driving
-const total=sizes['index.pck']+sizes['index.wasm']+parts[0];
+const total=sizes['index.pck']+sizes['index.wasm']+sizes['x.pck']+parts[0];
 // the game calls this while it prepares everything behind this page, so nothing has to be built mid-drive
 window.warm=f=>{if(f<1){$('st').textContent='Getting the road ready…';$('b').style.width=f*100+'%'}else{$('load').remove();$('canvas').focus();window.warm=null}};
 window.packs=[];window.want=0;let main=0,first=0;
@@ -53,7 +53,7 @@ const rest=async e=>{for(let miss=0;window.packs.length<parts.length;){const w=w
  try{const b=await part(i);e.copyToFS(`/w${i}.pck`,b);window.packs.push(i);miss=0}catch(x){console.warn(x);await new Promise(r=>setTimeout(r,Math.min(15000,1000*2**miss++)))}}};
 const missing=Engine.getMissingFeatures({threads:false});
 if(missing.length)fail(missing.join(', '));
-else{const e=new Engine({executable:'index',canvas:$('canvas'),canvasResizePolicy:2,focusCanvas:true,fileSizes:sizes,args:[],experimentalVK:false,gdextensionLibs:[],serviceWorker:''}),w0=part(0);
+else{const e=new Engine({executable:'index',canvas:$('canvas'),canvasResizePolicy:2,focusCanvas:true,fileSizes:sizes,args:[],experimentalVK:false,gdextensionLibs:[],serviceWorker:''}),w0=part(0),get=e.preloadFile.bind(e);e.preloadFile=(f,p)=>Promise.all([get(f,p),get('x.pck','/x.pck')]);
  Promise.all([w0,e.startGame({onProgress:c=>{main=c;show()}})]).then(([b])=>{e.copyToFS('/w0.pck',b);window.packs.push(0);rest(e)}).catch(fail)}
 addEventListener('pointerdown',()=>$('canvas').focus());
 }</script></body></html>

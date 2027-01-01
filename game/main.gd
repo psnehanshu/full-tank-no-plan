@@ -18,6 +18,7 @@ const FINISH := 370.0     # Khanapara; the other way ends past the bridge
 const FAR_END := -74.0    # more than 250 m before the modelled road ends, where cars are turned back
 
 func _ready() -> void:
+	if OS.has_feature("web"): ProjectSettings.load_resource_pack("/x.pck")   # assets/more, which the page has loaded as well
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://assets/world.json"))
 	step = data.step; var f := FileAccess.get_file_as_bytes("res://assets/route.bin").to_float32_array(); var b: PackedByteArray; var o := 0
 	for k in ["south", "north"]:
@@ -32,8 +33,12 @@ func _ready() -> void:
 		for i in int(data.n[k]) * 4: var c := b.decode_s16(o); w.append(INF if c == 32767 else c / 100.0); o += 2
 		kerbs[k] = w
 	data.marks = {"south": [s_of("south", START), s_of("south", FINISH)], "north": [s_of("north", FINISH), s_of("north", FAR_END)]}
-	models = load("res://assets/models.glb").instantiate()
-	people = load("res://assets/people.glb").instantiate()
+	models = load("res://assets/models.glb").instantiate(); var more: Node = load("res://assets/more/more.glb").instantiate()
+	for c in more.get_children(): c.owner = null; more.remove_child(c); models.add_child(c)
+	more.free()
+	people = load("res://assets/people.glb").instantiate(); more = load("res://assets/more/riders.glb").instantiate()
+	for c in more.get_children(): c.owner = null; more.remove_child(c); people.add_child(c)
+	more.free()
 	_materials(); _sky(); var w: Node = load("res://assets/base.glb").instantiate(); add_child(w); dress(w)
 	car = preload("res://car.gd").new(); car.main = self; add_child(car)
 	stream = preload("res://stream.gd").new(); stream.main = self; stream.car = car; add_child(stream)
@@ -141,7 +146,7 @@ func _materials() -> void:
 		"paint": car_paint(Color(.80, .81, .82)), "glass": mat(Color(.025, .03, .035), .04, "", false, .0), "dark": mat(Color(.025, .025, .027), .75),
 		"lamp": mat(Color(.93, .93, .9), .1), "amber": mat(Color(.78, .26, .02), .14), "tail": mat(Color(.42, .012, .01), .12), "chrome": mat(Color(.75, .75, .76), .16, "", false, 1),
 		"plate": mat(Color(.88, .88, .84), .5), "tyre": mat(Color(.028, .028, .028), .88), "rim": mat(Color(.62, .63, .65), .25, "", false, .9),
-		"autogreen": car_paint(Color(.02, .22, .08)), "ambred": mat(Color(.62, .02, .025), .4), "frost": mat(Color(.62, .66, .68), .35), "sirenr": mat(Color(.45, .01, .01), .12), "sirenb": mat(Color(.01, .05, .5), .12), "autoblack": car_paint(Color(.012, .012, .014)), "bustext": mat(Color.WHITE, .35, "bustext"), "gsc": mat(Color.WHITE, .4, "gsc"), "busled": mat(Color.WHITE, .3, "busled"), "autotop": mat(Color(.80, .52, .03), .75), "truckwood": mat(Color(.52, .20, .05), .8),
+		"autogreen": car_paint(Color(.02, .22, .08)), "gold": mat(Color(.66, .36, .075), .32, "", false, .85), "ambred": mat(Color(.62, .02, .025), .4), "ambblue": mat(Color(.03, .07, .42), .4), "canvas": mat(Color(.020, .020, .022), .8), "veh": mat(Color.WHITE, .4, "more/veh"), "tankskin": mat(Color.WHITE, .3, "more/tankskin"), "frost": mat(Color(.62, .66, .68), .35), "sirenr": mat(Color(.45, .01, .01), .12), "sirenb": mat(Color(.01, .05, .5), .12), "autoblack": car_paint(Color(.012, .012, .014)), "bustext": mat(Color.WHITE, .35, "bustext"), "gsc": mat(Color.WHITE, .4, "gsc"), "busled": mat(Color.WHITE, .3, "busled"), "autotop": mat(Color(.80, .52, .03), .75), "truckwood": mat(Color(.52, .20, .05), .8),
 		"tarp": mat(Color(.09, .16, .27), .85), "stripe": mat(Color(.85, .85, .82), .5), "concrete2": mat(Color(.5, .49, .46)),
 		"leaf": leafy("leaf", {"sway": .05}), "palm": leafy("palm", {"sway": .09}), "banana": leafy("banana", {"sway": .10, "through": Color(.7, .85, .15)}), "tuft": leafy("tuft", {"sway": .5, "cut": .35}),
 		"people": folk(Vector3.ZERO), "people2": folk(Vector3(.5, .5, 0)), "people3": folk(Vector3(.25, .5, 0)), "engine": mat(Color(.30, .30, .31), .42, "", false, .75), "seat": mat(Color(.022, .022, .024), .55), "helmet": mat(Color(.03, .03, .035), .25), "yellow": mat(Color(.85, .55, .04), .5), "roofw": mat(Color(.72, .72, .70), .7), "tankw": mat(Color(.80, .80, .78), .3, "", false, .1), "sack": mat(Color(.62, .55, .42), .9),
@@ -150,9 +155,10 @@ func _materials() -> void:
 		"bark": mat(Color(.8, .8, .8), .95, "bark"), "bananastem": mat(Color(.25, .29, .12), .9), "pole": mat(Color(.46, .48, .49), .45, "", false, .7),
 	}
 	mats.clear = mat(Color(.45, .52, .54, .24), .05); mats.clear.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; mats.clear.cull_mode = BaseMaterial3D.CULL_DISABLED; mats.clear.metallic_specular = .8   # windscreens one can see the driver through
+	mats.veh.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA   # lettering
 	mats.stain = shd("stain", {"alb": tex("paan")}); mats.spit = mat(Color(.36, .055, .018), .25)
 	mats.glass.metallic_specular = .9; mats.bark.normal_enabled = true; mats.bark.normal_texture = tex("bark_n"); mats.steel.cull_mode = BaseMaterial3D.CULL_DISABLED; mats.adwall.cull_mode = BaseMaterial3D.CULL_DISABLED
-	for n in ["ad0", "ad1", "ad2", "ad3", "ad4", "ad5", "sign_nh", "sign_airport", "sign_ahead", "sign_garchuk", "sign_jalukbari", "sign_stop", "sign_isbt", "sign_khanapara2", "sign_jorabat", "sign_sonapur", "sign_shillong", "sign_garchuk_n", "sign_jaluk_s", "sign_saraighat", "sign_bridge", "sign_basistha", "sign_isbtbig", "sign_isbtin", "sign_chev", "sign_strip"]: mats[n] = mat(Color(.92, .92, .92), .55, n)
+	for n in ["ad0", "ad1", "ad2", "ad3", "ad4", "ad5", "more/legend", "sign_nh", "sign_airport", "sign_ahead", "sign_garchuk", "sign_jalukbari", "sign_stop", "sign_isbt", "sign_khanapara2", "sign_jorabat", "sign_sonapur", "sign_shillong", "sign_garchuk_n", "sign_jaluk_s", "sign_saraighat", "sign_bridge", "sign_basistha", "sign_isbtbig", "sign_isbtin", "sign_chev", "sign_strip"]: mats[n.get_file()] = mat(Color(.92, .92, .92), .55, n)
 	for n in ["sign_80", "sign_40", "sign_60", "sign_warn"]: mats[n] = cutm(n)
 	mats["names"] = cutm("names", {"cut_far": .30}); mats["litter"] = cutm("litter", {"cut_far": .30})
 	mats.busled.emission_enabled = true; mats.busled.emission_texture = tex("busled"); mats.busled.emission_energy_multiplier = 1.3; mats.busled.emission = Color.BLACK
@@ -244,7 +250,7 @@ func baked(n: String) -> ArrayMesh:   # a whole vehicle as one mesh, one surface
 	for k in by: by[k].set_material(pt if k == "paint" else mats.get(k)); out = by[k].commit(out)
 	out.set_meta("paint", by.keys().find("paint")); meshes["car " + n] = out; return out
 
-const PARK := [["hatch", Vector3(1.75, 1.5, 3.9)], ["bikep", Vector3(.7, 1.1, 1.9)], ["sedan", Vector3(1.8, 1.5, 4.4)], ["van", Vector3(1.75, 2.1, 5.0)], ["auto", Vector3(1.35, 1.8, 2.6)], ["erick", Vector3(1.05, 1.8, 2.7)], ["pickup", Vector3(1.7, 1.9, 4.6)], ["truck", Vector3(2.5, 3.0, 8.6)], ["bus", Vector3(2.5, 3.1, 10.2)], ["container", Vector3(2.5, 3.9, 8.8)], ["gogo", Vector3(1.37, 1.85, 2.9)], ["cbus", Vector3(2.5, 3.2, 9.2)], ["bauto", Vector3(1.35, 1.8, 2.6)]]
+const PARK := [["hatch", Vector3(1.75, 1.5, 3.9)], ["bikep", Vector3(.7, 1.1, 1.9)], ["sedan", Vector3(1.8, 1.5, 4.4)], ["van", Vector3(1.75, 2.1, 5.0)], ["auto", Vector3(1.35, 1.8, 2.6)], ["erick", Vector3(1.05, 1.8, 2.7)], ["pickup", Vector3(1.7, 1.9, 4.6)], ["truck", Vector3(2.5, 3.0, 8.6)], ["bus", Vector3(2.5, 3.1, 10.2)], ["container", Vector3(2.5, 3.9, 8.8)], ["gogo", Vector3(1.37, 1.85, 2.9)], ["cbus", Vector3(2.5, 3.2, 9.2)], ["bauto", Vector3(1.35, 1.8, 2.6)], ["magic", Vector3(1.5, 1.9, 3.8)]]
 
 func parked(to: Node3D, list: Array, near := 300.0) -> void:   # each: x, y, z, yaw, kind, colour
 	if list.is_empty(): return
@@ -252,13 +258,14 @@ func parked(to: Node3D, list: Array, near := 300.0) -> void:   # each: x, y, z, 
 	for a in list:
 		var k := int(a[4])
 		if k == 4: k = [10, 12, 10, 12, 12, 10, 12, 10, 12, 4][absi(int(a[0] * 7.3 + a[2] * 2.1)) % 10]   # the electric GoGo and the black petrol auto, few green CNG ones
+		elif (k == 3 or k == 6 or k == 2) and absi(int(a[0] * 5.9 + a[2] * 3.3)) % 3 == 0: k = 13   # many of the vans are Tata Magics
 		var x := Transform3D(Basis(Vector3.UP, a[3]) * (Basis(Vector3.BACK, .13) if k == 1 else Basis()), Vector3(a[0], a[1], a[2]));   # bikes lean on the stand
 		var z: Vector3 = PARK[k][1]
 		if not g.has(k): g[k] = []
 		g[k].append(x); tone[k] = tone.get(k, []) + [int(a[5])]; if k == 11: tint.append(CITY[int(a[5])])
 		var c := CollisionShape3D.new(); c.shape = BoxShape3D.new(); c.shape.size = z; c.transform = x; c.position.y += z.y / 2; body.add_child(c)
 	for k in g:
-		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = baked(PARK[k][0]); mm.instance_count = g[k].size(); var pal: Array = BUSES if k == 8 else LORRY if k in [7, 9] else ERICK if k == 5 else GOGO if k == 10 else PAINT if k != 11 else tint
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = baked(PARK[k][0]); mm.instance_count = g[k].size(); var pal: Array = BUSES if k == 8 else LORRY if k in [7, 9] else ERICK if k == 5 else GOGO if k == 10 else MAGIC if k == 13 else PAINT if k != 11 else tint
 		for i in g[k].size(): mm.set_instance_transform(i, g[k][i]); mm.set_instance_color(i, pal[i if k == 11 else tone[k][i] if tone[k][i] >= 0 else int(absf(g[k][i].origin.x * 3.7 + g[k][i].origin.z * 1.3)) % pal.size()].srgb_to_linear())
 		var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.layers = 64; o.visibility_range_end = near; to.add_child(o)
 		mm = mm.duplicate(); mm.mesh = baked(PARK[k][0] + "far")   # a lighter one further away, and in the mirror
@@ -267,6 +274,8 @@ const CITY := [Color(.24, .72, .32), Color(.84, .25, .11)]   # the green electri
 const BUSES := [Color(.93, .93, .90), Color(.88, .70, .16), Color(.10, .35, .62), Color(.92, .92, .92), Color(.75, .12, .10), Color(.10, .45, .30), Color(.90, .55, .12)]
 const LORRY := [Color(.85, .50, .08), Color(.60, .10, .08), Color(.12, .30, .50), Color(.62, .22, .10), Color(.80, .78, .70)]
 const ERICK := [Color(.12, .35, .70), Color(.70, .10, .08), Color(.10, .42, .24), Color(.12, .35, .70), Color(.85, .85, .82)]
+const MAGIC := [Color(.93, .93, .91), Color(.93, .74, .10), Color(.93, .93, .91)]
+const OIL := [Color(.851, .341, .102), Color(.965, .784, 0), Color(.122, .247, .592)]   # IndianOil, Bharat Petroleum, Hindustan Petroleum, in the order of tankskin.png
 const GOGO := [Color(.10, .30, .74), Color(.10, .30, .74), Color(.06, .22, .62), Color(.88, .89, .90), Color(.07, .08, .10)]
 const PAINT := [Color(.93, .93, .92), Color(.90, .90, .90), Color(.72, .74, .76), Color(.92, .92, .90), Color(.12, .13, .15), Color(.16, .30, .58), Color(.55, .07, .08), Color(.40, .42, .44)]
 

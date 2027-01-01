@@ -16,7 +16,10 @@ def tank(bm):
     #   y      top    width  widest line-x  line-z low-x  low-z
     K=[(-.172,.812,.030,.806,.026,.800,.022,.792),(-.160,.826,.070,.815,.064,.800,.056,.786),(-.130,.853,.103,.826,.094,.806,.082,.778),(-.085,.893,.131,.842,.118,.797,.103,.765),(-.030,.945,.149,.856,.133,.784,.116,.753),(.040,.997,.157,.866,.141,.774,.122,.744),
        (.100,1.018,.157,.870,.142,.771,.122,.742),(.150,1.020,.153,.870,.138,.775,.117,.747),(.200,1.009,.143,.868,.128,.785,.107,.760),(.245,.989,.124,.868,.110,.800,.092,.778),(.276,.966,.096,.870,.085,.818,.070,.800),(.292,.938,.060,.872,.052,.835,.042,.822)]
-    ys=np.r_[np.linspace(-.172,-.13,4),np.linspace(-.10,.20,11),.225,.248,.266,.281,.292];R=[]
+    ys=np.r_[np.linspace(-.172,-.13,4),np.linspace(-.10,.20,11),.225,.248,.266,.281,.292];tankskin(bm,K,ys)
+    c=(0,.150,1.014);puck(bm,c,(0,.10,1),[(.0,.046),(.008,.045),(.011,.040),(.011,.033),(.014,.030),(.015,.0)],CHROME,24)   # filler cap
+def tankskin(bm,K,ys):
+    R=[]
     for y,zt,w,zw,xl,zl,xb,zb in smooth(K,ys):
         h=[(w*math.sin(a)**(2/2.35),zw+(zt-zw)*math.cos(a)**(2/2.15)) for a in np.linspace(0,math.pi/2,9)]
         for t in (.35,.7,1):h.append((w+(xl-w)*t**1.9,zw+(zl-zw)*t))
@@ -26,7 +29,6 @@ def tank(bm):
         for i in range(n):
             j=min(i,n-1-i);bm.faces.new((p[i],p[(i+1)%n],q[(i+1)%n],q[i])).material_index=PAINT
     bm.faces.new(V[0][::-1]).material_index=PAINT;bm.faces.new(V[-1]).material_index=PAINT
-    c=(0,.150,1.014);puck(bm,c,(0,.10,1),[(.0,.046),(.008,.045),(.011,.040),(.011,.033),(.014,.030),(.015,.0)],CHROME,24)   # filler cap
 def puck(bm,c,n,prof,mi,seg=20,x=None):   # turned part: (along the axis n, radius)
     n=Vector(n).normalized();u=Vector(x).normalized() if x else n.orthogonal().normalized();v=n.cross(u);c=Vector(c);R=[];tip=None
     for d,r in prof:

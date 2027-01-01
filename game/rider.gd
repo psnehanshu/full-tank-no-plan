@@ -1,14 +1,14 @@
 extends RefCounted
 # What a motorcycle needs that a car does not: it leans into bends, its handlebar turns, somebody sits on it (from tools/people.py),
 # whose hands stay on the grips and whose foot goes down at a standstill and after a crash. It has no reverse gear: the feet push it back.
-const AXIS := Vector3(0, .8988, .4384)   # steering axis, 26 degrees back, as in tools/meteor.py
+var axis := Vector3.UP   # steering axis, leaning back by the angle in car.gd
 var car; var model: Node3D; var fork: Node3D; var who: Node3D; var sk: Skeleton3D; var bone := {}; var bind := {}
 var lean := 0.0; var foot := 1.0   # lean: to the left; foot: 1 on the ground, 0 on the peg
 var push := 0.0; var step := 0.0   # push: 1 while the feet push the bike back; step: how far they have walked
 var halt := 0.0; var stops := 0   # halt: seconds left to stand still after a crash
 
 func mount(c) -> void:
-	car = c; model = c.model; fork = model.get_node(c.spec.id + "_fork"); who = c.main.people.get_node(c.spec.two).duplicate(); who.transform = Transform3D(); model.add_child(who)
+	car = c; model = c.model; var k := deg_to_rad(c.spec.rake); axis = Vector3(0, cos(k), sin(k)); fork = model.get_node(c.spec.id + "_fork"); who = c.main.people.get_node(c.spec.two).duplicate(); who.transform = Transform3D(); model.add_child(who)
 	c.main.skin(who, {"helmet": c.main.mat(Color(.85, .85, .82), .22)}); sk = who.find_children("*", "Skeleton3D", true, false)[0]
 	for i in sk.get_bone_count(): bone[sk.get_bone_name(i)] = i; bind[sk.get_bone_name(i)] = sk.get_bone_global_rest(i)
 	for m in who.find_children("*", "MeshInstance3D", true, false): m.custom_aabb = AABB(Vector3(-.8, -.2, -.9), Vector3(1.6, 2.1, 1.8))
@@ -31,7 +31,7 @@ func pose(ang: float, yr: float, dt: float) -> void:   # ang: of the front wheel
 	foot = move_toward(foot, 1.0 if absf(speed) < .9 and car.grounded else 0.0, dt * (7.0 if halt > 0 else 2.6)); var f := smoothstep(0, 1, foot)
 	push = move_toward(push, 1.0 if speed < -.04 and car.grounded else 0.0, dt * 3.5); step += maxf(0, -speed) * dt / .64; var b := smoothstep(0, 1, push); var rest := .055 * f * (1 - b)   # rests on the left foot, but is held upright to push it
 	lean = lerpf(lean, t + rest, 1 - exp(-7.5 * dt)) if dt > 0 else rest
-	var bar := clampf(ang, -.5, .5); var x := Transform3D(Basis(AXIS, bar), fork.position); fork.basis = x.basis; var o := Transform3D(Basis(), -fork.position)
+	var bar := clampf(ang, -.5, .5); var x := Transform3D(Basis(axis, bar), fork.position); fork.basis = x.basis; var o := Transform3D(Basis(), -fork.position)
 	for s in ["L", "R"]: limb("ua" + s, "fa" + s, "ha" + s, x * (o * bind["ha" + s].origin))
 	for s in [-1.0, 1.0]:   # the left foot next to the bike, or both of them walking backwards
 		var k := "L" if s < 0 else "R"; var p: Vector3 = bind["fo" + k].origin; var on := f if s < 0 else b; var w := fposmod(step + (.5 if s > 0 else 0.0), 1.0)

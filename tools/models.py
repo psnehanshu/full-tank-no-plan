@@ -1,5 +1,5 @@
 """Vehicles, trees and lamp, modelled in Blender. usage: python models.py <out dir>.  Vehicles face +Y (= -Z in Godot)."""
-import bpy,bmesh,math,random,sys,numpy as np
+import bpy,bmesh,math,random,re,sys,numpy as np
 from mathutils import Vector
 from scipy.interpolate import PchipInterpolator as PI
 OUT=sys.argv[1];bpy.ops.wm.read_factory_settings(use_empty=True);random.seed(4)
@@ -91,7 +91,7 @@ def car(name,L,hw,H,boot):
     obj(name+'_trim',bm,MA,r,bevel=.006)
     for n,x,y in(('fl',-1,fy),('fr',1,fy),('rl',-1,ry),('rr',1,ry)):wheel(f'{name}_w{n}',r,x*(hw-.115),y,R,.205,True)
 car('hatch',3.85,.86,1.50,False);car('sedan',4.35,.88,1.46,True)
-import indigo,cars;indigo.build(globals());[cars.build(globals(),n) for n in cars.CARS];import meteor;meteor.build(globals())   # the vehicles the player can choose
+import indigo,cars;indigo.build(globals());[cars.build(globals(),n) for n in cars.CARS];import meteor,speed400,ntorq;meteor.build(globals());speed400.build(globals());ntorq.build(globals())   # the vehicles the player can choose
 def lights(bm,w,yf,yr,z,mi):
     for s in(-1,1):box(bm,(s*w,yf,z),(.30,.05,.20),mi);box(bm,(s*w,yr,z+.08),(.22,.05,.24),mi+1)
 r=empty('truck');bm=bmesh.new()
@@ -133,48 +133,7 @@ for s in(-1,1):
 lights(bm,.62,2.51,-2.50,.78,3);box(bm,(0,2.55,.45),(1.55,.10,.18),2);box(bm,(0,-2.52,.46),(1.6,.08,.16),2);box(bm,(0,-2.51,.70),(.46,.02,.11),7);box(bm,(0,2.61,.47),(.46,.02,.10),7);box(bm,(0,-.4,2.16),(1.2,2.8,.05),2)
 obj('van_body',bm,['paint','glass','dark','lamp','tail','chrome','yellow','plate'],r,bevel=.03)
 for i,(x,y) in enumerate([(-1,1.65),(1,1.65),(-1,-1.55),(1,-1.55)]):wheel(f'van_w{i}',r,x*.76,y,.32,.20)
-r=empty('amb');bm=bmesh.new()   # ambulance: the tall van with frosted rear windows, red band and a light bar
-loft(bm,[(2.62,.66,.64,.40,.66),(2.57,.88,.86,.32,1.08),(2.10,.93,.88,.28,1.24),(1.52,.95,.82,.28,2.16),(1.2,.95,.84,.28,2.30),(-2.5,.95,.84,.28,2.32),(-2.62,.91,.80,.34,2.16)],0)
-loft(bm,[(2.085,.80,.76,1.20,1.312),(1.53,.78,.70,1.6,2.185)],1);box(bm,(0,-2.60,1.62),(1.25,.05,.55),7)
-for s in(-1,1):
-    box(bm,(s*.905,1.02,1.62),(.05,.80,.58),1,0);box(bm,(s*.905,-.35,1.72),(.05,1.45,.40),7,0);box(bm,(s*.905,-1.75,1.72),(.05,1.05,.40),7,0);box(bm,(s*.948,-.1,1.14),(.02,4.7,.17),6);box(bm,(s*1.07,1.66,1.45),(.13,.07,.22),2)
-    for y in(.55,-1.15):box(bm,(s*.945,y,1.2),(.012,.02,1.7),2)
-lights(bm,.66,2.58,-2.62,.82,3);box(bm,(0,2.62,.45),(1.65,.10,.18),2);box(bm,(0,-2.64,.46),(1.7,.08,.16),2);box(bm,(0,-2.63,.72),(.46,.02,.11),8);box(bm,(0,2.68,.47),(.46,.02,.10),8);box(bm,(0,-2.625,1.14),(1.70,.02,.17),6)
-box(bm,(0,1.02,2.345),(1.50,.30,.07),2);box(bm,(-.40,1.02,2.44),(.62,.26,.13),9);box(bm,(.40,1.02,2.44),(.62,.26,.13),10);box(bm,(0,1.02,2.44),(.16,.26,.13),7)
-for s,m_ in((-1,9),(1,10)):box(bm,(s*.62,-2.60,2.20),(.24,.06,.09),m_)
-obj('amb_body',bm,['paint','glass','dark','lamp','tail','chrome','ambred','frost','plate','sirenr','sirenb'],r,bevel=.03)
-def word(text,size,place,back=False):
-    cu=bpy.data.curves.new('t','FONT');cu.body=text;cu.size=size;cu.extrude=.003;cu.offset=.012*size/.3;cu.align_x='CENTER';cu.resolution_u=2;t=bpy.data.objects.new('t',cu);SC.objects.link(t);bpy.context.view_layer.update();me=bpy.data.meshes.new_from_object(t.evaluated_get(bpy.context.evaluated_depsgraph_get()));bpy.data.objects.remove(t);b=bmesh.new();b.from_mesh(me);bpy.data.meshes.remove(me)
-    for v in b.verts:v.co=Vector(place(*v.co))
-    if back:bmesh.ops.reverse_faces(b,faces=b.faces)
-    return b
-# the word on the nose is written the wrong way round, to be read in the mirror of the car in front
-for i,(sz,pl) in enumerate(((.235,lambda x,y,z:(x,2.585-y*.10+z,.955+y)),(.32,lambda x,y,z:(-.958-z,-.72-x,.70+y)),(.32,lambda x,y,z:(.958+z,-.72+x,.70+y)),(.215,lambda x,y,z:(x,-2.632-z,1.945+y)))):obj(f'amb_text{i}',word('AMBULANCE',sz,pl,i==0),['ambred'],r,bevel=None)
-for i,(x,y) in enumerate([(-1,1.72),(1,1.72),(-1,-1.65),(1,-1.65)]):wheel(f'amb_w{i}',r,x*.82,y,.35,.21)
-def cab(bm,y,w=1.2,h=2.8):
-    loft(bm,[(y+.95,w*.93,w*.92,.55,1.5),(y+.86,w,w*.97,.5,h-.1),(y-.75,w,w*.96,.5,h)],0);loft(bm,[(y+1.0,w*.84,w*.80,1.62,h-.42),(y+.75,w*.88,w*.84,1.62,h-.34)],1)
-    for s in(-1,1):box(bm,(s*(w-.01),y+.15,2.05),(.05,.85,.68),1);box(bm,(s*(w+.2),y+.72,2.1),(.1,.08,.5),2)
-    box(bm,(0,y+.98,.72),(w*1.95,.14,.34),5);box(bm,(0,y+.98,1.22),(1.25,.05,.42),2)
-for nm in('tanker','container'):
-    r=empty(nm);bm=bmesh.new();cab(bm,3.3);box(bm,(0,-.9,.98),(.95,6.8,.3),2);lights(bm,.85,4.29,-4.34,1.10,3)
-    if nm=='tanker':
-        c=bmesh.ops.create_cone(bm,cap_ends=False,segments=22,radius1=1.12,radius2=1.12,depth=5.6)
-        for v in c['verts']:v.co=Vector((v.co.x,v.co.z-1.0,v.co.y+2.28))
-        for f in {f for v in c['verts'] for f in v.link_faces}:f.material_index=6
-        for s in(-1,1):
-            ball(bm,(0,-1.0+s*2.8,2.28),(1.12,.42,1.12),6);box(bm,(s*.55,-1,1.2),(.12,5.4,.3),2)
-        for y in(-2.9,-1,.9):
-            c=bmesh.ops.create_cone(bm,cap_ends=False,segments=22,radius1=1.14,radius2=1.14,depth=.10)
-            for v in c['verts']:v.co=Vector((v.co.x,v.co.z+y,v.co.y+2.28))
-            for f in {f for v in c['verts'] for f in v.link_faces}:f.material_index=7
-        box(bm,(0,-1,3.45),(.55,4.4,.10),2)
-    else:
-        box(bm,(0,-1.0,2.55),(2.44,6.5,2.75),0)
-        for i in range(17):
-            for s in(-1,1):box(bm,(s*1.235,2.1-i*.39,2.55),(.05,.16,2.6),0)
-        for s in(-1,1):box(bm,(s*.6,-4.27,2.5),(1.12,.05,2.55),0);box(bm,(s*.25,-4.31,2.5),(.05,.05,2.5),5)
-    box(bm,(0,-4.32,.80),(2.2,.10,.16),2);box(bm,(0,-4.38,.98),(.5,.02,.12),8);obj(nm+'_body',bm,['paint','glass','dark','lamp','tail','chrome','tankw','stripe','plate'],r,bevel=.02)
-    for i,(x,y) in enumerate([(-1,3.1),(1,3.1),(-1,-2.3),(1,-2.3),(-1,-3.45),(1,-3.45)]):wheel(f'{nm}_w{i}',r,x*1.02,y,.5,.34)
+import vans;vans.build(globals())
 r=empty('pickup');bm=bmesh.new();loft(bm,[(2.35,.72,.70,.42,.80),(2.25,.82,.80,.36,1.02),(1.75,.84,.80,.32,1.14),(1.15,.84,.72,.32,1.86),(.25,.84,.74,.32,1.90)],0);loft(bm,[(1.735,.72,.68,1.06,1.205),(1.18,.70,.63,1.4,1.868)],1)
 for s in(-1,1):box(bm,(s*.80,.72,1.44),(.05,.72,.50),1);box(bm,(s*.94,1.35,1.28),(.13,.07,.19),2);box(bm,(s*.84,-1.05,1.0),(.05,2.45,.42),0)
 box(bm,(0,-1.05,.76),(1.68,2.5,.10),0);box(bm,(0,-2.28,1.0),(1.70,.05,.42),0);box(bm,(0,.12,1.05),(1.68,.05,.5),0);box(bm,(0,-.9,.55),(.8,2.9,.2),2);random.seed(8)
@@ -302,12 +261,19 @@ def boat(bm):   # country boat with a bamboo hood
     box(bm,(0,2.6,.60),(1.3,1.8,.05),1)
 simple('boat',['boatw','bamb','dark'],boat)
 # every vehicle once more for the distance: one light piece with fewer materials
-SAME={'gsc':'stripe','bustext':'dark','busled':'dark','seat':'dark','engine':'dark','tyre':'dark','dgreen':'dark','clear':'glass','rim':'chrome','amber':'tail','plate':'stripe','lamp':'stripe'}
-for n,want in dict(hatch=1500,sedan=1500,van=1300,pickup=1400,auto=1300,bauto=1300,cbus=1900,amb=1700,gogo=1400,erick=1400,truck=1700,bus=1600,container=1500,tanker=1500,bike=1100,scooter=1000,bikep=900).items():
-    r=bpy.data.objects[n];bpy.context.view_layer.update();J=bmesh.new();names=[]
+SAME={'canvas':'dark','gsc':'stripe','bustext':'dark','busled':'dark','seat':'dark','engine':'dark','tyre':'dark','dgreen':'dark','clear':'glass','rim':'chrome','amber':'tail','plate':'stripe','lamp':'stripe'}
+for n,want in dict(hatch=1500,sedan=1500,van=1300,pickup=1400,auto=1300,bauto=1300,cbus=1900,amb=2300,gogo=1400,magic=1300,erick=1400,truck=1700,bus=1600,container=1500,tanker=1500,bike=1100,scooter=1000,bikep=900).items():
+    r=bpy.data.objects[n];bpy.context.view_layer.update();J=bmesh.new();J.loops.layers.uv.new('UVMap');names=[]
     for o in r.children_recursive:
-        if o.type!='MESH':continue
+        if o.type!='MESH' or o.name.endswith('_rack'):continue
         me=o.data.copy();me.transform(r.matrix_world.inverted()@o.matrix_world);own=[SAME.get(m.name,m.name) for m in me.materials];[names.append(k) for k in own if k not in names];me.polygons.foreach_set('material_index',[names.index(own[p.material_index]) for p in me.polygons]);J.from_mesh(me);bpy.data.meshes.remove(me)
+    if 'veh' in names and n!='amb':k=names.index('veh');bmesh.ops.delete(J,geom=[f for f in J.faces if f.material_index==k],context='FACES')   # small lettering cannot be read out there
     bmesh.ops.remove_doubles(J,verts=J.verts,dist=.004);t=sum(len(f.verts)-2 for f in J.faces);q=empty(n+'far');o=obj(n+'far_body',J,names,q,angle=50,bevel=None);m=o.modifiers.new('d','DECIMATE');m.ratio=min(1,want/t);apply(o)
-bpy.ops.export_scene.gltf(filepath=OUT+'/models.glb',export_format='GLB',export_yup=True,export_vertex_color='ACTIVE')
+MORE=['amb','magic','tanker','container','meteor','speed400','ntorq']   # these go into a file of their own, which the web build loads as a separate part (x.pck)
+def pick(f):
+    for o in bpy.data.objects:
+        r=o
+        while r.parent:r=r.parent
+        o.select_set(f(re.sub('far$','',r.name) in MORE))
+for name,f in(('models',lambda m:not m),('more',lambda m:m)):pick(f);bpy.ops.export_scene.gltf(filepath=f'{OUT}/{name}.glb',export_format='GLB',export_yup=True,export_vertex_color='ACTIVE',use_selection=True)
 print('models ok',{o.name:len(o.data.polygons) for o in bpy.data.objects if o.type=='MESH' and '_w' not in o.name})
