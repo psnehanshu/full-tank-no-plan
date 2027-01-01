@@ -38,4 +38,4 @@ So far: National Highway 27 in Guwahati, 22 km each way, from Amingaon over the 
 `game/shaders/` has dusty asphalt with puddles and planar reflections, leaf translucency, and one post pass for motion blur, haze, light shafts and colour grade.
 `game/fx.gd` drives them and steps quality down on slower devices (G switches by hand).
 
-Map data © OpenStreetMap contributors, Overture Maps Foundation. Font: Noto Sans Bengali (OFL). People: Microsoft Rocketbox Avatar Library (MIT, see `game/assets/people-LICENSE.txt`).
+The game shows these on `credits.html` (`web/credits.html`), linked from the start screen. Map data © OpenStreetMap contributors, Overture Maps Foundation. Font: Noto Sans Bengali (OFL). People: Microsoft Rocketbox Avatar Library (MIT, see `game/assets/people-LICENSE.txt`).

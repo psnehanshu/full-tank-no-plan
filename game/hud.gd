@@ -156,7 +156,7 @@ func _input(e: InputEvent) -> void:
 func _go() -> void:
 	car.started = true; start.visible = false; for c in [spd, map, rear]: c.visible = true
 	msg.text = ""; sub.text = ""; msg.modulate.a = 0.0; sub.modulate.a = 0.0; car.engine.play()
-	if OS.has_feature("web"): JavaScriptBridge.eval("document.body.classList.add('driving')")   # the page hides the map credit
+	if OS.has_feature("web"): JavaScriptBridge.eval("document.body.classList.add('driving')")   # the page hides the link to the credits
 
 func _announce(dt: float) -> void:   # the name of each place on the way, big, for a moment
 	var st: float = main.sta_of("south", car.s_along); told += dt
