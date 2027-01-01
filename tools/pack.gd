@@ -7,8 +7,8 @@ func _init() -> void:
 		for i in range(p * per, mini(n, (p + 1) * per)):
 			var b := "res://assets/sec/s%02d" % i
 			for e in [".json", ".bin", "r.bin"]: k.add_file(b + e, b + e); c += 1
-			for w in "abc":
-				var f := "%s%s.glb.import" % [b, w]
+			for w in 90:   # a, a1, a2 ... b, b1 ... c
+				var f := "%s%s%s.glb.import" % [b, "abc"[w / 30], str(w % 30) if w % 30 else ""]
 				if not FileAccess.file_exists(f): continue
 				var q := ConfigFile.new(); q.load(f); var s: String = q.get_value("remap", "path"); k.add_file(f, f); k.add_file(s, s); c += 2
 		k.flush(); print("w%d.pck: %d files" % [p, c])

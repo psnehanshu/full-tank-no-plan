@@ -2,7 +2,7 @@
 exports it through Blender as one GLB plus one binary instance list per 400 m section.
 usage: python world.py <data dir> <terrain dir> <out dir> prep          once: ground, building plots, side roads
        python world.py <data dir> <terrain dir> <out dir> <part> <parts>   every parts-th section; parts can run side by side"""
-import os,sys,json,math,pickle,numpy as np,shapely,shapely.affinity,shapely.ops,pyarrow.parquet as pq,pyarrow.compute as pc_
+import cut,os,sys,json,math,pickle,numpy as np,shapely,shapely.affinity,shapely.ops,pyarrow.parquet as pq,pyarrow.compute as pc_
 from pyproj import Transformer
 from PIL import Image,ImageDraw
 from scipy.ndimage import gaussian_filter,gaussian_filter1d,map_coordinates,median_filter,distance_transform_edt
@@ -555,5 +555,6 @@ for k,obs in FILE.items():   # a: road and everything on it, b: buildings, c: gr
     for f in 'abc':
         if any(q(o)==f for o in obs):export(f'{OUT}/s{k:02d}{f}.glb',[o for o in obs if q(o)==f])
         elif os.path.exists(f'{OUT}/s{k:02d}{f}.glb'):os.remove(f'{OUT}/s{k:02d}{f}.glb')   # left over from an earlier build
+    cut.section(OUT,k)
 print('part',PART,'sections',sum(mine(k) for k in range(NS)),'tris',sum(len(o.data.polygons) for o in bpy.data.objects),'props',sum(len(v) for q in INST.values() for v in q.values()))
 if PART==0:print('grade max',{sd:round(float(np.abs(np.gradient(dz[sd],SP)).max()),3) for sd in dz},'length',round(H.s[-1]))

@@ -157,16 +157,16 @@ func bystanders(c: Node3D, cv: Vector3, inv: Transform3D) -> void:   # the still
 	var g: Vector3 = c.global_position
 	for q in crowd:
 		if q.mid.distance_squared_to(g) > 200000: continue
-		for i in q.at.size():
-			if absf(q.at[i].x - g.x) > 3 or absf(q.at[i].z - g.z) > 3: continue
-			var l: Vector3 = inv * q.at[i]
+		for w in q.who:
+			if w.gone or absf(w.at.x - g.x) > 3 or absf(w.at.z - g.z) > 3: continue
+			var l: Vector3 = inv * w.at
 			if absf(l.x) > c.half.x + .25 or absf(l.z) > c.half.y + .23 or absf(l.y) > 1.2: continue
 			var who = null; var far := 60.0
 			for p in groups:
 				if p.who.size() == 1 and (not p.on or p.p.distance_to(g) > far) and not p.who[0].fall: who = p; far = 1e9 if not p.on else p.p.distance_to(g)
-			var x: Transform3D = q.mm.get_instance_transform(i); q.mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * .001), Vector3(0, -400, 0))); var at: Vector3 = q.at[i]; q.at[i] = Vector3(0, -400, 0)
+			main.herd.hide_one(w); var at: Vector3 = w.at
 			if who == null: c.hits += 1; continue
-			stop(who); who.on = true; who.k = c.near_route; who.s = -1e6; who.p = at; who.dir = Vector3.RIGHT; who.age = 0.0; var m: Dictionary = who.who[0]; m.n.visible = true; m.at = at; m.old = at; m.u = 0.0; m.side = 0.0; m.done = 0.0; m.v = 0.0; m.hand = 0.0; m.look = 0.0; m.a = 0.0; m.y = at.y; m.h = 0.0; m.turn = x.basis.get_euler().y; knock(m, cv, l); m.erase("turn")
+			stop(who); who.on = true; who.k = c.near_route; who.s = -1e6; who.p = at; who.dir = Vector3.RIGHT; who.age = 0.0; var m: Dictionary = who.who[0]; m.n.visible = true; m.at = at; m.old = at; m.u = 0.0; m.side = 0.0; m.done = 0.0; m.v = 0.0; m.hand = 0.0; m.look = 0.0; m.a = 0.0; m.y = at.y; m.h = 0.0; m.turn = atan2(w.b[2], w.b[10]); knock(m, cv, l); m.erase("turn")
 
 func _process(dt: float) -> void:
 	var k := Engine.get_physics_interpolation_fraction(); var eye: Vector3 = main.car.cam.global_position; tick += 0

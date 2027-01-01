@@ -51,8 +51,11 @@ class Kit:
         s.g.rib(q.P,ob,mt,x,zx,y,zy,q.rng(a,b),u,vs,c,1)
     def jersey(s,e,a,b,o,pipe=True,c=(1,1,1)):q=s[e];s.g.prof(q.P,'rpj','jersey',q.c+q.dr*o,q.z,s.g.JB,q.rng(a,b),4.,c,1);pipe and s.pipe(e,a,b,o)
     def pipe(s,e,a,b,o,c=(.55,.48,.40)):   # the rail on top, with its orange reflectors
-        q=s[e];s.g.prof(q.P,'fc','steel',q.c+q.dr*o,q.z+1.18,s.g.TUBE,q.rng(a,b),4.,c,1)
-        for i,k in enumerate(q.walk(a,b,4.)):x=q.at(0,o,k=k);s.g.prop('stub',x.p,x.z+.86,x.yaw,k=x.k);i%2 or s.g.boxm(s.g.get('fc',x.k,'plain'),[*x.p,x.z+.97],(.13,.13,.20),x.yaw,(.88,.40,.10))
+        q=s[e];x=q.c+q.dr*o;g=s.g;i,of,_=g.lat(q.P.X+q.P.L*np.reshape(x,(-1,1)));m=q.rng(a,b)&((np.abs(of)>g.pick(g.ED,i,of)+.15)|(np.abs(q.z-g.pick(g.dz,i,of))>2.))   # not across the highway where a ramp joins it
+        g.prof(q.P,'fc','steel',x,q.z+1.18,g.TUBE,m,4.,c,1)
+        for i,k in enumerate(q.walk(a,b,4.)):
+            if np.interp(k,q.key,m*1.)<.99:continue
+            x=q.at(0,o,k=k);s.g.prop('stub',x.p,x.z+.86,x.yaw,k=x.k);i%2 or s.g.boxm(s.g.get('fc',x.k,'plain'),[*x.p,x.z+.97],(.13,.13,.20),x.yaw,(.88,.40,.10))
     def kerb(s,e,a,b,o,h=0.):q=s[e];s.g.prof(q.P,'rpj','kerb',q.c+q.dr*o,q.z+h,s.g.KB,q.rng(a,b),4.,(1,1,1),1)
     def wbeam(s,e,a,b,o,c=(.66,.65,.62),bent=0.):
         q=s[e];x=q.c+q.dr*o

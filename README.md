@@ -22,6 +22,8 @@ So far: National Highway 27 in Guwahati, 22 km each way, from Amingaon over the 
 - `tools/jalukbari.py` lays out the Jalukbari interchange (flyover, ramps, loops, the roads below) from a survey of points every 25 m (`tools/jalukbari.json`); `tools/jaluk_scene.py` furnishes it with the painted walls, the memorial, ponds, the railway underpass, shops, parked trucks, mud and rubbish, using the helpers in `tools/jaluk_kit.py`
 - `tools/way.py` works out where the tarmac is, as small distance tiles; `game/way.gd` reads them and `game/car.gd` keeps the player within 10 ft of the road with them; dividers without a wall or railing can be crossed
 - `tools/fetch_map.py` and `tools/fetch_terrain.sh` download the open map data
+- `game/herd.gd` draws everything that stands about in large numbers (trees, parked vehicles, bystanders): one group per kind and level of detail, refilled a few times a second with what is near and in view
+- `tools/cut.py` cuts big road sections into several small files, so that they load without a hitch; `tools/far_people.py` makes the lighter people for further away
 - `game/warm.gd` draws one of everything behind the loading page, so the browser builds all shaders before the drive instead of freezing during it. Settings that would change shaders (fog, shadow splits and filter) stay the same on every quality level for the same reason
 - `game/stream.gd` loads the road ahead and drops what is behind; `tools/pack.gd` makes the map packs
 - `tools/people.py` seats the riders with their helmets, the drivers and the passengers, starting from Microsoft Rocketbox avatars; `tools/twowheel.py` models their motorbike and scooter; `game/tumble.gd` makes them fall off when bumped

@@ -10,6 +10,7 @@ var people: Node          # the riders, see tools/people.py
 var car: Node3D
 var fx: Node3D
 var stream: Node3D; var way = preload("res://way.gd").new()   # where one may drive
+var herd = preload("res://herd.gd").new()   # trees, parked vehicles, people standing about
 var paan: Node3D; var roadside: Node3D; var service: Node3D; var walkers: Node3D
 var warm: Node3D         # still preparing behind the loading page
 var mats := {}; var meshes := {}
@@ -36,12 +37,14 @@ func _ready() -> void:
 	models = load("res://assets/models.glb").instantiate(); var more: Node = load("res://assets/more/more.glb").instantiate()
 	for c in more.get_children(): c.owner = null; more.remove_child(c); models.add_child(c)
 	more.free()
-	people = load("res://assets/people.glb").instantiate(); more = load("res://assets/more/riders.glb").instantiate()
-	for c in more.get_children(): c.owner = null; more.remove_child(c); people.add_child(c)
-	more.free()
+	people = load("res://assets/people.glb").instantiate()
+	for who in ["riders", "bystanders"]:
+		more = load("res://assets/more/%s.glb" % who).instantiate()
+		for c in more.get_children(): c.owner = null; more.remove_child(c); people.add_child(c)
+		more.free()
 	_materials(); _sky(); var w: Node = load("res://assets/base.glb").instantiate(); add_child(w); dress(w)
 	car = preload("res://car.gd").new(); car.main = self; add_child(car)
-	stream = preload("res://stream.gd").new(); stream.main = self; stream.car = car; add_child(stream)
+	herd.main = self; add_child(herd); stream = preload("res://stream.gd").new(); stream.main = self; stream.car = car; add_child(stream)
 	walkers = preload("res://walkers.gd").new(); walkers.main = self
 	var t := preload("res://traffic.gd").new(); t.main = self; add_child(t); car.traffic = t; add_child(walkers)
 	service = preload("res://service.gd").new(); service.main = self; service.traffic = t; add_child(service)
@@ -166,6 +169,7 @@ func _materials() -> void:
 	mats.busled.emission_enabled = true; mats.busled.emission_texture = tex("busled"); mats.busled.emission_energy_multiplier = 1.3; mats.busled.emission = Color.BLACK
 	mats.sirenr.emission_enabled = true; mats.sirenr.emission = Color(1, .03, .02); mats.sirenb.emission_enabled = true; mats.sirenb.emission = Color(.05, .22, 1)
 	mats.lamp.emission_enabled = true; mats.lamp.emission = Color(.5, .48, .42); mats.tail.emission_enabled = true; mats.tail.emission = Color(.35, .01, .01)
+	palette()
 
 func skin(n: Node, over := {}) -> void:
 	for c in n.find_children("*", "MeshInstance3D", true, false) + ([n] if n is MeshInstance3D else []):
@@ -239,46 +243,56 @@ func wires(to: Node3D, list: Array) -> void:   # sagging cables from pole to pol
 		var ar := []; ar.resize(Mesh.ARRAY_MAX); ar[Mesh.ARRAY_VERTEX] = v; var me := ArrayMesh.new(); me.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, ar); me.surface_set_material(0, wire_mat)
 		var o := MeshInstance3D.new(); o.mesh = me; o.visibility_range_end = 420; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; o.layers = 2; to.add_child(o)
 
-func baked(n: String) -> ArrayMesh:   # a whole vehicle as one mesh, one surface per material; paint takes the instance colour
+const LIVE := ["paint", "glass", "clear"]   # keep their own material close by
+var pal := {}; var pal_mat: StandardMaterial3D   # plain colours share one material with a tiny picture of them all: one draw call instead of ten
+func palette() -> void:
+	var a := Image.create(128, 1, false, Image.FORMAT_RGB8); var b := Image.create(128, 1, false, Image.FORMAT_RGB8)
+	for k in mats:
+		var m = mats[k]
+		if not m is StandardMaterial3D or m.albedo_texture or m.transparency or m.vertex_color_use_as_albedo or k in ["sirenr", "sirenb"] or pal.size() > 127: continue
+		var c: Color = m.albedo_color; if m.emission_enabled: c = Color(minf(1, c.r + m.emission.r), minf(1, c.g + m.emission.g), minf(1, c.b + m.emission.b))
+		a.set_pixel(pal.size(), 0, c); b.set_pixel(pal.size(), 0, Color(1, m.roughness, m.metallic)); pal[k] = (pal.size() + .5) / 128
+	pal_mat = mat(Color.WHITE, 1.0); pal_mat.albedo_texture = ImageTexture.create_from_image(a); pal_mat.metallic = 1.0
+	pal_mat.roughness_texture = ImageTexture.create_from_image(b); pal_mat.metallic_texture = pal_mat.roughness_texture; pal_mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN; pal_mat.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
+
+func baked(n: String) -> ArrayMesh:   # a whole vehicle as one mesh with few surfaces; paint takes the instance colour
 	if meshes.has("car " + n): return meshes["car " + n]
-	if n.left(5) in ["gogo1", "gogo2"]:   # the same GoGo with another band and canopy
-		var q: ArrayMesh = baked("gogo" + n.substr(5)); var same: ArrayMesh = q.duplicate()
-		for i in q.get_surface_count():
-			for k in ["gtrim", "gtop"]: if q.surface_get_material(i) == mats[k]: same.surface_set_material(i, mats[k + n[4]])
-		same.set_meta("paint", q.get_meta("paint")); meshes["car " + n] = same; return same
-	var by := {}; var root: Node3D = models.get_node(n); var inv := root.transform.affine_inverse()
+	var far := n.ends_with("far"); var liv := n[4] if n.left(5) in ["gogo1", "gogo2"] else ""   # the same GoGo with another band and canopy
+	var by := {}; var root: Node3D = models.get_node("gogo" + n.substr(5) if liv else n); var inv := root.transform.affine_inverse()
 	for c in root.find_children("*", "MeshInstance3D", true, false):
 		var x: Transform3D = c.transform; var q: Node = c.get_parent()
 		while q != root: x = q.transform * x; q = q.get_parent()
 		for i in c.mesh.get_surface_count():
-			var k: String = c.mesh.surface_get_material(i).resource_name
+			var k: String = c.mesh.surface_get_material(i).resource_name; var from: Mesh = c.mesh; var s: int = i
+			if k in ["gtrim", "gtop"]: k += liv
+			if k == "gtrim": k = "paint"
+			if pal.has(k) and k != "paint" and (far or not k in LIVE and not mats[k].clearcoat_enabled and not mats[k].emission_enabled):
+				var a := c.mesh.surface_get_arrays(i) as Array; var uv := PackedVector2Array(); uv.resize(a[Mesh.ARRAY_VERTEX].size()); uv.fill(Vector2(pal[k], .5)); a[Mesh.ARRAY_TEX_UV] = uv; a[Mesh.ARRAY_TANGENT] = null; a[Mesh.ARRAY_COLOR] = null; a[Mesh.ARRAY_TEX_UV2] = null
+				from = ArrayMesh.new(); from.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); s = 0; k = "pal"
 			if not by.has(k): by[k] = SurfaceTool.new()
-			by[k].append_from(c.mesh, i, x)
+			by[k].append_from(from, s, x)
 	var out := ArrayMesh.new(); var pt := car_paint(Color.WHITE); pt.vertex_color_use_as_albedo = true
-	for k in by: by[k].set_material(pt if k == "paint" else mats.get(k)); out = by[k].commit(out)
+	for k in by: by[k].set_material(pt if k == "paint" else pal_mat if k == "pal" else mats.get(k)); out = by[k].commit(out)
 	out.set_meta("paint", by.keys().find("paint")); meshes["car " + n] = out; return out
 
 const PARK := [["hatch", Vector3(1.75, 1.5, 3.9)], ["bikep", Vector3(.7, 1.1, 1.9)], ["sedan", Vector3(1.8, 1.5, 4.4)], ["van", Vector3(1.75, 2.1, 5.0)], ["auto", Vector3(1.35, 1.8, 2.6)], ["erick", Vector3(1.05, 1.8, 2.7)], ["pickup", Vector3(1.7, 1.9, 4.6)], ["truck", Vector3(2.5, 3.0, 8.6)], ["bus", Vector3(2.5, 3.1, 10.2)], ["container", Vector3(2.5, 3.9, 8.8)], ["gogo", Vector3(1.37, 1.85, 2.9)], ["cbus", Vector3(2.5, 3.2, 9.2)], ["bauto", Vector3(1.35, 1.8, 2.6)], ["magic", Vector3(1.5, 1.9, 3.8)], ["gogo1", Vector3(1.37, 1.85, 2.9)], ["gogo2", Vector3(1.37, 1.85, 2.9)]]
 
-func parked(to: Node3D, list: Array, near := 300.0) -> void:   # each: x, y, z, yaw, kind, colour
+func parked(to: Node3D, list: Array) -> void:   # each: x, y, z, yaw, kind, colour
 	if list.is_empty(): return
-	var g := {}; var tone := {}; var tint := []; var body := StaticBody3D.new(); body.collision_layer = 4; body.collision_mask = 0; to.add_child(body)
+	var body := StaticBody3D.new(); body.collision_layer = 4; body.collision_mask = 0; to.add_child(body)
 	for a in list:
 		var k := int(a[4])
 		if k == 4: k = [10, 12, 10, 12, 12, 10, 12, 10, 12, 4][absi(int(a[0] * 7.3 + a[2] * 2.1)) % 10]   # the electric GoGo and the black petrol auto, few green CNG ones
 		elif (k == 3 or k == 6 or k == 2) and absi(int(a[0] * 5.9 + a[2] * 3.3)) % 3 == 0: k = 13   # many of the vans are Tata Magics
 		if k == 10: k = [10, 14, 10, 15, 14, 10, 14][absi(int(a[0] * 4.7 + a[2] * 6.1)) % 7]   # its three liveries
 		var x := Transform3D(Basis(Vector3.UP, a[3]) * (Basis(Vector3.BACK, .13) if k == 1 else Basis()), Vector3(a[0], a[1], a[2]));   # bikes lean on the stand
-		var z: Vector3 = PARK[k][1]
-		if not g.has(k): g[k] = []
-		g[k].append(x); tone[k] = tone.get(k, []) + [int(a[5])]; if k == 11: tint.append(CITY[int(a[5])])
-		var c := CollisionShape3D.new(); c.shape = BoxShape3D.new(); c.shape.size = z; c.transform = x; c.position.y += z.y / 2; body.add_child(c)
-	for k in g:
-		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = baked(PARK[k][0]); mm.instance_count = g[k].size(); var pal: Array = BUSES if k == 8 else LORRY if k in [7, 9] else ERICK if k == 5 else [GOGO[0]] if k == 10 else [GOGO[k - 13]] if k > 13 else MAGIC if k == 13 else PAINT if k != 11 else tint
-		for i in g[k].size(): mm.set_instance_transform(i, g[k][i]); mm.set_instance_color(i, pal[i if k == 11 else tone[k][i] % pal.size() if tone[k][i] >= 0 else int(absf(g[k][i].origin.x * 3.7 + g[k][i].origin.z * 1.3)) % pal.size()].srgb_to_linear())
-		var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.layers = 64; o.visibility_range_end = near; to.add_child(o)
-		mm = mm.duplicate(); mm.mesh = baked(PARK[k][0] + "far")   # a lighter one further away, and in the mirror
-		for m in 2: o = MultiMeshInstance3D.new(); o.multimesh = mm; o.layers = [1, 128][m]; o.visibility_range_begin = [near, 0.0][m]; o.visibility_range_end = 240.0 if m else 700.0 if k in [7, 8, 9, 11] else 420.0; to.add_child(o)
+		var z: Vector3 = PARK[k][1]; var c := CollisionShape3D.new(); c.shape = BoxShape3D.new(); c.shape.size = z; c.transform = x; c.position.y += z.y / 2; body.add_child(c)
+		var pal_: Array = CITY if k == 11 else BUSES if k == 8 else LORRY if k in [7, 9] else ERICK if k == 5 else [GOGO[0]] if k == 10 else [GOGO[k - 13]] if k > 13 else MAGIC if k == 13 else PAINT
+		var t: Color = pal_[int(a[5]) % pal_.size() if a[5] >= 0 else int(absf(a[0] * 3.7 + a[2] * 1.3)) % pal_.size()].srgb_to_linear(); var b := x.basis
+		herd.add(to, lot(k), PackedFloat32Array([b.x.x, b.y.x, b.z.x, x.origin.x, b.x.y, b.y.y, b.z.y, x.origin.y, b.x.z, b.y.z, b.z.z, x.origin.z, t.r, t.g, t.b, 1]))
+
+func lot(k: int) -> Dictionary:   # every detail close by; a light one further away, in the mirror and for the shadow
+	return herd.kind("car " + PARK[k][0], true, func(): var far := baked(PARK[k][0] + "far"); return [[baked(PARK[k][0]), 0.0, 60.0, herd.FRONT, herd.off], [far, 60.0, 700.0 if k in [7, 8, 9, 11] else 420.0, herd.FRONT, herd.off], [far, 0.0, 150.0, herd.FRONT, herd.only], [far, 0.0, 240.0, herd.BACK, herd.off]])
 const CITY := [Color(.24, .72, .32), Color(.84, .25, .11)]   # the green electric city bus, and the orange ones of the same corporation
 const BUSES := [Color(.93, .93, .90), Color(.88, .70, .16), Color(.10, .35, .62), Color(.92, .92, .92), Color(.75, .12, .10), Color(.10, .45, .30), Color(.90, .55, .12)]
 const LORRY := [Color(.85, .50, .08), Color(.60, .10, .08), Color(.12, .30, .50), Color(.62, .22, .10), Color(.80, .78, .70)]

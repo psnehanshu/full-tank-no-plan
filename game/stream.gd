@@ -66,27 +66,32 @@ func open(k: int) -> void:
 	var n := Node3D.new(); n.name = "sec%d" % k; add_child(n); var e := {"node": n, "todo": [], "solid": false}; live[k] = e
 	e.todo = steps(k, "c") + steps(k, "a") + [func edges(): e.way = main.way.open(k), func(): e.solid = true, props.bind(k)] + steps(k, "b")
 
-func steps(k: int, w: String) -> Array:   # one file in small bites: read, build, dress, hand over
-	var f := "res://assets/sec/s%02d%s.glb" % [k, w]; var o := {}
-	if not ResourceLoader.exists(f): return []
-	return [func read(): o.r = load(f), func build(): o.n = o.r.instantiate(), func dress(): main.dress(o.n), func hand(): live[k].node.add_child(o.n)]
+func steps(k: int, w: String) -> Array:   # one kind of file in small bites: read, build, dress, hand over. Big ones come in several parts, see tools/cut.py
+	var l := []; var i := 0
+	while true:
+		var f := "res://assets/sec/s%02d%s%s.glb" % [k, w, str(i) if i else ""]; var o := {}; i += 1
+		if not ResourceLoader.exists(f): return l
+		l.append_array([func read(): o.r = load(f), func build(): o.n = o.r.instantiate(), func dress(): main.dress(o.n), func hand(): live[k].node.add_child(o.n)])
+	return l
 
 func props(k: int) -> void:
 	var f := "res://assets/sec/s%02d" % k; var j: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(f + ".json")); var b := FileAccess.get_file_as_bytes(f + ".bin").to_float32_array(); var e: Dictionary = live[k]; var jobs := []
 	for m in j.mm: jobs.append(func plants(): group(e.node, m, b))
-	jobs.append(func wires(): main.wires(e.node, j.wires)); jobs.append(func parked(): main.parked(e.node, j.park)); e.todo.append_array(jobs)
+	jobs.append(func wires(): main.wires(e.node, j.wires))
+	for i in range(0, j.park.size(), 30): jobs.append(func parked(): main.parked(e.node, j.park.slice(i, i + 30)))
+	e.todo.append_array(jobs)
 
 func group(n: Node3D, m: Array, b: PackedFloat32Array) -> void:   # m: name, first float, count, floats per instance
 	var nm: String = m[0]; var buf := b.slice(int(m[1]), int(m[1] + m[2] * m[3])); posts(n, nm, buf, int(m[3]))
+	var H = main.herd
 	if nm.begins_with("tree"):
-		multi(n, nm, buf, int(m[2]), 210).layers = 64; var f := multi(n, nm + "far", buf, int(m[2]), 500 if nm == "tree2" else 1300, 210); f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var r := MultiMeshInstance3D.new(); r.multimesh = f.multimesh; r.layers = 128; r.visibility_range_end = 240; r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(r)   # the rear-view mirror makes do with the simple ones
-		return
-	var o := multi(n, nm, buf, int(m[2]), main.VIS.get(nm, 300))
+		H.add(n, H.kind(nm, false, func(): var hi: Mesh = main.mesh_of(nm); var lo: Mesh = main.mesh_of(nm + "far"); return [[hi, 0.0, 210.0, H.FRONT, H.off], [lo, 210.0, 500.0 if nm == "tree2" else 1300.0, H.FRONT, H.off], [hi, 0.0, 150.0, H.FRONT, H.only], [lo, 0.0, 240.0, H.BACK, H.off]]), buf); return
 	if nm.begins_with("ppl"):   # they can be run into, see walkers.gd
-		var at := PackedVector3Array(); var mid := Vector3.ZERO
-		for i in o.multimesh.instance_count: at.append(o.multimesh.get_instance_transform(i).origin); mid += at[i] / o.multimesh.instance_count
-		var q := {"mm": o.multimesh, "at": at, "mid": mid}; main.walkers.crowd.append(q); n.tree_exiting.connect(func(): main.walkers.crowd.erase(q))
+		var k: Dictionary = H.kind(nm, false, func(): var hi: Mesh = main.mesh_of(nm); var lo: Mesh = main.mesh_of(nm + "far"); return [[hi, 0.0, 35.0, H.FRONT, H.off], [lo, 35.0, 190.0, H.FRONT, H.off], [lo, 0.0, 70.0, H.FRONT, H.only], [lo, 0.0, 120.0, H.BACK, H.off]])
+		var who := []; var mid := Vector3.ZERO
+		for i in range(0, buf.size(), 12): who.append(H.add(n, k, buf.slice(i, i + 12))); mid += who[-1].at / (buf.size() / 12)
+		var q := {"who": who, "mid": mid}; main.walkers.crowd.append(q); n.tree_exiting.connect(func(): main.walkers.crowd.erase(q)); return
+	var o := multi(n, nm, buf, int(m[2]), main.VIS.get(nm, 300))
 	if nm in ["stub", "wpost", "sprig", "shrub", "tuft"]: o.layers = 2
 	if nm in ["stub", "sprig", "tuft", "tstub"]: o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
