@@ -8,7 +8,7 @@ const PLACES := [[-68, "Amingaon", Vector2(12, 2)], [-34, "Saraighat", Vector2(1
 const HORN := 58.0       # radius of the horn button
 var mouse_horn := false
 var picks := {}; var down := Vector2.INF   # labels of the start screen; where a finger or the mouse went down on it
-var note := ""; var noted := 0.0; var keyed := false
+var veil := ""; var note := ""; var noted := 0.0; var keyed := false
 var idle := 0.0; var told := 0.0; var here := ""; var ended := false; var stay := false   # seconds standing still; how long the big text has been up; the place we are in; Khanapara has been announced; its text stays until the player drives on
 const STOPS := [[-72, -62, "আমিনগাঁও", "Amingaon"], [-50, -17, "শৰাইঘাট", "Saraighat bridge"], [1, 14, "জালুকবাৰী", "Jalukbari"], [145, 153, "গড়চুক", "Garchuk"], [171, 187, "আই এছ বি টি", "ISBT"], [227, 237, "লখৰা", "Lokhra"], [306, 314, "গেমছ ভিলেজ", "Games Village"], [342, 350, "বশিষ্ঠ", "Basistha"], [366, 390, "খানাপাৰা", "Khanapara"]]   # from station, to station, names
 const REACH := 110.0    # sideways thumb travel for full steering
@@ -50,15 +50,23 @@ func pick(d: int) -> void:
 	picks.help.text = ("Swipe or use the arrows to change the vehicle\nLeft side: top half is race, bottom half is brake.   Right side: slide your thumb to steer" if touchy
 		else "Left / right arrow: change the vehicle    Enter start\nArrows / WASD drive    Space handbrake    C camera    H horn    R back to road    P autopilot    G graphics")
 
+func gfx_at() -> Rect2: return Rect2(root.size.x - 264, 18, 240, 62) if root.size.x > 1000 else Rect2(root.size.x / 2 - 120, 92, 240, 62)
+
+func cover(t: String) -> void:   # hides the start screen while something has to be prepared
+	veil = t; for k in picks: picks[k].visible = t == ""
+	start.queue_redraw()
+
 func go_at() -> Rect2: return Rect2(root.size.x / 2 - 120, root.size.y - 150, 240, 52)
 
 func _draw_start() -> void:
+	if veil: start.draw_rect(Rect2(Vector2.ZERO, root.size), Color("0a6b3d")); start.draw_string(font, Vector2(0, root.size.y / 2), veil, HORIZONTAL_ALIGNMENT_CENTER, root.size.x, 32); return
 	var z := root.size; var dark := Color(.02, .07, .05, .72); var none := Color(.02, .07, .05, 0)
 	for a in [[0.0, 150.0, dark, none], [z.y - 330, z.y, none, dark]]: start.draw_polygon(PackedVector2Array([Vector2(0, a[0]), Vector2(z.x, a[0]), Vector2(z.x, a[1]), Vector2(0, a[1])]), PackedColorArray([a[2], a[2], a[3], a[3]]))
 	start.draw_line(Vector2(9, 9), Vector2(12, 9), none, 2, true)   # invisible: has the browser build the shader for lines now, not when the steering stick appears
 	for d in [-1.0, 1.0]:
 		var c := Vector2(z.x / 2 + d * minf(z.x * .37, 520), z.y * .42); start.draw_circle(c, 42, Color(0, 0, 0, .38), true, -1, true)
 		start.draw_polyline(PackedVector2Array([c + Vector2(-8 * d, -18), c + Vector2(10 * d, 0), c + Vector2(-8 * d, 18)]), Color(1, 1, 1, .95), 6, true)
+	var g := gfx_at(); var s := _bg(.5); s.set_corner_radius_all(31); start.draw_style_box(s, g); start.draw_string(font, g.position + Vector2(0, 40), main.fx.label(), HORIZONTAL_ALIGNMENT_CENTER, g.size.x, 25)
 	var n: int = car.CARS.size()
 	for i in n: start.draw_circle(Vector2(z.x / 2 + (i - (n - 1) / 2.0) * 22, z.y - 250), 5, Color(1, 1, 1, 1.0 if i == car.kind else .38), true, -1, true)
 	var b := StyleBoxFlat.new(); b.bg_color = Color(.95, .78, .12); b.set_corner_radius_all(26); start.draw_style_box(b, go_at()); start.draw_string(font, go_at().position + Vector2(0, 36), "START", HORIZONTAL_ALIGNMENT_CENTER, go_at().size.x, 27, Color(.06, .10, .07))
@@ -67,16 +75,20 @@ func _pick_input(e: InputEvent) -> void:   # left and right thirds or a swipe ch
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.physical_keycode in [KEY_LEFT, KEY_A]: pick(-1)
 		elif e.physical_keycode in [KEY_RIGHT, KEY_D]: pick(1)
+		elif e.physical_keycode == KEY_G: _gfx()
 		else: _go()
 	elif e is InputEventScreenTouch or e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.device != InputEvent.DEVICE_ID_EMULATION:
 		if e is InputEventScreenTouch and not touchy: touchy = true; pick(0)
 		if e.pressed: down = e.position; return
 		if down == Vector2.INF: return
-		var dx: float = e.position.x - down.x; var x := down.x / root.size.x; down = Vector2.INF
+		var dx: float = e.position.x - down.x; var x := down.x / root.size.x; var on: bool = gfx_at().grow(14).has_point(down); down = Vector2.INF
 		if absf(dx) > 50: pick(-1 if dx > 0 else 1)
+		elif on: _gfx()
 		elif x < .30: pick(-1)
 		elif x > .70: pick(1)
 		else: _go()
+
+func _gfx() -> void: main.fx.choose(main.fx.wish + 1 if main.fx.wish < 2 else -1); start.queue_redraw()   # auto, low, medium, high, auto
 
 func horn_at() -> Vector2: return Vector2(root.size.x - 86, 350)
 

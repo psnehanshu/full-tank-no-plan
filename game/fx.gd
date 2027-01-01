@@ -8,7 +8,18 @@ var acc := 0.0; var frames := 0; var warm := 0.0
 const ROADS := ["road", "road2", "road3", "roadt", "side", "lane"]
 const NAMES := ["Low", "Medium", "High"]
 
-func label() -> String: return "Graphics: " + NAMES[q]
+var wish := -1; var ready_ := 2   # what the player chose, -1: automatic; the highest level whose shaders the browser has built already
+
+func label() -> String: return "Graphics: " + (NAMES[wish] if wish >= 0 else "Auto")
+func usual() -> int: return 1 if DisplayServer.is_touchscreen_available() else 2
+
+func choose(n: int) -> void:   # from the start screen or with G
+	wish = n; locked = n >= 0; var to := n if n >= 0 else usual()
+	if OS.has_feature("web"): JavaScriptBridge.eval("try{localStorage.setItem('ftnp-gfx','%d')}catch(e){}" % n)
+	if to <= ready_: set_q(to); return
+	main.warm = preload("res://warm.gd").new(); main.warm.main = main; main.add_child(main.warm); main.hud.cover("Preparing %s graphics…" % NAMES[to].to_lower())   # a better level than the one the game was loaded for
+	for i in 3: await get_tree().process_frame
+	await main.warm.run(to, ready_ + 1); main.hud.cover("")
 
 func _ready() -> void:
 	process_priority = 100   # after the car has moved the camera
@@ -22,7 +33,10 @@ func _ready() -> void:
 	dust = main.puff(Color(.50, .41, .30, .30), 36, 1.6, .4, 3.0); smoke = main.puff(Color(.82, .82, .82, .30), 36, 1.3, .3, 2.6)
 	for p in [dust, smoke]: p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX; p.emission_box_extents = Vector3(.75, .05, .15); p.direction = Vector3(0, .6, .7); p.initial_velocity_min = .6; p.initial_velocity_max = 2.2; p.gravity = Vector3(0, .35, 0); p.position = Vector3(0, .2, 1.3); car.add_child(p)
 	motes = main.puff(Color(1, .92, .7, .55), 60, 6, .02, .035); motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX; motes.emission_box_extents = Vector3(14, 3, 14); motes.direction = Vector3(1, .1, .3); motes.initial_velocity_max = .7; motes.gravity = Vector3.ZERO; motes.preprocess = 6; add_child(motes); motes.emitting = true
-	set_q(1 if DisplayServer.is_touchscreen_available() else 2)
+	if OS.has_feature("web"):
+		var k = JavaScriptBridge.eval("(()=>{try{return localStorage.getItem('ftnp-gfx')}catch(e){return null}})()")
+		if k != null and str(k) in ["0", "1", "2"]: wish = int(str(k)); locked = true
+	set_q(wish if wish >= 0 else usual())
 
 func set_q(n: int) -> void:
 	q = n; if main.stream: main.stream.span = [[3, 2], [4, 3], [4, 3]][q]
@@ -36,7 +50,7 @@ func set_q(n: int) -> void:
 	acc = 0; frames = 0; warm = 0
 
 func _unhandled_input(e: InputEvent) -> void:
-	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_G: locked = true; set_q((q + 2) % 3)
+	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_G and car.started: choose(mini((q + 2) % 3, ready_))   # never a level that would have to be prepared first
 
 func _process(dt: float) -> void:
 	var c: Camera3D = car.cam; var xf := c.global_transform

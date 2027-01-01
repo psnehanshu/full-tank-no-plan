@@ -12,6 +12,7 @@ var fx: Node3D
 var stream: Node3D; var way = preload("res://way.gd").new()   # where one may drive
 var herd = preload("res://herd.gd").new()   # trees, parked vehicles, people standing about
 var paan: Node3D; var roadside: Node3D; var service: Node3D; var walkers: Node3D; var shove: Node3D; var glass; var bang: Node
+var hud
 var warm: Node3D         # still preparing behind the loading page
 var mats := {}; var meshes := {}
 const START := -73.2     # Amingaon, just before the flyover
@@ -54,7 +55,7 @@ func _ready() -> void:
 	paan = preload("res://paan.gd").new(); paan.main = self; add_child(paan)
 	fx = preload("res://fx.gd").new(); fx.main = self; fx.car = car; add_child(fx)
 	glass = preload("res://glass.gd").new(); glass.main = self; glass.car = car; add_child(glass)
-	var h := preload("res://hud.gd").new(); h.main = self; h.car = car; add_child(h)
+	var h := preload("res://hud.gd").new(); hud = h; h.main = self; h.car = car; add_child(h)
 	if OS.has_feature("web"): warm = preload("res://warm.gd").new(); warm.main = self; add_child(warm); warm.run()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--drive-test"): _drive_test(["south", "north"] if not "=" in a else [a.get_slice("=", 1)])
