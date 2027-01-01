@@ -87,7 +87,7 @@ func paint_of(i: int) -> StandardMaterial3D:
 func _hang() -> void:   # the number plates, front and back
 	if plate_mat == null: return
 	if rider:   # a slim one that turns with the fork, and one in two lines at the back
-		for a in [[rider.fork.get_node(spec.id + "_pf"), PI, .10, Vector2(.244, .061), plate_mat], [model.get_node(spec.id + "_pb"), 0.0, .14, Vector2(.20, .10), plate2_mat]]:
+		for a in [[rider.fork.get_node(spec.id + "_pf"), PI, .10, Vector2(.244, .061), plate_mat], [model.get_node(spec.id + "_pb"), 0.0, -.26, Vector2(.28, .165), plate2_mat]]:
 			var q := MeshInstance3D.new(); q.mesh = QuadMesh.new(); q.mesh.size = a[3]; q.material_override = a[4]; q.basis = Basis(Vector3.UP, a[1]) * Basis(Vector3.RIGHT, a[2]); a[0].add_child(q)
 		return
 	var f := model.get_node_or_null(spec.id + "_pf"); var b := model.get_node_or_null(spec.id + "_pb")
@@ -258,9 +258,11 @@ func _physics_process(dt: float) -> void:
 	var top: float = spec.top
 	if grounded:
 		if gas > 0: speed += (9.0 if speed < 0 else spec.pull * (1 - pow(clampf(speed / top, 0, 1), 1.6))) * gas * dt
+		elif gas < 0 and rider and speed < .3: speed = maxf(speed - 1.2 * dt, -.7)   # no reverse gear: pushed back with the feet
 		elif gas < 0: speed += (spec.brake if speed > .3 else 4.0 * (1 - clampf(-speed / 9, 0, 1))) * gas * dt
 		else: speed = move_toward(speed, 0, (.7 + absf(speed) * .035) * dt)
 		if hb: speed = move_toward(speed, 0, 7 * dt)
+	if rider: speed = maxf(speed, -.7)
 	steer = move_toward(steer, st, (3.2 if st != 0 else 4.5) * dt)
 	var ang := steer * lerpf(spec.turn, spec.get("fine", .075), clampf(absf(speed) / 33, 0, 1) ** .6)
 	var yr := speed * tan(ang) / (wb * 2)
@@ -328,7 +330,7 @@ func _physics_process(dt: float) -> void:
 		for i in 4:
 			wheels[i].rotation = Vector3(wheels[i].rotation.x - speed * dt / wheel_r, ang if i < 2 else 0.0, 0)
 	turned = maxf(0, turned - dt)
-	engine.pitch_scale = spec.tone * clampf(.75 + fmod(absf(speed), 11.5) / 11.5 * .75 + absf(speed) * .018, .5, 3); engine.volume_db = -21 + LOUD + absf(gas) * 5 - (16.0 if horn.playing else 6.0 if crash.playing else duck)   # dips under the horn and crashes so the sum does not clip
+	engine.pitch_scale = spec.tone * clampf(.75 + fmod(absf(speed), 11.5) / 11.5 * .75 + absf(speed) * .018, .5, 3); engine.volume_db = -21 + LOUD + (0.0 if rider and speed < .3 and gas < 0 else absf(gas)) * 5 - (16.0 if horn.playing else 6.0 if crash.playing else duck)   # dips under the horn and crashes so the sum does not clip
 	if Engine.get_physics_frames() % 10 == 0:
 		var a := along("south"); var bd: float = a[1]; s_along = a[0]
 		if started and not finished and s_along > main.data.marks.south[1] and bd < 900: finished = true

@@ -43,7 +43,7 @@ def ik(a,t,l1,l2,hint):   # where the knee or elbow goes
 r=math.radians
 POSE={'bike':dict(seat=(-.24,.845),lean=(r(-16),r(2),r(10),r(17),r(6),r(2)),hand=(.325,.285,1.045),hd=(-.10,.90,-.42),foot=(.165,.03,.40),toe=r(4),kn=.10),
       'scoot':dict(seat=(-.30,.795),lean=(r(-14),r(0),r(7),r(13),r(5),r(2)),hand=(.305,.285,1.03),hd=(-.10,.92,-.38),foot=(.115,.17,.385),toe=r(0),kn=.12),
-      'met':dict(seat=(-.360,.758),lean=(r(-15),r(1),r(8),r(13),r(5),r(3)),hand=(.345,.165,1.107),hd=(.30,.87,-.38),foot=(.245,.000,.385),toe=r(6),kn=.42),   # the player's motorcycle: low seat, wide bars, feet forward
+      'met':dict(seat=(-.375,.772),lean=(r(-15),r(1),r(8),r(13),r(5),r(3)),hand=(.345,.165,1.107),hd=(.30,.87,-.38),foot=(.255,.000,.385),toe=r(6),kn=.50),   # the player's motorcycle: low seat, wide bars, feet forward, and a heavy man
       'drv':dict(seat=(0,.36),lean=(r(-10),r(3),r(8),r(11),r(4),r(2)),hand=(.27,.435,.665),hd=(-.12,.92,-.36),foot=(.17,.43,.10),toe=r(0),kn=.22),
       'sit':dict(seat=(0,.36),lean=(r(-14),r(2),r(6),r(9),r(5),r(3)),hand=None,foot=(.115,.40,.095),toe=r(0),kn=.10),
       'pill':dict(seat=(-.60,.875),lean=(r(-12),r(2),r(9),r(14),r(6),r(3)),hand=None,foot=(.185,-.40,.485),toe=r(6),kn=.30)}
@@ -80,6 +80,28 @@ def avatar(c,ratio=.62):
     W/=np.maximum(W.sum(1,keepdims=True),1e-9);V=np.array([v.co[:] for v in m2.vertices]);FA=[tuple(f.vertices) for f in m2.polygons];mi=np.array([names[f.material_index]=='head' for f in m2.polygons]);uv=m2.uv_layers[0].data;UV=[[tuple(uv[l].uv) for l in f.loop_indices] for f in m2.polygons]
     for x in {o,arm,p,*new}:bpy.data.objects.remove(x)
     return dict(c=c,h=h,par=par,G=G,W=W,V=V,F=FA,head=mi,UV=UV,hc=hc)
+def litres(a,V):   # volume inside the surface
+    T=np.array([(f[0],f[i],f[i+1]) for f in a['F'] for i in range(1,len(f)-1)]);p=V[T]-a['V'].mean(0);return abs(np.einsum('ij,ij->i',p[:,0],np.cross(p[:,1],p[:,2])).sum()/6)*1000
+def waist(a,V,cloth=.011):   # a tape round the belly and the back at its widest, under the shirt, in metres
+    from scipy.spatial import ConvexHull
+    h=a['h'];z0,z1=h['Bip01 Pelvis'][2],h['Bip01 Neck'][2];T=sum(a['W'][:,i] for i,g in enumerate(a['G']) if g[6:] in('Pelvis','Spine','Spine1','Spine2'));best=0
+    E=np.array(sorted({tuple(sorted((f[i],f[i-1]))) for f in a['F'] for i in range(len(f))}));E=E[(T[E]>.6).all(1)];P,Q=V[E[:,0]],V[E[:,1]]
+    for u in np.arange(.12,.42,.03):
+        z=z0+(z1-z0)*u;m=(P[:,2]-z)*(Q[:,2]-z)<0;t=((z-P[m,2])/(Q[m,2]-P[m,2]))[:,None];best=max(best,ConvexHull((P[m]+(Q[m]-P[m])*t)[:,:2]).area-math.tau*cloth)   # in the plane "area" is the length round it
+    return best
+def heavy(a,bmi):   # the same person with more weight: mostly belly and waist, less towards hands and feet. Solved for the volume that the added kilograms take up
+    h,V0=a['h'],a['V'];B=lambda n:h['Bip01 '+n];tall=np.ptp(V0[:,2]);w=lambda *k:sum(a['W'][:,i] for i,g in enumerate(a['G']) if any(g[6:]==q or g[6:-1]==q for q in k))
+    z0,z1=B('Pelvis')[2],B('Neck')[2];u=(V0[:,2]-z0)/(z1-z0);yc=B('Pelvis')[1]+(B('Neck')[1]-B('Pelvis')[1])*np.clip(u,0,1)
+    #         height  sides front back: how much wider
+    K=np.array([(-.50,.26,.06,.34),(-.20,.34,.06,.40),(-.08,.40,.06,.36),(.02,.56,.26,.34),(.12,.72,.80,.34),(.22,.76,1.50,.32),(.32,.68,1.95,.30),(.42,.52,1.80,.28),(.53,.38,1.20,.27),(.66,.28,.58,.26),(.86,.18,.18,.20),(1.05,.12,.10,.12)]);q=[np.interp(u,K[:,0],K[:,i]) for i in(1,2,3)]
+    D=w('Pelvis','Spine','Spine1','Spine2','L Clavicle','R Clavicle')[:,None]*np.stack([V0[:,0]*q[0],(V0[:,1]-yc)*np.where(V0[:,1]>yc,q[1],q[2]),-.02*np.exp(-((u-.34)/.14)**2)*(V0[:,1]>yc)],1)
+    for s in 'LR':
+        for n,m,k0,k1 in(('UpperArm','Forearm',.36,.32),('Forearm','Hand',.30,.06),('Thigh','Calf',.36,.24),('Calf','Foot',.24,.06)):
+            p,d=B(f'{s} {n}'),B(f'{s} {m}')-B(f'{s} {n}');l=np.linalg.norm(d);d=d/l;v=V0-p;t=v@d;D+=w(f'{s} {n}')[:,None]*(v-t[:,None]*d)*(k0+(k1-k0)*np.clip(t/l,0,1))[:,None]
+    v=V0-B('Neck');v[:,2]=0;D+=w('Neck')[:,None]*v*.24;goal=litres(a,V0)+(bmi-23.5)*tall**2/.94   # the avatars are of normal build; fat weighs .9 kg a litre, with some muscle .94
+    lo,hi=0,2.5
+    for _ in range(30):k=(lo+hi)/2;lo,hi=(k,hi) if litres(a,V0+D*k)<goal else (lo,k)
+    print(f'height {tall:.2f} m, body mass index {bmi}: {bmi*tall**2:.0f} kg, waist {waist(a,V0)*100:.0f} -> {waist(a,V0+D*k)*100:.0f} cm, factor {k:.2f}');return dict(a,V=V0+D*k)
 def pose(a,P,more=0):   # more: leans further forward until the hands reach the grips
     h,par=a['h'],a['par'];R={};H={};B=lambda n:'Bip01 '+n;l0,l1,l2,l3,l4,l5=P['lean'];sy,sz=P['seat'];l0,l1,l2,l3,sy=l0+more*.3,l1+more*.25,l2+more*.25,l3+more*.2,sy+more*.10
     def fk(n,Rn):
@@ -157,7 +179,7 @@ KI=(('met',(('m014',True),)),('bike',(('m014',False),('m017',True),('m012',False
 for kind,cs in KI:
     if KINDS and kind not in KINDS:continue
     for c,full in cs:
-        a=(FAR if kind=='ppl' else LOW if full is None else AVS)[c];V,hd,RH,J=pose(a,POSE[kind] if kind in POSE else upright(a,CELL.index(c) if kind=='ppl' else 0));hc=a['hc'];i0=CELL.index(c);cx,cy=i0%4*512,i0//4*768;keep=[]
+        a=(FAR if kind=='ppl' else LOW if full is None else AVS)[c];a=heavy(a,34) if kind=='met' else a;V,hd,RH,J=pose(a,POSE[kind] if kind in POSE else upright(a,CELL.index(c) if kind=='ppl' else 0));hc=a['hc'];i0=CELL.index(c);cx,cy=i0%4*512,i0//4*768;keep=[]
         d=(a['V']-hc);el=np.degrees(np.arctan2(d[:,2],np.hypot(d[:,0],d[:,1])));az=np.degrees(np.arctan2(d[:,0],d[:,1]));near=np.linalg.norm(d,axis=1)<.21
         inside=near&((el>-30) if full else ((el>-24)&((np.abs(az)>62)|(el>16))))   # what the helmet hides
         if full is None:inside[:]=False
