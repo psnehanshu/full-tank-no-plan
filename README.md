@@ -3,7 +3,7 @@
 **Play it: https://psnehanshu.github.io/full-tank-no-plan/**
 
 A browser driving game through real places, built with Blender and Godot 4.8 (wasm).
-So far: National Highway 27 in Guwahati, 22 km each way, from Amingaon over the Saraighat bridge across the Brahmaputra and past Jalukbari, Garchuk, ISBT, Lokhra and Basistha to Khanapara. You start beside the Amingaon flyover: that one is one-way, so you drive over it on the way back. Pick one of six cars on the start screen; your choice is remembered. The first tap or key also opens full screen.
+So far: National Highway 27 in Guwahati, 22 km each way, from Amingaon over the Saraighat bridge across the Brahmaputra and past Jalukbari, Garchuk, ISBT, Lokhra and Basistha to Khanapara. You start beside the Amingaon flyover: that one is one-way, so you drive over it on the way back. Pick one of six cars or the motorcycle on the start screen; your choice is remembered. The first tap or key also opens full screen.
 
 - `game/` is the Godot project, `web/` the page around it, `tools/` generates everything in `game/assets/`
 - `tools/build.sh <godot>` exports the web build to `build/`: the game itself plus six map packs (`w0.pck` to `w5.pck`) that download while you drive
@@ -24,6 +24,7 @@ So far: National Highway 27 in Guwahati, 22 km each way, from Amingaon over the 
 - `game/stream.gd` loads the road ahead and drops what is behind; `tools/pack.gd` makes the map packs
 - `tools/people.py` seats the riders with their helmets, the drivers and the passengers, starting from Microsoft Rocketbox avatars; `tools/twowheel.py` models their motorbike and scooter; `game/tumble.gd` makes them fall off when bumped
 - `tools/indigo.py` and `tools/cars.py` model the cars one can choose from curves and outlines measured on photos of the real ones: Tata Indigo, Tata Tiago, Maruti 800, Alto K10, Isuzu D-Max V-Cross and Mahindra XUV 3XO. The measurements of the last five are in `tools/cars/`, `tools/carbody.py` turns them into a mesh; how each one drives is in the list at the top of `game/car.gd`
+- `tools/meteor.py` models the motorcycle, a Royal Enfield Meteor 350, measured in photos the same way; its rider comes from `tools/people.py`. `game/rider.gd` makes it lean, turns its handlebar, keeps the rider's hands on the grips, puts a foot down at a standstill and lets both fall over after a hard crash
 - `tools/citybus.py` models the green electric city bus with the Guwahati Smart City panel redrawn on its side
 - `tools/threewheel.py` models the black petrol auto, the few green CNG ones, the electric Bajaj GoGo (from its published size, the details are a guess) and the e-rickshaw, with seats inside
 - `game/traffic.gd` is the chaos: everyone looks for the best gap, squeezes through, overtakes you and honks (`tools/horns.py` makes the horns and the siren). Every minute or two an ambulance comes through and most of them move over a bit

@@ -1,12 +1,12 @@
 """The people on the two-wheelers, made from Microsoft's Rocketbox avatars (MIT licence, see game/assets/people-LICENSE.txt):
 seated, hands on the grips, with helmets, and a small skeleton so they can fall off.
-usage: people.py <Microsoft-Rocketbox/Assets/Avatars/Adults> <out dir>   -> people.glb, people.png, people_n.png
+usage: people.py <Microsoft-Rocketbox/Assets/Avatars/Adults> <out dir> [kinds, to try only some]   -> people.glb, people.png, people_n.png
 Written with y forward, x right, z up."""
 import bpy,bmesh,sys,math,colorsys,numpy as np
 from mathutils import Vector
 from PIL import Image,ImageFilter
 from scipy.ndimage import distance_transform_edt
-SRC,OUT=sys.argv[1:3]
+SRC,OUT=sys.argv[1:3];KINDS=sys.argv[3:]
 AV={'m014':'Male_Adult_08','m017':'Male_Adult_09','m012':'Male_Adult_14','m019':'Male_Adult_16','f005':'Female_Adult_05','f008':'Female_Adult_08'};CELL=list(AV)
 TONE={'m014':(.70,.62,.56),'m017':(.74,.67,.60),'m012':(.55,.50,.48),'m019':(.66,.58,.52),'f005':(.80,.73,.67),'f008':(.76,.69,.63)}
 # ---- one picture for everybody: 4 x 2 cells, each a 512 body over a 256 head; the last two cells are other shirts
@@ -43,6 +43,7 @@ def ik(a,t,l1,l2,hint):   # where the knee or elbow goes
 r=math.radians
 POSE={'bike':dict(seat=(-.24,.845),lean=(r(-16),r(2),r(10),r(17),r(6),r(2)),hand=(.325,.285,1.045),hd=(-.10,.90,-.42),foot=(.165,.03,.40),toe=r(4),kn=.10),
       'scoot':dict(seat=(-.30,.795),lean=(r(-14),r(0),r(7),r(13),r(5),r(2)),hand=(.305,.285,1.03),hd=(-.10,.92,-.38),foot=(.115,.17,.385),toe=r(0),kn=.12),
+      'met':dict(seat=(-.360,.758),lean=(r(-15),r(1),r(8),r(13),r(5),r(3)),hand=(.345,.165,1.107),hd=(.30,.87,-.38),foot=(.245,.000,.385),toe=r(6),kn=.42),   # the player's motorcycle: low seat, wide bars, feet forward
       'drv':dict(seat=(0,.36),lean=(r(-10),r(3),r(8),r(11),r(4),r(2)),hand=(.27,.435,.665),hd=(-.12,.92,-.36),foot=(.17,.43,.10),toe=r(0),kn=.22),
       'sit':dict(seat=(0,.36),lean=(r(-14),r(2),r(6),r(9),r(5),r(3)),hand=None,foot=(.115,.40,.095),toe=r(0),kn=.10),
       'pill':dict(seat=(-.60,.875),lean=(r(-12),r(2),r(9),r(14),r(6),r(3)),hand=None,foot=(.185,-.40,.485),toe=r(6),kn=.30)}
@@ -150,9 +151,11 @@ def shell(full):
     return np.array(V),F,M
 bpy.ops.wm.read_factory_settings(use_empty=True);SC=bpy.context.scene.collection;MT={n:bpy.data.materials.new(n) for n in('people','helmet','glass','dark')};LIST=list(MT)
 AVS={c:avatar(c) for c in CELL};LOW={c:avatar(c,.34) for c in CELL};FAR={c:avatar(c,.15) for c in CELL};SH={True:shell(True),False:shell(False)}
-for kind,cs in(('bike',(('m014',False),('m017',True),('m012',False),('m019',True))),('scoot',(('m012',False),('f008',False),('m014',True))),('pill',(('f005',False),('m017',False),('f008',True))),
+KI=(('met',(('m014',True),)),('bike',(('m014',False),('m017',True),('m012',False),('m019',True))),('scoot',(('m012',False),('f008',False),('m014',True))),('pill',(('f005',False),('m017',False),('f008',True))),
                ('drv',(('m014',None),('m017',None),('m012',None),('m019',None))),('sit',(('m017',None),('f005',None),('m012',None),('f008',None),('m019',None),('m014',None))),
-               ('walk',tuple((c,None) for c in CELL)),('ppl',tuple((c,None) for c in CELL))):   # None: no helmet; the last two kinds sit in three-wheelers
+               ('walk',tuple((c,None) for c in CELL)),('ppl',tuple((c,None) for c in CELL)))   # None: no helmet; drv and sit belong in three-wheelers
+for kind,cs in KI:
+    if KINDS and kind not in KINDS:continue
     for c,full in cs:
         a=(FAR if kind=='ppl' else LOW if full is None else AVS)[c];V,hd,RH,J=pose(a,POSE[kind] if kind in POSE else upright(a,CELL.index(c) if kind=='ppl' else 0));hc=a['hc'];i0=CELL.index(c);cx,cy=i0%4*512,i0//4*768;keep=[]
         d=(a['V']-hc);el=np.degrees(np.arctan2(d[:,2],np.hypot(d[:,0],d[:,1])));az=np.degrees(np.arctan2(d[:,0],d[:,1]));near=np.linalg.norm(d,axis=1)<.21

@@ -16,16 +16,22 @@ var plate := ""; var honk := false; var honk_left := 0.0; var honks := 0; var cr
 var duck := 0.0   # quieter engine while someone honks close by, in dB
 const LOUD := 12.04   # overall level in dB: 4x the original amplitude
 var near_route := "south"; var held := false   # held: the road here is still loading
-const CARS := [   # models from tools/indigo.py and tools/cars.py.  top in m/s, pull and brake in m/s2, turn: largest steering angle, hold: grip, tone: engine pitch
+const CARS := [   # models from tools/indigo.py, tools/cars.py and tools/meteor.py.  top in m/s, pull and brake in m/s2, turn: largest steering angle, hold: grip, tone: engine pitch
 	{"id": "indigo", "name": "Tata Indigo", "say": "The loyal old sedan", "paint": Color(.80, .81, .82), "top": 40.0, "pull": 6.2, "brake": 13.0, "turn": .56, "hold": 7.0, "tone": 1.0},
 	{"id": "tiago", "name": "Tata Tiago", "say": "Small, solid and willing", "paint": Color(.80, .81, .82), "top": 41.0, "pull": 6.6, "brake": 13.5, "turn": .57, "hold": 7.4, "tone": 1.06},
 	{"id": "maruti", "name": "Maruti 800", "say": "Tiny, slow, fits into any gap", "paint": Color(.42, .018, .022), "top": 35.0, "pull": 5.4, "brake": 11.5, "turn": .62, "hold": 6.4, "tone": 1.24},
 	{"id": "alto", "name": "Alto K10", "say": "Light and nippy", "paint": Color(.020, .19, .43), "top": 40.0, "pull": 6.8, "brake": 13.0, "turn": .60, "hold": 7.0, "tone": 1.15},
 	{"id": "dmax", "name": "Isuzu V-Cross", "say": "Big, heavy, everyone makes way", "paint": Color(.030, .031, .034), "top": 43.0, "pull": 5.9, "brake": 12.0, "turn": .53, "hold": 6.2, "tone": .74},
-	{"id": "xuv", "name": "Mahindra XUV 3XO", "say": "The quick one", "paint": Color(.80, .81, .82), "top": 46.0, "pull": 7.6, "brake": 14.5, "turn": .56, "hold": 7.8, "tone": .92}]
+	{"id": "xuv", "name": "Mahindra XUV 3XO", "say": "The quick one", "paint": Color(.80, .81, .82), "top": 46.0, "pull": 7.6, "brake": 14.5, "turn": .56, "hold": 7.8, "tone": .92},
+	{"id": "meteor", "name": "Royal Enfield Meteor 350", "say": "Two wheels, one thump, no traffic jam", "paint": Color(.026, .090, .215), "metal": .35, "top": 33.5, "pull": 6.4, "brake": 12.5, "turn": .37, "fine": .043, "hold": 8.0, "tone": .72, "two": "met_m014", "sound": "thump"}]   # two: a two-wheeler and who rides it, fine: steering angle at speed
 var kind := 0; var spec: Dictionary = CARS[0]
 var wb := 1.225; var tw := .70; var wheel_r := .292; var long_ := 2.0; var tall := 1.45   # half wheelbase and track, wheel radius, half length, height: read from the model
-var shape := CollisionShape3D.new(); var plate_mat: StandardMaterial3D
+var shape := CollisionShape3D.new(); var plate_mat: StandardMaterial3D; var plate2_mat: StandardMaterial3D
+var sag := 0.0; var perch := 0   # how far it went down in the last step, and for how many steps in a row something pushed it up again
+var half := Vector2(.80, 2.07)   # half width and length, for people who get in the way
+const Rider := preload("res://rider.gd")
+var rider = null; var head := 0.0   # only on the motorcycle; how far somebody's head sticks out of it
+var sounds := {}
 var drop := 0.0   # a newly chosen car settles on its wheels
 var tail := 2.1   # how far the car reaches behind its middle
 var show_t := 0.0; var glide := 0.0   # turns the camera round the car on the start screen; from there to behind the car
@@ -40,8 +46,9 @@ func _ready() -> void:
 		if q != null: kind = maxi(0, CARS.map(func(o): return o.id).find(str(q)))
 	choose(kind)
 	cam = Camera3D.new(); cam.far = 14500; cam.near = .15; cam.fov = 68; cam.cull_mask = 0xFFFFF & ~(32 | 128); cam.top_level = true; cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(cam); cam.make_current()
-	engine = AudioStreamPlayer.new(); var w: AudioStreamWAV = load("res://assets/engine.wav"); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_begin = w.mix_rate / 4; w.loop_end = w.mix_rate * 5 / 4;   # one second, with spare sound on both sides: browsers click when a loop starts or ends at the edge of the file
-	engine.stream = w; engine.volume_db = -20 + LOUD; add_child(engine)
+	engine = AudioStreamPlayer.new(); engine.volume_db = -20 + LOUD; add_child(engine)
+	for n in ["engine", "thump"]: var w: AudioStreamWAV = load("res://assets/%s.wav" % n); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_begin = w.mix_rate / 4; w.loop_end = w.mix_rate * 5 / 4; sounds[n] = w   # one second, with spare sound on both sides: browsers click when a loop starts or ends at the edge of the file
+	_voice()
 	horn = AudioStreamPlayer.new(); horn.stream = load("res://assets/horn.wav"); horn.volume_db = -10 + LOUD; add_child(horn)
 	horn.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD; horn.stream.loop_begin = 2205; horn.stream.loop_end = 8820   # three whole periods, so holding it is seamless
 	crash = AudioStreamPlayer.new(); crash.stream = load("res://assets/crash.wav"); add_child(crash)
@@ -51,21 +58,38 @@ func choose(i: int) -> void:
 	kind = wrapi(i, 0, CARS.size()); spec = CARS[kind]; var id: String = spec.id
 	if model: model.queue_free(); remove_child(model)
 	model = main.models.get_node(id).duplicate(); model.transform = Transform3D(); main.skin(model, {"paint": paint_of(kind)}); wheels = []
-	for n in ["fl", "fr", "rl", "rr"]: wheels.append(model.get_node(id + "_w" + n))
-	var a: Vector3 = wheels[0].position; var b: Vector3 = wheels[3].position; wb = (b.z - a.z) / 2; tw = (b.x - a.x) / 2; wheel_r = a.y
+	var box: AABB = model.get_node(id + "_body").get_aabb(); var a: Vector3; var b: Vector3; rider = null; head = 0.0; half = Vector2(.80, 2.07)
+	if spec.has("two"):
+		var fk: Node3D = model.get_node(id + "_fork"); wheels = [fk.get_node(id + "_wf"), model.get_node(id + "_wr")]; a = fk.position + wheels[0].position; b = wheels[1].position; wb = (b.z - a.z) / 2; tw = .03; wheel_r = a.y
+		var z: float = a.z - wheel_r; box = AABB(Vector3(-.39, 0, z), Vector3(.78, 1.45, box.end.z - z)); head = .33; half = Vector2(.42, 1.07); rider = Rider.new()
+	else:
+		for n in ["fl", "fr", "rl", "rr"]: wheels.append(model.get_node(id + "_w" + n))
+		a = wheels[0].position; b = wheels[3].position; wb = (b.z - a.z) / 2; tw = (b.x - a.x) / 2; wheel_r = a.y
 	model.position.z = -(a.z + b.z) / 2   # the car turns about the middle between its wheels
-	var box: AABB = model.get_node(id + "_body").get_aabb(); long_ = box.size.z / 2; tall = box.end.y; tail = model.position.z + box.end.z; var low := .525 if wheel_r < .33 else .62   # high enough to pass over kerbs
+	long_ = box.size.z / 2; tall = box.end.y; tail = model.position.z + box.end.z; var low := .525 if wheel_r < .33 or rider else .62   # high enough to pass over kerbs
 	shape.shape.size = Vector3(box.size.x + .02, tall - low - .10, box.size.z - .16); shape.position = Vector3(0, low + shape.shape.size.y / 2, model.position.z + box.get_center().z)
-	add_child(model); _hang(); tilt.fill(0.0)
+	add_child(model); tilt.fill(0.0)
+	if rider: rider.mount(self)
+	_hang()
+	if engine: _voice()
 	if is_inside_tree(): model.reset_physics_interpolation()
+
+func _voice() -> void:
+	var k: String = spec.get("sound", "engine"); if engine.stream == sounds[k]: return
+	var on := engine.playing; engine.stream = sounds[k]
+	if on: engine.play()
 
 var paints := {}
 func paint_of(i: int) -> StandardMaterial3D:
-	if not paints.has(i): paints[i] = main.car_paint(CARS[i].paint)
+	if not paints.has(i): paints[i] = main.car_paint(CARS[i].paint); paints[i].metallic = CARS[i].get("metal", .15)
 	return paints[i]
 
 func _hang() -> void:   # the number plates, front and back
 	if plate_mat == null: return
+	if rider:   # a slim one that turns with the fork, and one in two lines at the back
+		for a in [[rider.fork.get_node(spec.id + "_pf"), PI, .10, Vector2(.244, .061), plate_mat], [model.get_node(spec.id + "_pb"), 0.0, .14, Vector2(.20, .10), plate2_mat]]:
+			var q := MeshInstance3D.new(); q.mesh = QuadMesh.new(); q.mesh.size = a[3]; q.material_override = a[4]; q.basis = Basis(Vector3.UP, a[1]) * Basis(Vector3.RIGHT, a[2]); a[0].add_child(q)
+		return
 	var f := model.get_node_or_null(spec.id + "_pf"); var b := model.get_node_or_null(spec.id + "_pb")
 	for a in [[f.position if f else Vector3(0, .468, -2.105), PI, Vector2(.49, .1225)], [b.position if b else Vector3(0, .838, 2.021), 0.0, Vector2(.49, .1225) if b else Vector2(.52, .130)]]:
 		var q := MeshInstance3D.new(); q.mesh = QuadMesh.new(); q.mesh.size = a[2]; q.material_override = plate_mat; q.position = a[0]; q.rotation.y = a[1]; model.add_child(q)
@@ -74,18 +98,22 @@ func _plate() -> void:   # a random Guwahati (AS 01) number, painted once into a
 	const L := "ABCDEFGHJKLMNPQRSTUVWXYZ"   # plates never use I or O
 	var g := RandomNumberGenerator.new(); g.randomize(); plate = "AS 01 %s%s %04d" % [L[g.randi() % 24], L[g.randi() % 24], g.randi_range(1, 9999)]
 	if DisplayServer.get_name() == "headless": return
-	var v := SubViewport.new(); v.size = Vector2i(1024, 256); v.disable_3d = true; v.render_target_update_mode = SubViewport.UPDATE_ONCE; add_child(v)
-	var c := Control.new(); c.size = v.size; v.add_child(c); var f := FontVariation.new(); f.base_font = ThemeDB.fallback_font; f.variation_embolden = 1.1
+	plate_mat = await _paint(false); plate2_mat = await _paint(true); _hang()
+
+func _paint(two: bool) -> StandardMaterial3D:   # two: in two lines, as at the back of a motorcycle
+	var v := SubViewport.new(); v.size = Vector2i(512, 256) if two else Vector2i(1024, 256); v.disable_3d = true; v.render_target_update_mode = SubViewport.UPDATE_ONCE; add_child(v)
+	var c := Control.new(); c.size = v.size; v.add_child(c); var f := FontVariation.new(); f.base_font = ThemeDB.fallback_font; f.variation_embolden = 1.1; var w := float(v.size.x)
 	c.draw.connect(func():
-		c.draw_rect(Rect2(0, 0, 1024, 256), Color(.03, .03, .04)); c.draw_rect(Rect2(10, 10, 1004, 236), Color(.93, .93, .90))
+		c.draw_rect(Rect2(0, 0, w, 256), Color(.03, .03, .04)); c.draw_rect(Rect2(10, 10, w - 20, 236), Color(.93, .93, .90))
 		c.draw_arc(Vector2(66, 92), 26, 0, TAU, 32, Color(.10, .22, .55), 7, true); c.draw_circle(Vector2(66, 92), 8, Color(.10, .22, .55)); c.draw_string(f, Vector2(26, 178), "IND", HORIZONTAL_ALIGNMENT_CENTER, 80, 38, Color(.10, .22, .55))
-		var z := 170
-		while f.get_string_size(plate, HORIZONTAL_ALIGNMENT_LEFT, -1, z).x > 876: z -= 2
-		c.draw_string(f, Vector2(120, 128 + z * .36), plate, HORIZONTAL_ALIGNMENT_CENTER, 884, z, Color(.03, .03, .04)))
+		for l in ([[plate.left(8), 98, 352, 92], [plate.right(4), 212, 352, 118]] if two else [[plate, 0, 876, 170]]):
+			var z: int = l[3]
+			while f.get_string_size(l[0], HORIZONTAL_ALIGNMENT_LEFT, -1, z).x > l[2]: z -= 2
+			c.draw_string(f, Vector2(120, l[1] if two else 128 + z * .36), l[0], HORIZONTAL_ALIGNMENT_CENTER, l[2] + 8, z, Color(.03, .03, .04)))
 	await RenderingServer.frame_post_draw; await RenderingServer.frame_post_draw
 	var im := v.get_texture().get_image(); v.queue_free(); im.generate_mipmaps()
 	var m := StandardMaterial3D.new(); m.albedo_texture = ImageTexture.create_from_image(im); m.roughness = .5; m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	plate_mat = m; _hang()
+	return m
 
 func _crash(v: float) -> void:   # v: speed into the obstacle in m/s.  brushing along a barrier stays silent
 	if v < 1.2 or (crash_wait > 0 and v < 5) or crash_wait > .25: return
@@ -108,6 +136,7 @@ func restart() -> void:
 func place(k: String, s: float) -> void:
 	var d: Vector3 = main.dir_at(k, int(s / main.step)); yaw = atan2(-d.x, -d.z); cam_yaw = yaw; cam_w = 0
 	lane_now = main.lane(k, s, 0); global_position = main.at(k, s, lane_now) + Vector3.UP * .1; near_route = k
+	if rider: rider.up()
 	speed = 0; slip = 0; vy = 0; grounded = true; top_y = global_position.y; tilt.fill(0.0); lane = 0; rotation = Vector3(0, yaw, 0); reset_physics_interpolation()
 	if traffic: traffic.arrive()
 
@@ -224,6 +253,8 @@ func _physics_process(dt: float) -> void:
 			gas = clampf((lim - speed) * .5, -1, 1)
 			if lim < .5 and speed < .5: gas = 0
 		if not finished: time += dt
+	if rider and rider.fell > 0:   # lying on the road
+		rider.lie(dt, gas > 0); gas = 0; st = 0; hb = false; var go := Vector2(speed, slip).move_toward(Vector2.ZERO, 7.5 * dt); speed = go.x; slip = go.y; yaw = wrapf(yaw + rider.spin * dt * minf(1, go.length()), -PI, PI)
 	# engine, brakes, drag
 	var top: float = spec.top
 	if grounded:
@@ -232,7 +263,7 @@ func _physics_process(dt: float) -> void:
 		else: speed = move_toward(speed, 0, (.7 + absf(speed) * .035) * dt)
 		if hb: speed = move_toward(speed, 0, 7 * dt)
 	steer = move_toward(steer, st, (3.2 if st != 0 else 4.5) * dt)
-	var ang := steer * lerpf(spec.turn, .075, clampf(absf(speed) / 33, 0, 1) ** .6)
+	var ang := steer * lerpf(spec.turn, spec.get("fine", .075), clampf(absf(speed) / 33, 0, 1) ** .6)
 	var yr := speed * tan(ang) / (wb * 2)
 	if grounded:
 		if hb and absf(speed) > 6: yr *= 1.7
@@ -246,13 +277,16 @@ func _physics_process(dt: float) -> void:
 	if gy == -INF: rescue(); return
 	# flat move with wall slides
 	rotation = Vector3(0, yaw, 0)
-	var mv := (f * speed + r * slip) * dt; var y0 := global_position.y
+	var mv := (f * speed + r * slip) * dt; var y0 := global_position.y; var thrown := []
 	for i in 3:
 		var c := move_and_collide(mv)
 		if c == null: break
 		var nn := c.get_normal(); nn.y = 0
 		if nn.length() < .3: break
 		nn = nn.normalized(); var v := f * speed + r * slip; var into := -v.dot(nn)
+		if rider and rider.fell <= 0:   # too hard for two wheels, compared with the speed of what it ran into
+			var o: Node = c.get_collider(); var ov: Vector3 = -o.global_transform.basis.z * o.get_meta("veh").v if o.has_meta("veh") else Vector3.ZERO
+			if (ov - v).dot(nn) > 7.0: thrown = [v, nn]
 		if into > 0 and c.get_collider().has_meta("veh") and c.get_collider().get_meta("veh").rd:   # a two-wheeler is knocked over, the car goes on
 			traffic.bump(c.get_collider(), 0, v); hits += 1; _crash(into + 2.5); speed *= .84; slip *= .84; mv = c.get_remainder(); continue
 		if into > 0:
@@ -261,9 +295,13 @@ func _physics_process(dt: float) -> void:
 			_crash(into)
 			if c.get_collider().has_meta("veh"): traffic.bump(c.get_collider(), 2.5, v)
 		mv = c.get_remainder().slide(nn)
+	if thrown: rider.fall(thrown[0], thrown[1])
 	# vertical
 	var y := maxf(global_position.y, y0)   # bumping into something may push the car aside or up, never into the ground
 	var flew := not grounded
+	perch = perch + 1 if sag > .012 and global_position.y - y0 > sag * .4 else 0
+	if perch > 5:   # wants to go down, but something between the wheels holds it up: it sits on a wall. Off to its own side of the road
+		vy = maxf(vy, -1.2); slip = 1.8 * (1 if (main.at(near_route, along(near_route)[0], 0) - global_position).dot(r) > 0 else -1)
 	if y > gy + .3 or vy > .5: vy -= 14 * dt; grounded = false
 	else: grounded = true
 	if grounded:
@@ -271,7 +309,7 @@ func _physics_process(dt: float) -> void:
 	else:
 		y += vy * dt
 		if y <= gy: y = gy; vy = 0; grounded = true
-	global_position.y = y
+	sag = maxf(global_position.y, y0) - y; global_position.y = y
 	if not grounded: top_y = maxf(top_y, y)
 	else:
 		if flew and top_y - y > 2.5:   # fell through between two roads or off a bridge and is now shut in below it
@@ -283,9 +321,13 @@ func _physics_process(dt: float) -> void:
 		if grounded: speed -= 5.0 * sin(a) * dt
 		pitch = lerpf(pitch, a, q); roll = lerpf(roll, atan2((h[1] + h[3] - h[0] - h[2]) / 2, tw * 2), q)
 	drop = move_toward(drop, 0, dt * .9); model.position.y = drop
-	model.rotation = Vector3(pitch + clampf(-gas, -1, 1) * -.012, 0, roll + clampf(yr * speed * .004, -.05, .05) * -1)
-	for i in 4:
-		wheels[i].rotation = Vector3(wheels[i].rotation.x - speed * dt / wheel_r, ang if i < 2 else 0.0, 0)
+	if rider:   # stands upright whatever the ground under it does, and leans by itself
+		rider.pose(ang, yr if grounded else 0.0, dt); model.rotation = Vector3(pitch + clampf(-gas, -1, 1) * -.02, 0, rider.roll()); model.position.y += .05 * rider.tilt
+		for w in wheels: w.rotation.x -= speed * dt / wheel_r
+	else:
+		model.rotation = Vector3(pitch + clampf(-gas, -1, 1) * -.012, 0, roll + clampf(yr * speed * .004, -.05, .05) * -1)
+		for i in 4:
+			wheels[i].rotation = Vector3(wheels[i].rotation.x - speed * dt / wheel_r, ang if i < 2 else 0.0, 0)
 	turned = maxf(0, turned - dt)
 	engine.pitch_scale = spec.tone * clampf(.75 + fmod(absf(speed), 11.5) / 11.5 * .75 + absf(speed) * .018, .5, 3); engine.volume_db = -21 + LOUD + absf(gas) * 5 - (16.0 if horn.playing else 6.0 if crash.playing else duck)   # dips under the horn and crashes so the sum does not clip
 	if Engine.get_physics_frames() % 10 == 0:
@@ -299,26 +341,31 @@ func _physics_process(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	_horn(dt)
+	if rider and rider.tum: rider.tum.draw(Engine.get_physics_interpolation_fraction())
 	var t := get_global_transform_interpolated(); var p := t.origin
 	# The camera swings after the tail like something on a soft spring: it starts late, catches up and settles without overshooting
 	var late := clampf(wrapf(cam_yaw - yaw, -PI, PI), -LAZY_MAX, LAZY_MAX); var om := 2.0 / LAZY; var od := om * dt; var ease_ := 1.0 / (1 + od + .48 * od * od + .235 * od * od * od); var pull := (cam_w + om * late) * dt
 	cam_w = (cam_w - om * pull) * ease_; cam_yaw = wrapf(yaw + (late + pull) * ease_, -PI, PI)
 	var f := Vector3(-sin(cam_yaw), 0, -cos(cam_yaw)); var f0 := Vector3(-sin(yaw), 0, -cos(yaw)); var k := clampf(speed / 40, 0, 1)
 	var far := 1 + maxf(0, long_ - 2.05) * .20 - maxf(0, 2.0 - long_) * .10   # a long car is seen from further away
-	model.visible = cam_mode != 2
-	if cam_mode == 2: cam.global_position = p + Vector3.UP * (tall - .22) + f0 * (wb * .57); cam.look_at(cam.global_position + f0 * 10 + Vector3.UP * (tan(pitch) * 10 - .3))
+	if rider: far = .76; rider.headless(cam_mode == 2 and rider.fell <= 0)
+	model.visible = cam_mode != 2 or rider != null
+	if cam_mode == 2 and rider and rider.fell <= 0:   # through the rider's eyes, hands and handlebar in view
+		var e: Transform3D = model.get_global_transform_interpolated() * rider.seen(); cam.global_position = e.origin; cam.look_at(e.origin + f0 * 10 + Vector3.UP * (tan(pitch) * 10 - 2.3), Vector3.UP.rotated(-f0, -rider.roll() * .55))
+	elif cam_mode == 2 and not rider: cam.global_position = p + Vector3.UP * (tall - .22) + f0 * (wb * .57); cam.look_at(cam.global_position + f0 * 10 + Vector3.UP * (tan(pitch) * 10 - .3))
 	else:
-		var dd := ((5.6 if cam_mode == 0 else 10.5) + k * 1.2) * far
-		cam.global_position = p - f * dd + Vector3.UP * ((2.15 if cam_mode == 0 else 4.4) + (tall - 1.45) * .8 - tan(pitch) * dd * .8); cam.look_at(p + Vector3.UP * 1.15 + f * 3)
+		var dd := ((5.6 if cam_mode != 1 else 10.5) + k * 1.2) * far
+		cam.global_position = p - f * dd + Vector3.UP * ((2.15 if cam_mode != 1 else 4.4) + (tall - 1.45) * .8 - tan(pitch) * dd * .8); cam.look_at(p + Vector3.UP * 1.15 + f * 3)
 	cam.fov = lerpf(66, 80, k)
 	if not started: show_t += dt; glide = 1.0
 	elif glide > 0: glide = maxf(0, glide - dt / 1.1)
 	if glide > 0 and not main.warm:
+		var aim := .16 + head * .55   # keeps the rider's head clear of the title
 		var g := smoothstep(0, 1, glide); var a := -.62 + sin(show_t * .33) * .42; var dir := f0.rotated(Vector3.UP, -a)   # from the verge, so that no traffic drives through the picture
-		var eye := p + dir * (6.1 * (.55 + .45 * long_ / 2.0)) + Vector3.UP * 1.30; var seen := Transform3D(Basis(), eye).looking_at(p + Vector3.UP * .16)
+		var eye := p + dir * (6.1 * (.55 + .45 * long_ / 2.0)) + Vector3.UP * 1.30; var seen := Transform3D(Basis(), eye).looking_at(p + Vector3.UP * aim)
 		if g >= 1: cam.global_transform = seen; cam.fov = 48
 		else:
 			var to := cam.global_transform; var turn := wrapf(atan2(to.origin.x - p.x, to.origin.z - p.z) - atan2(eye.x - p.x, eye.z - p.z), -PI, PI)   # round the car, not through it
 			var o := (eye - p).rotated(Vector3.UP, turn * (1 - g)); var far0 := Vector2(o.x, o.z).length(); var far1 := Vector2(to.origin.x - p.x, to.origin.z - p.z).length(); var kk := lerpf(far1, far0, g) / far0
-			o = Vector3(o.x * kk, lerpf(to.origin.y - p.y, o.y, g), o.z * kk); cam.global_position = p + o; cam.look_at(p + Vector3.UP * lerpf(1.15, .16, g) + f * 3 * (1 - g)); cam.fov = lerpf(cam.fov, 48, g)
+			o = Vector3(o.x * kk, lerpf(to.origin.y - p.y, o.y, g), o.z * kk); cam.global_position = p + o; cam.look_at(p + Vector3.UP * lerpf(1.15, aim, g) + f * 3 * (1 - g)); cam.fov = lerpf(cam.fov, 48, g)
 	if peek.size() == 6: cam.global_position = Vector3(peek[0], peek[1], peek[2]); cam.look_at(Vector3(peek[3], peek[4], peek[5]))

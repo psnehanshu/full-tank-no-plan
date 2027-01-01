@@ -136,8 +136,8 @@ func _physics_process(dt: float) -> void:
 			step(m, dt); m.at = place(m); note(m)
 			if d < 60: gone = false
 			var l: Vector3 = inv * m.at
-			if absf(l.x) < 1.06 and absf(l.z) < 2.3 and absf(l.y) < 1.2 and absf(c.speed) > 1.0: knock(m, cv, l)
-			elif absf(l.x) < 1.0 and absf(l.z) < 2.2 and absf(l.y) < 1.2: m.side += (.06 if l.z < 0 else -.06)   # steps aside from a car that stands there
+			if absf(l.x) < c.half.x + .26 and absf(l.z) < c.half.y + .23 and absf(l.y) < 1.2 and absf(c.speed) > 1.0: knock(m, cv, l)
+			elif absf(l.x) < c.half.x + .20 and absf(l.z) < c.half.y + .13 and absf(l.y) < 1.2: m.side += (.06 if l.z < 0 else -.06)   # steps aside from a car that stands there
 		if gone and (d > 340 or g.age > 3 and d > 60 and (inv * g.p).z > 45): stop(g)
 	if free >= 0: start(groups[free])
 	if tick % 2 == 0 and absf(c.speed) > 1.5: bystanders(c, cv, inv)
@@ -160,7 +160,7 @@ func bystanders(c: Node3D, cv: Vector3, inv: Transform3D) -> void:   # the still
 		for i in q.at.size():
 			if absf(q.at[i].x - g.x) > 3 or absf(q.at[i].z - g.z) > 3: continue
 			var l: Vector3 = inv * q.at[i]
-			if absf(l.x) > 1.05 or absf(l.z) > 2.3 or absf(l.y) > 1.2: continue
+			if absf(l.x) > c.half.x + .25 or absf(l.z) > c.half.y + .23 or absf(l.y) > 1.2: continue
 			var who = null; var far := 60.0
 			for p in groups:
 				if p.who.size() == 1 and (not p.on or p.p.distance_to(g) > far) and not p.who[0].fall: who = p; far = 1e9 if not p.on else p.p.distance_to(g)

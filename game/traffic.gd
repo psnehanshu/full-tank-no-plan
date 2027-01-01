@@ -185,7 +185,7 @@ func slide(r: Dictionary, dt: float) -> void:   # a fallen two-wheeler and its p
 	if f.tilt > 1.24: f.tilt = 1.24; f.tv *= -.22
 	var v: Vector3 = f.v; v = v.move_toward(Vector3.ZERO, (6.5 if f.tilt > 1.0 else 1.5) * dt); f.spin = move_toward(f.spin, 0, 1.1 * dt); f.yaw += f.spin * dt * minf(1, v.length())
 	var p := b.global_position; var l: Vector3 = c.global_transform.affine_inverse() * p
-	if absf(l.x) < 1.25 and absf(l.z) < 2.6 and f.t > .1:   # pushed along or aside by the car
+	if absf(l.x) < c.half.x + .45 and absf(l.z) < c.half.y + .53 and f.t > .1:   # pushed along or aside by the car
 		var a := signf(l.x) if l.x != 0 else 1.0; v = v.lerp(cv * 1.02 + c.global_transform.basis.x * a * 2.0, .5); p += c.global_transform.basis.x * a * dt * 1.5
 	var sp := c.get_world_3d().direct_space_state; var to := p + v * dt
 	if v.length() > .05:

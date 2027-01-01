@@ -38,7 +38,7 @@ func _ready() -> void:
 	picks.title.text = "Full Tank, No Plan"; _title()
 	pad = Control.new(); pad.set_anchors_preset(Control.PRESET_FULL_RECT); pad.mouse_filter = Control.MOUSE_FILTER_IGNORE; pad.draw.connect(_draw_pad); root.add_child(pad); root.move_child(pad, 0)
 
-func _title() -> void:   # the start screen: the cars, one at a time
+func _title() -> void:   # the start screen: the vehicles, one at a time
 	start.visible = true; for c in [spd, map, rear]: c.visible = false
 	msg.text = ""; sub.text = ""; pick(0)
 
@@ -47,8 +47,8 @@ func pick(d: int) -> void:
 		car.choose(car.kind + d); car.drop = .16
 		if OS.has_feature("web"): JavaScriptBridge.eval("try{localStorage.setItem('ftnp-car','%s')}catch(e){}" % car.spec.id)   # still there next time
 	picks.name.text = car.spec.name; picks.say.text = car.spec.say; start.queue_redraw()
-	picks.help.text = ("Swipe or use the arrows to change the car\nLeft side: top half is race, bottom half is brake.   Right side: slide your thumb to steer" if touchy
-		else "Left / right arrow: change the car    Enter start\nArrows / WASD drive    Space handbrake    C camera    H horn    R back to road    P autopilot    G graphics")
+	picks.help.text = ("Swipe or use the arrows to change the vehicle\nLeft side: top half is race, bottom half is brake.   Right side: slide your thumb to steer" if touchy
+		else "Left / right arrow: change the vehicle    Enter start\nArrows / WASD drive    Space handbrake    C camera    H horn    R back to road    P autopilot    G graphics")
 
 func go_at() -> Rect2: return Rect2(root.size.x / 2 - 120, root.size.y - 150, 240, 52)
 
