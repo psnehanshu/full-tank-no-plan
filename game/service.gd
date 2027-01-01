@@ -42,7 +42,7 @@ func spread(r: Dictionary, near_too: bool) -> void:   # a new start, out of sigh
 		var s := rng.randi() % 2; var a := here * STEP + (rng.randf_range(35, REACH - 20) if near_too else rng.randf_range(205, REACH - 10)) * (1 if rng.randf() < .7 == (main.car.near_route == "south") else -1)
 		if not clear(s, a, 26): continue
 		if v.any(func(o): return o != r and o.live and o.side == s and absf(o.s - a) < 14): continue
-		r.live = true; r.side = s; r.s = a; r.d = 1 if rng.randf() < .5 else -1; r.v = r.vm * .8; r.off = -r.d * r.lane; r.lv = 0.0; r.pass = 0.0; r.turn = -1.0; r.gap = 999.0; r.wait = 0.0; r.stop = 0.0; put(r); r.b.reset_physics_interpolation(); break
+		r.live = true; r.side = s; r.s = a; r.d = 1 if rng.randf() < .5 else -1; r.v = r.vm * .8; r.off = -r.d * r.lane; r.lv = 0.0; r.pass = 0.0; r.turn = -1.0; r.gap = 999.0; r.wait = 0.0; put(r); r.b.reset_physics_interpolation(); break
 	r.b.visible = r.live; r.b.collision_layer = 4 if r.live else 0
 
 func put(r: Dictionary) -> void:
@@ -79,15 +79,19 @@ func _physics_process(dt: float) -> void:
 	if tick % 6 == 1: locate()
 	for j in v.size():
 		var r: Dictionary = v[j]; var away: float = absf(r.s - here * STEP)
-		if not r.live or away > REACH + 15 or away > 130 and r.stop > 0:
+		if not r.live or away > REACH + 15 or away > 130 and r.f.has("car"):
 			if (tick + j) % 20 == 0: spread(r, tick < 200)
+			continue
+		if r.f.has("car"):   # hit by the player: out of control
+			var a := point(r.side, r.s, 0); var d: Vector3 = (point(r.side, r.s + STEP, 0) - point(r.side, r.s - STEP, 0)) * r.d; d.y = 0; d = d.normalized(); var to: Vector3 = r.b.global_position - a; r.s += to.dot(d) * r.d; var off := to.dot(d.cross(Vector3.UP)); r.off = off * r.d
+			if traffic.skid(r, dt, d, off): traffic.get_up(r); r.turn = -1.0; r.pass = 0.0; r.lv = 0.0; r.gap = 999.0
 			continue
 		if not r.f.is_empty():
 			traffic.slide(r, dt)
 			if r.f.t > 25 and away > 60 or away > 110: spread(r, false)
 			continue
 		if (tick + j) % 8 == 0: think(r)
-		r.gap -= (r.v - r.gv) * dt; r.stop = maxf(0, r.stop - dt); r.wait -= dt
+		r.gap -= (r.v - r.gv) * dt; r.wait -= dt
 		if r.turn >= 0:   # round it goes
 			r.turn += dt / (2.0 if r.kind < 2 else 3.2); r.v = 2.0; r.s += r.d * cos(PI * r.turn) * 1.6 * dt; r.off = lerpf(-r.d * r.lane, r.d * r.lane, smoothstep(0, 1, r.turn)); r.lv = 0.0
 			if r.turn >= 1: r.d = -r.d; r.turn = -1.0; r.off = -r.d * r.lane
@@ -95,7 +99,6 @@ func _physics_process(dt: float) -> void:
 		var want: float = r.vm; var keep: float = 1.4 + r.v * .35
 		if r.gap < 200: want = clampf(r.gv + (sqrt(7.0 * (r.gap - keep)) if r.gap > keep else r.gap - keep), 0, want)
 		if r.wait > 0: want = 0.0
-		if r.stop > 0: want = 0.0
 		var end := false
 		for m in [r.len / 2 + 2.0, r.len / 2 + 9.0, r.len / 2 + 16.0]:
 			var i := int((r.s + m * r.d) / STEP)

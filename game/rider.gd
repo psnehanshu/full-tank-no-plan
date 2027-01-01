@@ -1,11 +1,10 @@
 extends RefCounted
 # What a motorcycle needs that a car does not: it leans into bends, its handlebar turns, somebody sits on it (from tools/people.py),
-# whose hands stay on the grips and whose foot goes down at a standstill and after a crash. It has no reverse gear: the feet push it back.
+# whose hands stay on the grips and whose foot goes down at a standstill. It has no reverse gear: the feet push it back.
 var axis := Vector3.UP   # steering axis, leaning back by the angle in car.gd
 var car; var model: Node3D; var fork: Node3D; var who: Node3D; var sk: Skeleton3D; var bone := {}; var bind := {}
 var lean := 0.0; var foot := 1.0   # lean: to the left; foot: 1 on the ground, 0 on the peg
 var push := 0.0; var step := 0.0   # push: 1 while the feet push the bike back; step: how far they have walked
-var halt := 0.0; var stops := 0   # halt: seconds left to stand still after a crash
 
 func mount(c) -> void:
 	car = c; model = c.model; var k := deg_to_rad(c.spec.rake); axis = Vector3(0, cos(k), sin(k)); fork = model.get_node(c.spec.id + "_fork"); who = c.main.people.get_node(c.spec.two).duplicate(); who.transform = Transform3D(); model.add_child(who)
@@ -28,7 +27,7 @@ func limb(up: String, low: String, end: String, to: Vector3) -> void:   # bend a
 
 func pose(ang: float, yr: float, dt: float) -> void:   # ang: of the front wheel, yr: turning speed
 	var speed: float = car.speed; var t := .48 * tanh(yr * speed / 14.0)
-	foot = move_toward(foot, 1.0 if absf(speed) < .9 and car.grounded else 0.0, dt * (7.0 if halt > 0 else 2.6)); var f := smoothstep(0, 1, foot)
+	foot = move_toward(foot, 1.0 if absf(speed) < .9 and car.grounded else 0.0, dt * (7.0 if car.crash_wait > 0 else 2.6)); var f := smoothstep(0, 1, foot)
 	push = move_toward(push, 1.0 if speed < -.04 and car.grounded else 0.0, dt * 3.5); step += maxf(0, -speed) * dt / .64; var b := smoothstep(0, 1, push); var rest := .055 * f * (1 - b)   # rests on the left foot, but is held upright to push it
 	lean = lerpf(lean, t + rest, 1 - exp(-7.5 * dt)) if dt > 0 else rest
 	var bar := clampf(ang, -.5, .5); var x := Transform3D(Basis(axis, bar), fork.position); fork.basis = x.basis; var o := Transform3D(Basis(), -fork.position)
@@ -39,7 +38,6 @@ func pose(ang: float, yr: float, dt: float) -> void:   # ang: of the front wheel
 		limb("th" + k, "ca" + k, "fo" + k, p.lerp(g, on) + Vector3(s * .12, .05, 0) * sin(on * PI))
 	put("head", Basis(Vector3.UP, clampf(yr * .28, -.45, .45)) * Basis(Vector3.BACK, -lean * .45), bind.head.origin)   # looks into the bend, eyes level
 
-func stop() -> void: halt = .6; stops += 1   # ran into something: stands still for a moment, foot down
-func ready() -> void: lean = 0; foot = 1; halt = 0; push = 0; pose(0, 0, 0)   # put somewhere else
+func ready() -> void: lean = 0; foot = 1; push = 0; pose(0, 0, 0)   # put somewhere else
 func seen() -> Transform3D: return Transform3D(Basis(), bind.head.origin + Vector3(0, .13, .02))   # the rider's eyes
 func headless(on: bool) -> void: sk.set_bone_pose_scale(bone.head, Vector3.ONE * (.001 if on else 1.0))   # nothing in front of them

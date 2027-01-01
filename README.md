@@ -35,7 +35,7 @@ So far: National Highway 27 in Guwahati, 22 km each way, from Amingaon over the 
 - `game/assets/more/` holds these later vehicles, their riders, the ads and the picture of the "Legend" hoardings (`tools/zubeen.jpg`, CC BY-SA 4.0, see `web/credits.html`). The web build loads them as a file of its own, `x.pck`, because no file may be larger than 32 MB
 - `tools/citybus.py` models the green electric city bus with the Guwahati Smart City panel redrawn on its side
 - `tools/threewheel.py` models the black petrol auto, the few green CNG ones, the electric Bajaj GoGo (from its published size, the details are a guess) and the e-rickshaw, with seats inside
-- `game/traffic.gd` is the chaos: everyone looks for the best gap, squeezes through, overtakes you and honks (`tools/horns.py` makes the horns and the siren). Every minute or two an ambulance comes through and most of them move over a bit
+- `game/traffic.gd` is the chaos: everyone looks for the best gap, squeezes through, overtakes you and honks (`tools/horns.py` makes the horns and the siren). Every minute or two an ambulance comes through and most of them move over a bit. Who gets hit loses control, veers aside, may take the next one along, and drives on after a couple of seconds; the player keeps at least half the speed unless it was head-on
 - `game/service.gd` keeps slow two-way traffic going on the service roads, `game/walkers.gd` sends people across the highway: they wait for a gap, stop at the median, hurry when something comes, and can be knocked over
 - `game/paan.gd` lays paan stains on roads, kerbs and barriers (`tools/paan.py` paints them) and lets the auto and e-rickshaw drivers add new ones
 - `game/mirror.gd` is the rear-view mirror, a second small camera without shadows

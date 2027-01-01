@@ -139,7 +139,7 @@ func place(k: String, s: float) -> void:
 	var d: Vector3 = main.dir_at(k, int(s / main.step)); yaw = atan2(-d.x, -d.z); cam_yaw = yaw; cam_w = 0
 	lane_now = main.lane(k, s, 0); global_position = main.at(k, s, lane_now) + Vector3.UP * .1; near_route = k
 	if rider: rider.ready()
-	speed = 0; slip = 0; vy = 0; grounded = true; top_y = global_position.y; tilt.fill(0.0); lane = 0; rotation = Vector3(0, yaw, 0); reset_physics_interpolation()
+	speed = 0; slip = 0; vy = 0; bend = 0; jar = 0; grounded = true; top_y = global_position.y; tilt.fill(0.0); lane = 0; rotation = Vector3(0, yaw, 0); reset_physics_interpolation()
 	if traffic: traffic.arrive()
 
 const LAZY := .5   # seconds the camera is behind in a bend
@@ -273,7 +273,8 @@ func _physics_process(dt: float) -> void:
 			gas = clampf((lim - speed) * .5, -1, 1)
 			if lim < .5 and speed < .5: gas = 0
 		if not finished: time += dt
-	if rider and rider.halt > 0: rider.halt -= dt; gas = 0; st = 0; speed = 0; slip = 0   # stopped by a crash
+	calm -= dt; spare -= dt; jar = maxf(0, jar - dt / .55)
+	if bend: var b := clampf(bend, -3.2 * dt, 3.2 * dt); yaw = wrapf(yaw + b, -PI, PI); bend -= b
 	# engine, brakes, drag
 	var top: float = spec.top
 	if grounded:
@@ -289,7 +290,7 @@ func _physics_process(dt: float) -> void:
 	if grounded:
 		if hb and absf(speed) > 6: yr *= 1.7
 		yaw = wrapf(yaw + yr * dt, -PI, PI); slip += yr * speed * dt * (.75 if hb else .16)
-		slip = lerpf(slip, 0, 1 - exp(-(1.6 if hb else spec.hold) * dt))
+		slip = lerpf(slip, 0, 1 - exp(-(1.6 if hb else 3.2 if jar > .1 else spec.hold) * dt))
 	var f := Vector3(-sin(yaw), 0, -cos(yaw)); var r := Vector3(cos(yaw), 0, -sin(yaw))
 	# ground under each wheel
 	var over := sunk()
@@ -298,25 +299,17 @@ func _physics_process(dt: float) -> void:
 	if gy == -INF: rescue(); return
 	# flat move with wall slides
 	rotation = Vector3(0, yaw, 0)
-	var mv := (f * speed + r * slip) * dt; var y0 := global_position.y; var thud := false
+	var mv := (f * speed + r * slip) * dt; var y0 := global_position.y
 	for i in 3:
-		var c := move_and_collide(mv)
+		var c := move_and_collide(mv, false, .001, false, 4)
 		if c == null: break
 		var nn := c.get_normal(); nn.y = 0
 		if nn.length() < .3: break
-		nn = nn.normalized(); var v := f * speed + r * slip; var into := -v.dot(nn)
-		if rider:   # a crash, compared with the speed of what it ran into, stops two wheels for good
-			var o: Node = c.get_collider(); var ov: Vector3 = -o.global_transform.basis.z * o.get_meta("veh").v if o.has_meta("veh") else Vector3.ZERO
-			if (ov - v).dot(nn) > 4.5: thud = true
-		if into > 0 and c.get_collider().has_meta("veh") and c.get_collider().get_meta("veh").rd:   # a two-wheeler is knocked over, the car goes on
-			traffic.bump(c.get_collider(), 0, v); hits += 1; _crash(into + 2.5); speed *= .84; slip *= .84; mv = c.get_remainder(); continue
-		if into > 0:
-			v += nn * into * 1.15; v *= .985; speed = v.dot(f); slip = v.dot(r)
-			if into > 3: hits += 1
-			_crash(into)
-			if c.get_collider().has_meta("veh"): traffic.bump(c.get_collider(), 2.5, v)
+		nn = nn.normalized(); var v := f * speed + r * slip; var veh: Dictionary = c.get_collider().get_meta("veh", {})
+		if v.dot(nn) < 0:
+			v = _ram(c.get_collider(), veh, v, nn) if veh else _scrape(c, v, nn, dt); speed = v.dot(f); slip = v.dot(r)
+			if veh and veh.rd: mv = c.get_remainder(); continue   # a two-wheeler is knocked over and no longer in the way
 		mv = c.get_remainder().slide(nn)
-	if thud: speed = 0; slip = 0; rider.stop()
 	if main.way.tiles and peek.is_empty(): _keep(dt)
 	# vertical
 	var y := maxf(global_position.y, y0)   # bumping into something may push the car aside or up, never into the ground
@@ -342,12 +335,12 @@ func _physics_process(dt: float) -> void:
 		var a := atan2((h[0] + h[1] - h[2] - h[3]) / 2, wb * 2); var q := 1 - exp(-(12 if grounded else 7) * dt)
 		if grounded: speed -= 5.0 * sin(a) * dt
 		pitch = lerpf(pitch, a, q); roll = lerpf(roll, atan2((h[1] + h[3] - h[0] - h[2]) / 2, tw * 2), q)
-	drop = move_toward(drop, 0, dt * .9); model.position.y = drop
+	drop = move_toward(drop, 0, dt * .9); model.position = Vector3(wobble(0) * .035, drop, 0)
 	if rider:   # stands upright whatever the ground under it does, and leans by itself
-		rider.pose(ang, yr if grounded else 0.0, dt); model.rotation = Vector3(pitch + clampf(-gas, -1, 1) * -.02, 0, rider.lean)
+		rider.pose(ang, yr if grounded else 0.0, dt); model.rotation = Vector3(pitch + clampf(-gas, -1, 1) * -.02, 0, rider.lean + wobble(1) * .09)
 		for w in wheels: w.rotation.x -= speed * dt / wheel_r
 	else:
-		model.rotation = Vector3(pitch + clampf(-gas, -1, 1) * -.012, 0, roll + clampf(yr * speed * .004, -.05, .05) * -1)
+		model.rotation = Vector3(pitch + clampf(-gas, -1, 1) * -.012, 0, roll + clampf(yr * speed * .004, -.05, .05) * -1 + wobble(1) * .045)
 		for i in 4:
 			wheels[i].rotation = Vector3(wheels[i].rotation.x - speed * dt / wheel_r, ang if i < 2 else 0.0, 0)
 	turned = maxf(0, turned - dt)
@@ -360,6 +353,51 @@ func _physics_process(dt: float) -> void:
 			var o: String = "north" if e[0] == "south" else "south"
 			if e[1] < 40: place(e[0], 90)
 			else: place(o, 260); turned = 4.0
+
+# A crash costs half the speed at most and never throws the car back. Only what is met head-on stops it.
+var calm := 0.0; var spare := 0.0; var least := 0.0; var way_s := 1.0   # seconds in which further contact is the same crash, with a vehicle and with a wall; the speed kept along the wall, and forwards or backwards
+var jar := 0.0; var jar_by := 0.0; var bend := 0.0   # shaken by a crash: 1 fading to 0, and how much; how far the car still has to turn away
+func wobble(i: int) -> float: return sin(jar * (21.0 + i * 3.7) + i * 1.9) * jar * jar_by
+func jolt(by: float) -> float:   # shakes the car.  Returns how fast a knock on its side throws it over to the other side
+	if jar > .45: return 0.0
+	jar = 1.0; jar_by = lerpf(.4, 1, by); return lerpf(2.4, 5.0, by)
+
+func _ram(o: Node3D, veh: Dictionary, v: Vector3, nn: Vector3) -> Vector3:   # into a vehicle, which then loses control: see traffic.gd.  Returns the speed afterwards
+	var ov: Vector3 = veh.f.v if veh.f else -o.global_transform.basis.z * veh.v; var close := (ov - v).dot(nn); var side := absf(v.normalized().dot(nn)) < .5
+	if close <= 0: return v
+	var x := (o.global_position - global_position).dot(Vector3(cos(yaw), 0, -sin(yaw)))
+	if not side and absf(x) > (half.x + veh.wd / 2) * .68: side = true; nn = Vector3(cos(yaw), 0, -sin(yaw)) * -signf(x)   # only a corner: both go to their own side
+	var front: bool = ov.dot(v.normalized()) < -1.5 and not side and not veh.rd
+	var go := Vector3.ZERO if front else v * (lerpf(.985, .78 if side else .5, clampf((close - 1) / 4, 0, 1)) if calm <= 0 else 1.0)
+	if side:
+		go += nn * maxf(0, (ov - go).dot(nn)); var fw := Vector3(-sin(yaw), 0, -cos(yaw)) * (-1.0 if speed < 0 else 1.0); var in_ := minf(0, fw.dot(nn))
+		if close > .6: go += nn * jolt(clampf(close / 5, 0, 1)); bend = clampf(fw.signed_angle_to(fw - nn * in_, Vector3.UP), -.35, .35) if in_ else 0.0
+	elif close > 2: jolt(clampf(close / 10, 0, 1))
+	_crash(close + (2.5 if veh.rd else .5))
+	if calm <= 0 and (close > 3 or veh.rd): hits += 1
+	if close > 2: calm = .7
+	traffic.bump(o, v, go, close, side); return go
+
+func _scrape(c: KinematicCollision3D, v: Vector3, nn: Vector3, dt: float) -> Vector3:   # along a wall, a railing or something that stands about
+	var into := -v.dot(nn); var t := (v + nn * into) * .993; _crash(into)
+	if spare <= 0: way_s = -1.0 if speed < 0 else 1.0
+	var go := Vector3(-sin(yaw), 0, -cos(yaw)) * way_s; var steep := -go.dot(nn) > .85
+	if into > 2.5 and spare <= 0:
+		spare = .6; least = v.length() * .5
+		if into > 3: hits += 1
+		if steep: jolt(clampf(into / 10, 0, 1))
+	if t.length() > .05 and go.dot(t.normalized()) > .1: bend = go.signed_angle_to(t, Vector3.UP) * clampf(absf(speed) / 3, 0, 1)   # turns along it
+	if not steep:
+		if into > 1.2 and perch < 6: t += nn * jolt(clampf(into / 8, 0, 1))   # thrown off to the other side
+		return t + go * maxf(0, (least if spare > 0 else v.dot(go) * .5) - t.dot(go))
+	if spare <= 0:
+		bend = steer * 1.6 * dt; return t   # pressed against it: turns away when steered
+	var x := 0.0; var r := Vector3(cos(yaw), 0, -sin(yaw)); var space := get_world_3d().direct_space_state
+	for i in c.get_collision_count(): x += (c.get_position(i) - global_position).dot(r) / c.get_collision_count()
+	for o: float in [-signf(x) * half.x * .7 if absf(x) > half.x * .3 else 0.0, -signf(x) * 2.2, signf(x) * 2.2]:   # only a corner, or something narrow like a parked car: slips past it
+		var a := global_position + r * o + Vector3.UP * .6
+		if o and not space.intersect_ray(PhysicsRayQueryParameters3D.create(a, a + go * (half.y + 3.5), 1 | 4)): return go * least + r * signf(o) * 4.5
+	return t   # head-on into a wall
 
 func _process(dt: float) -> void:
 	_horn(dt)
@@ -377,7 +415,7 @@ func _process(dt: float) -> void:
 	else:
 		var dd := ((5.6 if cam_mode == 0 else 10.5) + k * 1.2) * far
 		cam.global_position = p - f * dd + Vector3.UP * ((2.15 if cam_mode == 0 else 4.4) + (tall - 1.45) * .8 - tan(pitch) * dd * .8); cam.look_at(p + Vector3.UP * 1.15 + f * 3)
-	cam.fov = lerpf(66, 80, k)
+	cam.fov = lerpf(66, 80, k); cam.h_offset = wobble(2) * .075; cam.v_offset = wobble(3) * .05
 	if not started: show_t += dt; glide = 1.0
 	elif glide > 0: glide = maxf(0, glide - dt / 1.1)
 	if glide > 0 and not main.warm:
