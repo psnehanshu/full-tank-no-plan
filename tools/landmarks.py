@@ -145,7 +145,7 @@ def saraighat(g):
         i=int(np.searchsorted(sta,s));k=min(i//CH,g.NS-1);mm=g.get('br',k,'slab');lo=max(g.samp(g.ter,*CX[i])-1,bed-1);zt=z[i]-dep[i];wet=g.samp(g.river,*CX[i])>.4
         if wet:stadium(mm,CX[i],g.yawT[i],11.5,7.5,lo,g.zw+1.6,CON,.6)
         stadium(mm,CX[i],g.yawT[i],6.8,3.1,g.zw+1.6 if wet else lo,zt-.7,CON,.25);stadium(mm,CX[i],g.yawT[i],7.6,3.8,zt-.7,zt+.02,CON)
-        g.decal('dark',s-.012,s+.012,.2,W[-1][i]-.2,1.,-1,h=.012)
+        p_=float(np.interp(s,sta,H.s));q=np.array([p_-.14,p_+.14]);at_=lambda v:np.interp(q,H.s,v);Y=np.c_[at_(CX[:,0]),at_(CX[:,1])];Lq=np.c_[at_(H.L[:,0]),at_(H.L[:,1])]*(W[-1][i]/2-.2);zq=at_(z)+.014;g.strip(g.get('dk',k,'dark'),np.c_[Y+Lq,zq],np.c_[Y-Lq,zq],0,1,q-p_,1.)   # the expansion joint, a hand wide
     for e in SPAN_R:i=int(np.searchsorted(sta,e));g.boxm(g.get('hw',min(i//CH,g.NS-1),'slab'),[*CX[i],z[i]/2+g.hz[i]/2-1.],(W[-1][i]+1.6,2.4,z[i]-g.hz[i]+1.),g.yawT[i],CON)
     for sg in(1,-1):g.every(34.,m,cn+sg*(W[-1]/2+.55),z+.3,'lamp1',flip=0. if sg<0 else math.pi,start=0. if sg>0 else 17.)
     r_=np.random.default_rng(9)
