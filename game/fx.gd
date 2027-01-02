@@ -12,7 +12,7 @@ var wish := -1; var ready_ := 2   # what the player chose, -1: automatic; the hi
 
 func label() -> String: return "Graphics: " + (NAMES[wish] if wish >= 0 else "Auto")
 const NEAR := 130.0           # what puddles mirror: only things this close
-const EASE := [1.0, .8, .65]; var eased := 0; var bad := 0   # sharpness of the picture when the device cannot keep up, see relieve()
+const EASE := [1.0, .8, .65]; var hand := false; var dry := false; var eased := 0; var bad := 0   # sharpness of the picture when the device cannot keep up, see relieve()
 
 func usual() -> int: return 1 if DisplayServer.is_touchscreen_available() else 2
 
@@ -26,6 +26,7 @@ func choose(n: int) -> void:   # from the start screen or with G
 
 func _ready() -> void:
 	process_priority = 100   # after the car has moved the camera
+	hand = main.app; if hand: Engine.max_fps = 60   # many phones would run at 120, get hot within minutes and then slow down a lot
 	pm = main.shd("post", {"sun_dir": main.SUN}); pm.render_priority = -128   # first of the transparent pass, so particles draw on top
 	post = MeshInstance3D.new(); post.mesh = QuadMesh.new(); post.mesh.size = Vector2(2, 2); post.material_override = pm; post.extra_cull_margin = 16000; post.layers = 4
 	post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(post)
@@ -47,8 +48,9 @@ func set_q(n: int) -> void:
 	post.visible = q > 0; main.env.ssao_enabled = q == 2; main.env.glow_enabled = q > 0; motes.visible = q > 0
 	# with the post pass off, plain distance fog stands in for the haze. Fog, split count and filter stay the same on every level, because changing them makes the browser rebuild all shaders mid-drive
 	main.env.fog_enabled = true; main.env.fog_light_color = Color(.82, .85, .88); main.env.fog_mode = Environment.FOG_MODE_DEPTH; main.env.fog_density = .84 if q == 0 else 0.0; main.env.fog_depth_begin = 20.0; main.env.fog_depth_end = 4200.0; main.env.fog_depth_curve = .62; main.env.fog_sky_affect = 0.0
-	main.sun.directional_shadow_max_distance = [70, 110, 140][q]; RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 4096][q], true)
-	get_viewport().scaling_3d_scale = [.75, .9, 1.0][q] * EASE[eased]; get_viewport().msaa_3d = Viewport.MSAA_DISABLED if q == 0 else Viewport.MSAA_2X
+	main.sun.directional_shadow_max_distance = [70, 110, 140][q]; RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 2048 if hand else 4096][q], true)
+	get_viewport().scaling_3d_scale = [.75, .9, 1.0][q] * EASE[eased] * (.8 if hand else 1.0);   # a phone has more pixels than one can tell apart
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if q == 0 else Viewport.MSAA_2X
 	acc = 0; frames = 0; warm = 0
 
 func fresh() -> void:   # a new drive gets the chosen level again
@@ -71,7 +73,7 @@ func _process(dt: float) -> void:
 	var fw := -xf.basis.z; var ahead: float = fw.dot(main.SUN); var uv := Vector2(.5, .5)
 	if ahead > .05: uv = c.unproject_position(xf.origin + main.SUN * 1000) / get_viewport().get_visible_rect().size; uv.y = uv.y
 	pm.set_shader_parameter("sun_uv", uv); pm.set_shader_parameter("sun_vis", smoothstep(.15, .6, ahead) if q > 0 else 0.0)
-	if q == 2 and (main.warm or Engine.get_process_frames() % 2):   # mirror the camera in the road surface under the car. Takes turns with the rear-view mirror
+	if q == 2 and not dry and (main.warm or Engine.get_process_frames() % 2):   # mirror the camera in the road surface under the car. Takes turns with the rear-view mirror
 		var s := get_viewport().get_visible_rect().size; var sz := Vector2i(s * get_viewport().get_screen_transform().get_scale() * .4).clamp(Vector2i(64, 64), Vector2i(900, 560))
 		if vp.size != sz: vp.size = sz
 		var n: Vector3 = (Basis(Vector3.UP, car.yaw) * Basis(Vector3.RIGHT, car.pitch)).y; var p: Vector3 = ct.origin; var pl := Vector4(n.x, n.y, n.z, -n.dot(p))

@@ -65,7 +65,7 @@ func _ready() -> void:
 	fx = preload("res://fx.gd").new(); fx.main = self; fx.car = car; add_child(fx)
 	glass = preload("res://glass.gd").new(); glass.main = self; glass.car = car; add_child(glass)
 	var h := preload("res://hud.gd").new(); hud = h; h.main = self; h.car = car; add_child(h)
-	if OS.has_feature("probe"): var pr := preload("res://probe.gd").new(); pr.main = self; add_child(pr)
+	if OS.has_feature("probe"): var pr := preload("res://probe.gd").new(); pr.main = self; hud.root.add_child(pr)
 	if app: get_tree().quit_on_go_back = false; hud.cover("Getting the road ready…")
 	if app or OS.has_feature("web"): warm = preload("res://warm.gd").new(); warm.main = self; add_child(warm); warm.run()
 	for a in OS.get_cmdline_user_args():
