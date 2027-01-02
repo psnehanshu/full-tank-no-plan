@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Full Tank, No Plan</title>
+<meta name="claude:search" content="A 3D driving game in the browser. The player picks one of six cars (Tata Indigo, Tata Tiago, Maruti 800, Alto K10, Isuzu D-Max V-Cross, Mahindra XUV 3XO) or a motorcycle (Royal Enfield Meteor 350) and drives along National Highway 27 in Guwahati, Assam, from the Amingaon flyover over the Saraighat bridges across the Brahmaputra, past Jalukbari, Garchuk and the ISBT to Khanapara, through chaotic traffic that overtakes, squeezes into gaps and honks: autos, Bajaj GoGos, e-rickshaws whose drivers spit paan, motorbike riders who tumble off when bumped, and vehicles parked haphazardly along the kerb. Landmarks on the way include the Rongmon rhino statue at the National Games Village, Royal Global University, the hospitals and the BJP state office. With a rear-view mirror, flyovers, palms and green hills. Keyboard and touch controls, minimap, timer and autopilot. Similar to an open-road driving simulator.">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#0d3b26;color:#fff;font:16px/1.5 system-ui,sans-serif;touch-action:none}
+#stage{position:fixed;inset:0;overflow:hidden}
+canvas{display:block;width:100%;height:100%;outline:0}
+#load{position:fixed;inset:0;display:grid;place-content:center;gap:14px;padding:24px;background:#0a6b3d;text-align:center}
+#load h1{margin:0;font-size:clamp(32px,8vw,52px);line-height:1.15}
+#load p{margin:0}.bar{height:10px;border:2px solid #fff;border-radius:6px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#fff}
+#credit{position:fixed;left:50%;transform:translateX(-50%);bottom:4px;font-size:13px;color:#fffc;text-shadow:0 1px 2px #000;pointer-events:none;white-space:nowrap}
+#credit a{color:inherit;pointer-events:auto}
+.driving #credit,#load~#credit{display:none}
+/* just left of the rear-view mirror, whose size follows the height of the stage (--h) */
+#full{display:none;position:absolute;top:10px;right:calc(50% + var(--h)*.257 + 10px);width:48px;height:48px;padding:12px;border:0;border-radius:12px;background:#0000006b;color:#fff;cursor:pointer}
+#full svg{display:block}.left #full{display:block}
+</style></head><body>
+<div id="stage">
+<canvas id="canvas" tabindex="0"></canvas>
+<div id="load"><h1>Full Tank, No Plan</h1><p id="st">Loading…</p><div class="bar"><i id="b"></i></div></div>
+<div id="credit"><a href="credits.html">Credits</a></div>
+<button id="full" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M2 8V2h6M16 2h6v6M22 16v6h-6M8 22H2v-6"/></svg></button>
+</div>
+<script src="index.js"></script>
+<script>{
+const $=i=>document.getElementById(i),fail=e=>{$('st').textContent='Could not start: '+(e&&e.message||e);console.error(e)};
+// Phones always get landscape: held upright, the whole stage is turned a quarter turn. build.sh makes the engine
+// read window.sideways, so its canvas size and touch positions follow.
+const phone=matchMedia('(pointer:coarse)').matches&&navigator.maxTouchPoints>0;
+const fit=()=>{const s=window.sideways=phone&&innerHeight>innerWidth;$('stage').style.cssText=s?`inset:auto;top:0;left:${innerWidth}px;width:${innerHeight}px;height:${innerWidth}px;transform-origin:0 0;transform:rotate(90deg);--h:${innerWidth}px`:`--h:${innerHeight}px`};
+fit();addEventListener('resize',fit);
+// The tap or key that starts the drive also opens full screen (browsers allow it only from the player's own action), and
+// there a phone can really be held in landscape. Whoever leaves full screen gets a button to come back. iPhones and pages
+// that are not allowed to do this just go on filling the window.
+// If the browser says no, the next taps ask again and the button shows as well.
+const taps=['pointerup','keydown'],left=()=>document.body.classList.toggle('left',!document.fullscreenElement);
+const full=async()=>{try{await doc.requestFullscreen({navigationUI:'hide'});for(const t of taps)removeEventListener(t,begin,true);if(phone)await screen.orientation.lock('landscape')}catch(e){console.log('full screen:',e.message);left()}};
+const doc=document.documentElement,begin=e=>{if($('load')||e.target.closest?.('a,button')||navigator.userActivation&&!navigator.userActivation.isActive||document.fullscreenElement)return;full()};
+if(document.fullscreenEnabled){for(const t of taps)addEventListener(t,begin,true);
+ addEventListener('fullscreenchange',left);$('full').onclick=()=>{full();$('canvas').focus()}}
+const sizes={'index.pck':30996464,'index.wasm':32012415,'x.pck':5870480};   // x.pck: later vehicles, see tools/pack.gd
+const parts=[8658828,11891168,6807576,7664032,7115684,7067752];   // the road, ten 400 m sections to a file; the first comes with the game, the rest while driving
+const total=sizes['index.pck']+sizes['index.wasm']+sizes['x.pck']+parts[0];
+// the game calls this while it prepares everything behind this page, so nothing has to be built mid-drive
+window.warm=f=>{if(f<1){$('st').textContent='Getting the road ready…';$('b').style.width=f*100+'%'}else{$('load').remove();$('canvas').focus();window.warm=null}};
+window.packs=[];window.want=0;let main=0,first=0;
+const show=()=>{if(!$('load')||window.packs.length)return;const c=main+first,r=Math.min(1,c/total);$('b').style.width=r*100+'%';$('st').textContent=r<1?`Loading… ${(c/1048576).toFixed(0)} of ${(total/1048576).toFixed(0)} MB`:'Building the city…'};
+const part=async i=>{const r=await fetch(`w${i}.pck`);if(!r.ok)throw Error(`part ${i}: ${r.status}`);if(i)return new Uint8Array(await r.arrayBuffer());
+ const b=new Uint8Array(parts[0]),d=r.body.getReader();for(let o=0;;){const {done,value}=await d.read();if(done)return b;b.set(value,o);o+=value.length;first=o;show()}};
+const rest=async e=>{for(let miss=0;window.packs.length<parts.length;){const w=window.want,i=window.packs.includes(w)?parts.findIndex((_,k)=>!window.packs.includes(k)):w;
+ try{const b=await part(i);e.copyToFS(`/w${i}.pck`,b);window.packs.push(i);miss=0}catch(x){console.warn(x);await new Promise(r=>setTimeout(r,Math.min(15000,1000*2**miss++)))}}};
+const missing=Engine.getMissingFeatures({threads:false});
+if(missing.length)fail(missing.join(', '));
+else{const e=new Engine({executable:'index',canvas:$('canvas'),canvasResizePolicy:2,focusCanvas:true,fileSizes:sizes,args:[],experimentalVK:false,gdextensionLibs:[],serviceWorker:''}),w0=part(0),get=e.preloadFile.bind(e);e.preloadFile=(f,p)=>Promise.all([get(f,p),get('x.pck','/x.pck')]);
+ Promise.all([w0,e.startGame({onProgress:c=>{main=c;show()}})]).then(([b])=>{e.copyToFS('/w0.pck',b);window.packs.push(0);rest(e)}).catch(fail)}
+addEventListener('pointerdown',()=>$('canvas').focus());
+}</script></body></html>
