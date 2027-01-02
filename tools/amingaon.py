@@ -151,7 +151,9 @@ def build(g,LM):
     for a in np.r_[np.arange(-59.2,-53.7,.17),np.arange(-52.2,-49.,.11)]:
         i=int(np.searchsorted(g.sta,a));a=a+r.normal(0,.02);lo,hi=-g.mi[-1][i],g.mi[1][i];v=a>-52.3;o=hi-r.uniform(1.6,2.6) if v else r.uniform(lo+1.4,hi-1.4);x=At(g,a,o)
         if r.random()<.12:continue
-        z=(g.dz[1][i]-.25-max(hi-o-1.5,0)/g.RUN) if v else float(g.dz[1][i]+(g.dz[-1][i]-g.dz[1][i])*(hi-o)/max(hi-lo,.1))+.12;k=int(r.choice([5,5,5,4] if v else [0,4,5,0,3]));c=r.uniform(1.25,1.7) if v and k==5 else r.uniform(1.0,1.45);g.prop('tree%d'%k,x.p,z-.15,r.uniform(0,6.3),c,k=x.k)
+        z=(g.dz[1][i]-.25-max(hi-o-1.5,0)/g.RUN) if v else float(g.dz[1][i]+(g.dz[-1][i]-g.dz[1][i])*(hi-o)/max(hi-lo,.1))+.12;k=int(r.choice([5,5,5,4] if v else [0,4,5,0,3]));c=r.uniform(1.25,1.7) if v and k==5 else r.uniform(1.0,1.45)
+        if v and a<-50.85:continue   # open gap between the two bridges: nothing to stand on
+        g.prop('tree%d'%k,x.p,z-.15,r.uniform(0,6.3),c,k=x.k)
         LM.cone(g.get('lm',x.k,'plain'),x.p,[(.25*c,z-.3),(.215*c,z+1.35)],WH,8)
         if not v and r.random()<.5:g.prop('shrub',x.p+r.normal(0,.8,2),z,r.uniform(0,6.3),r.uniform(.8,1.6),k=x.k)
     trees(g,r,-61.,-53.2,4.2,2.6,14.,[0,4,3,5,6],(.95,1.5),-1,.9);trees(g,r,-61.6,-60.5,4.,6.,30.,[0,4,6],(1.1,1.7),1,1.);trees(g,r,-62.6,-46.9,2.6,2.2,9.,[3,3,0,4],(.55,.95),1,1.)

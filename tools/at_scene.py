@@ -78,12 +78,19 @@ class S(Kit):
         for i in range(len(pts)):j=(i+1)%len(pts);V=np.array([A[i],A[j],B[j],B[i]]);s.quad(ob,mt,x.k,V,V.mean(0)-M,c)
     def tree(s,x,o,f,sc=1.,nm='tree0'):q=x.p+x.l*o+x.t*f;s.g.prop(nm,q,s.g.J['F'](q)[0]-.25,s.r.uniform(0,6.3),sc*s.r.uniform(.92,1.08),k=x.k)
     # ---------- bridges
+    def part(s,e,a,b):   # the piece of a road from a to b with points exactly at both ends, so that walls and decks meet; the function brings any row of numbers along
+        q=s[e];g=s.g;P=q.P;a,b=sorted((q.k_(a),q.k_(b)));t=.1*float(np.median(np.diff(q.key)));K=np.r_[a,q.key[(q.key>a+t)&(q.key<b-t)],b];f=lambda v:np.interp(K,q.key,np.broadcast_to(np.asarray(v,float),(P.n,)))
+        Q=g.Path(np.c_[f(P.X[:,0]),f(P.X[:,1])]);Q.L=np.c_[f(P.L[:,0]),f(P.L[:,1])];Q.s=f(P.s);Q.sec=np.minimum(g.KT.query(Q.X)[1]//g.CH,g.NS-1);return Q,f
+    def sheet(s,e,a,b,o,z0,z1,face,mt='wash',c=(.93,.93,.90),ob='rpj',vs=3.,m=None):
+        if m is not None:return super().sheet(e,a,b,o,z0,z1,face,mt,c,ob,vs,m)
+        q=s[e];Q,f=s.part(e,a,b);x=f(q.c+q.dr*np.asarray(o,float));z0,z1=f(z0),f(z1)
+        for w in((1,-1) if face==0 else (face,)):u,v=(z0,z1) if w*q.dr>0 else (z1,z0);s.g.rib(Q,ob,mt,x,u,x,v,None,(0,1) if w*q.dr>0 else (1,0),vs,c,1)
     def deck(s,a,b,offs,W,dep=1.45,e='HM',col=GIRD,slab=(.56,.54,.50),edge=(.60,.58,.53),c0=0.,brace=14.):   # slab, plate girders; offs: where they run, W: half width of the slab
-        q=s[e];g=s.g;P=q.P;m=q.rng(a,b);W=np.broadcast_to(np.asarray(W,float),(P.n,));c0=np.broadcast_to(np.asarray(c0,float),(P.n,));z=q.z
+        q=s[e];g=s.g;P,f=s.part(e,a,b);m=None;W_=c0;W,c0,z=f(W),f(c0),f(q.z)
         g.rib(P,'rpb','slab',c0-W,z-.34,c0+W,z-.34,m,(0,3),4.,slab);g.rib(P,'rpb','slab',c0+W,z-.34,c0+W,z+.02,m,(0,.3),4.,edge);g.rib(P,'rpb','slab',c0-W,z+.02,c0-W,z-.34,m,(0,.3),4.,edge)
         for o in offs:g.prof(P,'rpb','steel',c0+o,z,[(.05,-.34),(.05,-.34-dep),(.24,-.34-dep),(.24,-.42-dep),(-.24,-.42-dep),(-.24,-.34-dep),(-.05,-.34-dep),(-.05,-.34)],m,c=col)
         for k in q.walk(a,b,brace,brace/2):
-            x=q.at(0,0,k=k);zz=float(np.interp(k,q.key,z));cc=float(np.interp(k,q.key,c0))
+            x=q.at(0,0,k=k);zz=float(np.interp(k,q.key,q.z));cc=float(np.interp(k,q.key,np.broadcast_to(np.asarray(W_,float),(q.P.n,))))
             for u,v in zip(offs,offs[1:]):
                 A,B=x.p+x.l*(cc+u),x.p+x.l*(cc+v)
                 for h0,h1 in((-.5,-.2-dep),(-.2-dep,-.5)):g.beam(g.get('rpb',x.k,'steel'),[*A,zz+h0],[*B,zz+h1],.09,.09,tuple(.9*np.array(col)))
@@ -321,14 +328,16 @@ def arms(s):   # the arm to Pandu and the flyover at Bharalumukh
                 for i in range(n):w=(s1-6-u)/n;s.picture(e,u+i*w,u+(i+1)*w+1,.352,.16,1.01,row=rows[i%4])
                 g.prof(P,'fc','steel',s[e].c+s[e].dr*.46,P.z+1.34,[(x*1.3,y*1.3) for x,y in g.TUBE],s[e].rng(u,s1-6),c=ORANGE);s.every(e,u,s1-6,2.4,.46,1.,(.10,.16,.34),ORANGE);s.kind('lampo1',e,u,s1-6,31.,.95,start=8.,z=-.5)
             # the mouth: the corners between the flyover and its arm, with parapets round them
-            i0=int(np.searchsorted(g.sta,N.x_(-2842,3180)));E=lambda i:g.H.X[i]+g.H.L[i]*(g.ED[1][i]);gp=np.flatnonzero(g.JK['mouth'])
+            import jalukbari as JB;from scipy.spatial import cKDTree;P.K=cKDTree(P.X);over=JB.blend(vars(g),P,1);gp=np.flatnonzero(g.JK['mouth']);J=range(gp[0]-12,gp[-1]+13);road=lambda u,v:shapely.Polygon(np.r_[u,v[::-1]]).buffer(0);both=[road(g.H.X[J]+g.H.L[J]*(g.ED[1][J]-4.)[:,None],g.H.X[J]+g.H.L[J]*g.ED[1][J][:,None]),road((P.X+P.L*W)[:40],(P.X-P.L*W)[:40])]
             for e,u,iw in(('AR',s0+3.,gp[-1]+1),('AL',s0+15.,gp[0]-1)):
-                x=s[e].at(0,0,k=u);p1=x.p;p0=E(iw);t0=g.H.T[iw]*(-1 if e=='AR' else 1);t1=-x.t if e=='AR' else -s[e].at(0,0,k=u).t
-                t1=-(P.T[int(np.searchsorted(P.s,u))]);L=math.dist(p0,p1)*.5;h=np.linspace(0,1,13)[:,None];C=(1-h)**3*p0+3*(1-h)**2*h*(p0+t0*L)+3*(1-h)*h*h*(p1+t1*L)+h**3*p1;z0,z1=float(g.dz[1][iw]),float(x.z);zc=z0+(z1-z0)*h[:,0];k=x.k;pin=E(int(np.clip(g.KT.query(P.X[j])[1],0,g.H.n-1)))-g.H.L[iw]*1.;m=g.get('rpj',k,'side');cz=float(zc.mean())-.005
-                for a,b,za,zb in zip(C,C[1:],zc,zc[1:]):s.quad('rpj','side',k,[[*pin,cz],[*a,za-.01],[*b,zb-.01]],(0,0,1),(1,1,1),np.array([pin,a,b])/12);s.quad('rpb','slab',k,[[*pin,cz-.4],[*a,za-.4],[*b,zb-.4]],(0,0,-1),(.55,.54,.50))
-                Q=[NSp(p=c_,z=float(z_),k=k) for c_,z_ in zip(C,zc)]
-                for a,b,za,zb in zip(C,C[1:],zc,zc[1:]):g.beam(g.get('rpj',k,'wash'),[*a,za+.30],[*b,zb+.30],.22,1.44,(.62,.60,.55));d_=(b-a)/math.dist(a,b);nn=np.array([-d_[1],d_[0]]);nn=nn*(1 if nn@(pin-a)>0 else -1);V=[[*(v+nn*.125),w+h_] for v,w,h_ in((a,za,.16),(b,zb,.16),(b,zb,1.01),(a,za,1.01))];l0=math.dist(a,C[0]);s.quad('rpj','mural',k,V,[*nn,0],(1,1,1),[[l0/16,.88],[(l0+math.dist(a,b))/16,.88],[(l0+math.dist(a,b))/16,.995],[l0/16,.995]])
-                s.rail(Q,1.34,.10,ORANGE,mt='steel')
+                v=int(np.flatnonzero(s[e].rng(u,s1))[0]);p1,t1=P.X[v]+P.L[v]*s[e].c[v],P.T[v];p0,t0=g.H.X[iw]+g.H.L[iw]*g.ED[1][iw],g.H.T[iw]
+                if e=='AR':p0,t0,p1,t1=p1,-t1,p0,t0   # the outside is on the left
+                L=math.dist(p0,p1)*(.5 if e=='AR' else .62);h=np.linspace(0,1,15)[:,None];C=(1-h)**3*p0+3*(1-h)**2*h*(p0+t0*L)+3*(1-h)*h*h*(p1-t1*L)+h**3*p1;Q=g.Path(C);Q.sec=np.minimum(g.KT.query(C)[1]//g.CH,g.NS-1);Q.z=over(C)[2];l=float(Q.s[-1])
+                q=PSeg(g,Q,1,0.);s.S['C'+e]=q;n='C'+e;s.kerb(n,0,l,.14);s.bar(n,0,l,.46,-.45,1.02,.20,c=(.62,.60,.55));s.picture(n,0,l,.352,.16,1.01,row=rows[0]);g.prof(Q,'fc','steel',q.c+.46,Q.z+1.34,[(x*1.3,y*1.3) for x,y in g.TUBE],c=ORANGE,step=1);s.every(n,.3,l,2.4,.46,1.,(.10,.16,.34),ORANGE)
+                U=shapely.union_all(both+[shapely.LineString(C).buffer(.05,cap_style='square')])
+                for r in [r for o in getattr(U,'geoms',[U]) for r in o.interiors]:   # what is closed in between the two roads and the corner
+                    for z in shapely.constrained_delaunay_triangles(shapely.segmentize(shapely.Polygon(r).buffer(.06,join_style='mitre'),2.)).geoms:
+                        V=shapely.get_coordinates(shapely.geometry.polygon.orient(z))[:3];dh,dr,zz,*_=over(V);k=min(int(g.KT.query(V.mean(0))[1])//g.CH,g.NS-1);g.get('rpj',k,'side').add(np.c_[V,zz-.008],[[0,1,2]],np.c_[.14+.06*np.minimum(dh,dr),V[:,1]/12]);g.get('rpb',k,'slab').add(np.c_[V,zz-.42],[[0,2,1]],V/4,(.55,.54,.50))
             s.deck(c,d,(-2.8,0,2.8),W+.6,1.2,e='AM')
             for n in np.arange(c+20,d-4,29.):s.pier('AM',float(n),0,.75,3.6,None,dep=1.6,capH=1.)
             q0=d
@@ -410,9 +419,9 @@ def bharalu(s):   # Bharalumukh: the river, the rainbow bridge, parks and shops
     s.bar('GE',1111.3,1113.9,4.,0,.7,.2,c=WHITE,ob='lm');s.iron('GE',1111.3,1113.9,4.,1.5,False,(.55,.50,.66),h0=.7)
     for k in s.run('GE',1111.4,1116.,14.,3.):s.tree(s['GE'].at(0,8.,k=k),s.r.uniform(0,6),0,s.r.uniform(1.,1.5),'tree%d'%s.r.integers(3))
 def athgaon(s):   # the narrow flyover over the railway: striped parapets with a rusty rail, a steel truss across both lanes
-    g=s.g;a,b=1128.8,1140.45;c,d=N.SP2
+    g=s.g;a,b=1128.6,1140.6;c,d=N.SP2
     for e in('HE','HW'):
-        s.jersey(e,a,b,.34,pipe=True,c=(1,.99,.96));s.every(e,a,b,2.6,.34,.84,(.10,.12,.36),(.38,.18,.11));s.kind('lamp1s',e,a+.4,b,38.,.95,turn=math.pi,start=6.+(e=='HW')*19,z=-.5)
+        s.jersey(e,a-.07,b+.07,.34,pipe=True,c=(1,.99,.96));s.every(e,a,b,2.6,.34,.84,(.10,.12,.36),(.38,.18,.11));s.kind('lamp1s',e,a+.4,b,38.,.95,turn=math.pi,start=6.+(e=='HW')*19,z=-.5)
         for u,v in((1131.,1131.6),(1135.9,1136.6),(1137.2,1137.8)):s.picture(e,u,v,.12,.24,.78,row=3,L=16.,ob='bb')
         s.sheet(e,a,c,.62,g.hz-.5,s[e].z+.02,1,'concrete',(.60,.56,.48));s.sheet(e,d,b,.62,g.hz-.5,s[e].z+.02,1,'concrete',(.60,.56,.48))
     W=g.ED[1]+.66;s.deck(c,N.TR2[0],(-3.,-1.,1.,3.),W,1.15,col=(.60,.57,.50));s.deck(N.TR2[1],d,(-3.,-1.,1.,3.),W,1.15,col=(.60,.57,.50));s.deck(*N.TR2,(),W)

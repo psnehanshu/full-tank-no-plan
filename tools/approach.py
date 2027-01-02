@@ -2,6 +2,7 @@
 police barricades at the gap in the median, the roadside bus stop, the U-turn loop below the highway, blank and signed gantries, vendors and
 e-rickshaws before Jalukbari.  Positions are (station, metres left of the middle).  models.py calls models(globals()) for the shapes."""
 import math,random,numpy as np,shapely
+from scipy.spatial import cKDTree
 strip_=lambda a,b,o,p,n=12:[(q,o) for q in np.linspace(a,b,n)]+[(q,p) for q in np.linspace(b,a,n)]
 CLEAR=[strip_(-13.6,-7.4,16,34),strip_(-19.6,-15.2,-22,-84),strip_(-8.9,-6.9,-60,-96,4),strip_(.2,2.5,30,66,6)]      # own planting or buildings here
 NOBUILD=[strip_(-14.4,-1.7,10,70),strip_(-16.4,-2.4,-11,-34)]                                                        # open ground beside the road
@@ -52,7 +53,10 @@ class At:   # a spot on or beside the road, and what is there
     def __init__(s,g,a,o):j=float(np.interp(a,g.sta,np.arange(g.H.n)));i=int(min(j,g.H.n-2));f=j-i;s.g=g;s.i=i;s.k=min(i//g.CH,g.NS-1);H=g.H;s.p=H.X[i]*(1-f)+H.X[i+1]*f+H.L[i]*o;s.t=H.T[i];s.l=H.L[i];s.yaw=g.yawT[i];s.sd=1 if o>0 else -1;s.o=o
     def deck(s):return float(s.g.dz[s.sd][s.i])
     def ground(s):   # lawn, slope of the embankment or deck
-        g=s.g;e=float(g.ED[s.sd][s.i]);a=abs(s.o);t=float(g.samp(g.ter,*s.p));return s.deck() if a<e else max(t,s.deck()-max(a-e-1.5,0)/g.RUN) if g.BANK[s.sd][s.i] else t
+        g=s.g;e=float(g.ED[s.sd][s.i]);a=abs(s.o);t=float(g.samp(g.ter,*s.p));bk,b0=g.BKD[s.sd];s.drop=0.;z=max(t,s.deck()-max(a-e-float(b0[s.i]),0)/g.RUN)
+        if a<e:return s.deck()
+        if g.BANK[s.sd][s.i] and not(bk[s.i] and bk[s.i+1]):s.drop=z-t;return t   # no slope where a road passes below or a wall holds the bank
+        return z if g.BANK[s.sd][s.i] else t
 def park(g,a,o,kind,col=None,turn=0.,z=None):q=At(g,a,o);g.park(q.p,(q.deck() if z is None else z)+.005,q.yaw+turn+(math.pi if o<0 else 0),kind,col)
 def folk(g,r,a,b,o,p,n,below=False):
     for _ in range(n):
@@ -62,7 +66,7 @@ def trees(g,r,a,b,gap,lo,hi,kinds,sc,sd=1,bush=0.):   # a belt: lo, hi = distanc
     for s in np.arange(a,b,gap/50.):
         s=s+r.uniform(-.4,.4)*gap/50.;i=int(np.searchsorted(g.sta,s));x=At(g,s,sd*(g.ED[sd][i]+r.uniform(lo,hi)))
         if g.PK.query(x.p)[0]<6.5 or g.RK.query(x.p)[0]<8:continue
-        g.prop('tree%d'%r.choice(kinds),x.p,x.ground()-.2,r.uniform(0,6.3),r.uniform(*sc),k=x.k)
+        n,z,y,c=r.choice(kinds),x.ground()-.2,r.uniform(0,6.3),r.uniform(*sc);g.prop('tree%d'%n,x.p,z,y,c+min(x.drop/9,.6),k=x.k)
         if r.random()<bush:
             for _ in range(3):y=At(g,s+r.uniform(-.03,.03),sd*(g.ED[sd][i]+r.uniform(max(1.,lo-1),hi)));g.prop('shrub',y.p,y.ground()-.1,r.uniform(0,6.3),r.uniform(1.3,2.6),k=y.k)
 def gantry(g,a,o0,o1,sign=None):   # light blue posts, lattice beam; most of them carry no boards any more
@@ -75,23 +79,25 @@ def gantry(g,a,o0,o1,sign=None):   # light blue posts, lattice beam; most of the
         b((U[-1],v,6.55),(U[-1],v,7.85),.06)
     for p in U:b((p,-.45,6.55),(p,.45,6.55),.05);b((p,-.45,7.85),(p,.45,7.85),.05)
     if sign:g.face(x.i,(o0+o1)/2,z+6.35,w+.6,(w+.6)*200/1800,sign,-1,-.56);g.boxm(m(),pt(0,-.50,7.1),(w+.6,.06,(w+.6)/9),x.yaw,(.34,.36,.36))
-    else:g.boxm(m(),pt(0,.0,7.2),(w,.05,1.2),x.yaw,(.36,.37,.35))
 # ---------- the U-turn
+def track(g):   # its path and height; the joints with both carriageways are made like those of the ramps at Jalukbari, see merge() and gore() there
+    def along(X,step,sm):l=shapely.LineString(X);X=shapely.get_coordinates(shapely.line_interpolate_point(l,np.linspace(0,l.length,max(8,int(l.length/step)))));P=g.Path(np.c_[g.g1(X[:,0],sm),g.g1(X[:,1],sm)]);P.sec=np.minimum(g.KT.query(P.X)[1]//g.CH,g.NS-1);return P
+    X=g.P_['loop'];P=along(X,3.,2);i,off,_=g.lat(P.X)
+    if off[0]>0:P=along(X[::-1],3.,2);i,off,_=g.lat(P.X)
+    w=P.w=3.5;n=P.n;e=np.where(off>0,g.ED[1][i],g.ED[-1][i])+w+.2;out=np.flatnonzero(np.abs(off)>e);a,b=out[0],out[-1];gz=np.maximum(g.samp(g.ter,*(P.X+P.L*w).T),g.samp(g.ter,*(P.X-P.L*w).T));gz=g.g1(np.maximum(gz,g.samp(g.ter,*P.X.T))+.10,3)
+    sm=lambda t:(lambda t:t*t*(3-2*t))(np.clip(t,0,1));D=np.where(off>0,g.dz[1][i],g.dz[-1][i])-.03;ka=1-sm((P.s-P.s[a])/80);kb=1-sm((P.s[b]-P.s)/85);mid=P.s<(P.s[a]+P.s[b])/2;k=np.where(mid,ka,kb);z=np.maximum(g.g1(gz*(1-k)+D*k,2),gz);q=np.arange(n);P.on=(q<=a)|(q>=b);P.z=np.where(P.on,D,z);P.v=P.z-gz;P.gz=gz;P.K=cKDTree(P.X);P.a,P.b,P.e,P.mid,P.off=a,b,e,mid,off;P.half={-1:mid,1:~mid}
+    if g.PART==0:print('U-turn loop %.0f m, leaves at station %.2f, joins at %.2f, highest above the ground %.1f'%(P.s[-1],g.sta[i[a]],g.sta[i[b]],P.v.max()))
+    return P
 def loop(g):
-    X=g.P_['loop'];P=g.along(X,3.,2);i,off,_=g.lat(P.X)
-    if off[0]>0:P=g.along(X[::-1],3.,2);i,off,_=g.lat(P.X)
-    w=3.5;n=P.n;e=np.where(off>0,g.ED[1][i],g.ED[-1][i])+w+.2;out=np.flatnonzero(np.abs(off)>e);a,b=out[0],out[-1];gz=np.maximum(g.samp(g.ter,*(P.X+P.L*w).T),g.samp(g.ter,*(P.X-P.L*w).T));gz=g.g1(np.maximum(gz,g.samp(g.ter,*P.X.T))+.10,3)
-    sm=lambda t:(lambda t:t*t*(3-2*t))(np.clip(t,0,1));D=np.where(off>0,g.dz[1][i],g.dz[-1][i])-.03;ka=1-sm((P.s-P.s[a])/80);kb=1-sm((P.s[b]-P.s)/85);mid=P.s<(P.s[a]+P.s[b])/2;k=np.where(mid,ka,kb);z=np.maximum(g.g1(gz*(1-k)+D*k,2),gz);z=np.where((np.arange(n)<=a)|(np.arange(n)>=b),D,z);v=z-gz
-    vis=(np.abs(off)>e-2*w-1.2)|((np.arange(n)>a+4)&(np.arange(n)<b-4));g.rib(P,'rplp','side',w,z,-w,z,vis,(0,1),12.,step=1);one=np.ones(n)
-    if g.PART==0:print('U-turn loop %.0f m, leaves at station %.2f, joins at %.2f, highest above the ground %.1f'%(P.s[-1],g.sta[i[a]],g.sta[i[b]],v.max()))
-    into=np.arange(n)>=a;upto=np.arange(n)<=b+1;soil=(.46,.46,.27)
+    import jalukbari as JB
+    P=g.JK['loop'];w,n,z,v,gz,a,b,e,off,mid=P.w,P.n,P.z,P.v,P.gz,P.a,P.b,P.e,P.off,P.mid;q=np.arange(n);M={sd:g.JK['merge']['loop%+d'%sd] for sd in(1,-1)}
+    vis=(np.abs(off)>e-2*w-1.2)|((q>a+4)&(q<b-4));vis=np.convolve(vis,np.ones(5),'same')>0;g.rib(P,'rplp','side',w,z,-w,z,vis,(0,1),12.,step=1);one=np.ones(n);into=q>=a-3;upto=q<=b+3;soil=(.46,.46,.27);gore=JB.gore;gore(g,P,'lp',M[-1],'steel');gore(g,P,'lp',M[1],'jersey')
     for sd in(1,-1):
-        inner=(off*sd<0)==(off>0)   # the side towards the highway
-        o0,o1=sd*(w+.1),sd*(w+1.1);f=sd*(w+1.1+1.6*np.maximum(v,0));hid=(np.abs(off)<e+6)&inner;m=(v>.12)&into&upto&~hid
-        for A,za,B,zb in((o0,z,o1,z+.02),(o1,z+.02,f,gz-.35)):g.rib(P,'vg','ground',*((B,zb,A,za) if sd>0 else (A,za,B,zb)),m,(0,1),4.,soil,1)
-        near=(P.s>P.s[b]-62)&~mid;gap=(P.s>P.s[b]-26)&(P.s<P.s[b]-19)
-        g.prof(P,'rpjw','jersey',sd*(w+.30)*one,z,g.JB,near&upto&(~inner|((np.arange(n)<b-2)&~gap&(P.s>P.s[b]-48))),step=1)
-        wb=((P.s<P.s[a]+75)&mid|(P.s>P.s[b]-130)&(P.s<=P.s[b]-60)&~mid)&(v>.35)&into&~inner;g.prof(P,'rpjw','steel',sd*(w+.55)*one,z,g.WB,wb,c=(.70,.70,.67),step=1)
+        ins=M[1].ins[sd]|M[-1].ins[sd];inner=(off*sd<0)==(off>0)   # the side towards the highway
+        o0,o1=sd*w,sd*(w+1.1);f=sd*(w+1.1+1.6*np.maximum(v,0));m=(v>.12)&into&upto&~ins
+        for A,za,B,zb in((o0,z-.01,o1,z+.02),(o1,z+.02,f,gz-.35)):g.rib(P,'vg','ground',*((B,zb,A,za) if sd>0 else (A,za,B,zb)),m,(0,1),4.,soil,1)
+        g.prof(P,'rpjw','jersey',sd*(w+.30)*one,z,g.JB,(P.s>P.s[b]-62)&~mid&upto&~ins,step=1)
+        wb=((P.s<P.s[a]+75)&mid|(P.s>P.s[b]-130)&(P.s<=P.s[b]-60)&~mid)&(v>.35)&into&~ins&(~inner|(P.s<P.s[a]+30));g.prof(P,'rpjw','steel',sd*(w+.55)*one,z,g.WB,wb,c=(.70,.70,.67),step=1)
     g.G_['LOOP']=shapely.LineString(P.X).buffer(5.2)
 # ---------- everything else, from the bridge towards Jalukbari
 def build(g,LM):

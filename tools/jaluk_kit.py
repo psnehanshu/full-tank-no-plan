@@ -54,6 +54,7 @@ class Kit:
     def jersey(s,e,a,b,o,pipe=True,c=(1,1,1)):q=s[e];s.g.prof(q.P,'rpj','jersey',q.c+q.dr*o,q.z,s.g.JB,q.rng(a,b),4.,c,1);pipe and s.pipe(e,a,b,o)
     def pipe(s,e,a,b,o,c=(.55,.48,.40)):   # the rail on top, with its orange reflectors
         q=s[e];x=q.c+q.dr*o;g=s.g;i,of,_=g.lat(q.P.X+q.P.L*np.reshape(x,(-1,1)));m=q.rng(a,b)&((np.abs(of)>g.pick(g.ED,i,of)+.15)|(np.abs(q.z-g.pick(g.dz,i,of))>2.))   # not across the highway where a ramp joins it
+        if hasattr(q.P,'ins'):m&=~q.P.ins[1 if o>0 else -1]
         g.prof(q.P,'fc','steel',x,q.z+1.18,g.TUBE,m,4.,c,1)
         for i,k in enumerate(q.walk(a,b,4.)):
             if np.interp(k,q.key,m*1.)<.99:continue
@@ -62,7 +63,8 @@ class Kit:
     def wbeam(s,e,a,b,o,c=(.66,.65,.62),bent=0.):
         q=s[e];x=q.c+q.dr*o
         if bent:x=x+bent*np.sin(q.P.s*.9)*np.sin(q.P.s*.23+1)
-        s.g.prof(q.P,'rpj','steel',x,q.z,s.g.WB,q.rng(a,b),4.,c,1);sg=1 if o>0 else -1
+        m=q.rng(a,b);m=m if q.v is None else m|(np.r_[False,m[:-1]]|np.r_[m[1:],False])&(q.v>.3)   # beside a drop it reaches to the next railing
+        s.g.prof(q.P,'rpj','steel',x,q.z,s.g.WB,m,4.,c,1);sg=1 if o>0 else -1
         for i,k in enumerate(q.walk(a,b,3.)):
             y=q.at(0,o+.10*sg,k=k);s.g.prop('wpost',y.p,y.z if abs(o)<q.w+1.3 else y.z-.05,y.yaw,k=y.k)
             if i%3==0:
@@ -176,13 +178,15 @@ class Kit:
     def green(s,x,o,f,z,w,h,mt,posts=(0,),c=(.40,.60,.72)):   # direction board
         s.board(x,o,f,z,w,h,mt,back=('plain',(.45,.47,.46)))
         for q in posts:s.box(x,o+q,f+.12,-.2,(.14,.14,z+h+.3),c,ob='lm')
-    def gantry(s,x,posts,lo,hi,signs,z=6.1,h=1.55,c=(.42,.63,.74)):   # box girder on round posts: green signs in front, bare lattice behind; lo, hi: where it starts and ends to the left
+    def gantry(s,x,posts,lo,hi,signs,z=6.1,h=1.55,c=(.42,.63,.74)):   # open box girder on round posts, green signs with a frame in front; lo, hi: where it starts and ends to the left
         for o in posts:s.LM.cone(s.g.get('lm',x.k,'plain'),x.p+x.l*o,[(.34,x.z-.3),(.34,x.z+.5),(.26,x.z+.6),(.26,x.z+z+h)],c,10)
-        w=hi-lo;m=(lo+hi)/2;s.box(x,m,0,z,(w,.7,.12),(.52,.54,.53));s.box(x,m,0,z+h,(w,.7,.12),(.52,.54,.53));s.box(x,m,.05,z+.1,(w,.06,h-.1),(.40,.42,.41))
-        for q in np.arange(lo+.2,hi,.85):s.box(x,q,.36,z,(.07,.07,h),(.60,.62,.61),ob='fc')
-        for v in(.45,.95):s.box(x,m,.36,z+v,(w,.05,.07),(.60,.62,.61),ob='fc')
-        s.box(x,m,-.36,z+.02,(w,.04,h+.06),(.05,.30,.20));n=len(signs)
-        for i,mt in enumerate(signs):u=hi-(i+.5)*w/n;s.board(x,u,-.40,z+.06,min(w/n-.5,h*3.4),h-.04,mt)
+        w=hi-lo;m=(lo+hi)/2;s.box(x,m,0,z,(w,.7,.12),(.52,.54,.53));s.box(x,m,0,z+h,(w,.7,.12),(.52,.54,.53));n=len(signs);B=min(w/n-.5,h*3.4);G=(.60,.62,.61);pt=lambda o,f,v:[*(x.p+x.l*o+x.t*f),x.z+v]
+        for f in(.33,-.31):   # lattice on both sides
+            Q=np.linspace(lo+.9,hi-.9,2*max(2,round((w-1.8)/3.2))+1)
+            for q in np.arange(lo+.2,hi,.85) if f>0 else Q:s.box(x,q,f,z,(.07,.07,h),G,ob='fc')
+            if f>0:[s.box(x,m,f,z+v,(w,.05,.07),G,ob='fc') for v in(.45,.95)]
+            else:[s.g.beam(s.g.get('fc',x.k,'plain'),pt(a,f,z+(.1,h-.05)[i%2]),pt(b,f,z+(h-.05,.1)[i%2]),.06,.06,G) for i,(a,b) in enumerate(zip(Q,Q[1:]))]
+        for i,mt in enumerate(signs):u=hi-(i+.5)*w/n;s.box(x,u,-.35,z-.02,(B+.16,.05,h+.12),(.80,.82,.80));s.board(x,u,-.40,z+.04,B,h,mt)
         for q in(lo+.45,hi-.45):s.box(x,q,-.38,z+.02,(.9,.06,h+.06),(.90,.55,.10),ob='fc')
     def mono(s,x,o,f,zb,w,h,mt,mt2=None,turn=0.,c=(.55,.58,.60)):   # hoarding on one thick post
         p=x.p+x.l*o+x.t*f;s.LM.cone(s.g.get('lm',x.k,'plain'),p,[(.32,x.z-.3),(.28,x.z+zb)],c,10)

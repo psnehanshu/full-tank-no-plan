@@ -280,16 +280,25 @@ def every(gap,mask,off,z,name,jit=0.,p=1.,flip=0.,start=0.,sc=None):
         if mask[i] and r[1]*.5+.5<p:prop(name,H.X[i]+H.T[i]*(q-H.s[i])+H.L[i]*(off[i]+r[2]*jit*.12),z[i],yawT[i]+flip+r[3]*jit*.05,1. if sc is None else sc[0]+(sc[1]-sc[0])*(r[4]*.5+.5),k=min(i//CH,NS-1))
 JB=[(.30,0),(.27,.10),(.15,.34),(.10,.88),(-.10,.88),(-.15,.34),(-.27,.10),(-.30,0)]
 KB=[(.16,-.02),(.15,.20),(-.15,.20),(-.16,-.02)];WB=[(.04,.86),(-.03,.80),(-.03,.72),(.04,.68),(-.03,.62),(-.03,.54),(.04,.48)];TUBE=[(.05,0),(0,.05),(-.05,0),(0,-.05),(.05,0)]
-openg=within(N.OPENINGS);OG={1:openg,-1:openg|within(N.OPEN_R)}
+BKD={};openg=within(N.OPENINGS);OG={1:openg,-1:openg|within(N.OPEN_R)}
+ex=lambda m:m|np.r_[False,m[:-1]]|np.r_[m[1:],False];near=~ex(ex(within(N.OWN))) if AT else np.ones(H.n,bool)   # near: where every joint between tarmac, railing, bank and median is closed (the flyovers of AT Road are built in at_scene.py); ex: one point further at both ends
 # ---------- carriageways.  vertex colour: red = standing water, green = clean dark flyover deck (not on the Saraighat bridges: they look like the rest of the road), blue = 1, less where the asphalt is new
 one=np.ones(H.n);wetin=g1(within([(144.6,146.3)]).astype(float),2);C3=lambda r,sd:np.c_[np.clip(r,0,1)*one,deck[sd],one];deck={sd:g1(((lift[sd]>.6)&~BANK[sd]&~SPAN[sd]).astype(float),4) for sd in(1,-1)}
 def edge(sd,E,out,R,sides=True):   # everything along one edge of a carriageway; out: +1 when outwards is to the left
     op=JK['gap'][sd]&(out==sd);hs=lambda w:has(R,w)&~op;o=lambda v:E+out*v;L,z=lift[sd],dz[sd];ow=hs('own');jb=hs('jersey')|(up[sd]&~BANK[sd]&~SPAN[sd]&~op&~ow);kb=hs('kerb')&~jb
+    wb=hs('wbeam');ok=np.any([m[1:]&m[:-1] for m in(jb,wb,ow,hs('cream'),hs('tall'),hs('rail'),hs('mesh'),hs('hoard'),hs('truss'))],0)   # where one kind of railing ends and the next begins beside a drop: no piece missing between them
+    for i in np.flatnonzero(~ok&(L[1:]>.6)&near[1:]&~ex(op)[1:]&(ok[np.minimum(np.arange(H.n-1)+1,H.n-2)]&ok[np.maximum(np.arange(H.n-1)-1,0)])):(jb if jb[i] or jb[i+1] else wb)[i:i+2]=1
     def rb(ob,mt,o1,z1,o2,z2,*k,**q):(rib(H,ob,mt,o1,z1,o2,z2,*k,**q) if out>0 else rib(H,ob,mt,o2,z2,o1,z1,*k,**q))      # outer point first
     def wall_(oo,zt,zb,mk,mt='wall',c=(.80,.79,.75)):rib(H,'hw',mt,*((oo,zb,oo,zt) if out>0 else (oo,zt,oo,zb)),mk,(0,1),3.,c)
     prof(H,'hw','jersey',o(.34),z,JB,jb);prof(H,'kb','kerb',o(.16),z,KB,kb)
-    u_=up[sd]&~SPAN[sd];bk=(BANK[sd]&~OG[sd]&~within(N.WALLED)&~within(N.MOUTH[sd])) if out==sd else BANK[sd]&~OG[sd];b0=np.where(hs('mesh'),3.2,1.5);rb('kb','slab',o(.66),z+.02,o(.6),z+.02,u_&~bk&~op&~ow);wall_(o(.66),z+np.where(op,-.3,.02),hz-.4,u_&~OG[sd]&~bk&~ow&~(within(N.MOUTH[sd])&(out==sd)));wall_(o(.66),z+np.where(op,-.3,.02),z-1.5,u_&OG[sd]&~ow)
-    soil=np.repeat(np.array([[.46,.46,.27]]),H.n,0)*(1+.10*g1(rng.normal(size=H.n),2)[:,None]);rb('vg','ground',o(b0+RUN*L),hz-.5,o(b0),z+.05,bk,(0,1),4.,(soil,soil));rb('vg','ground',o(b0),z+.05,o(.1),z,bk,(0,1),4.,(soil,soil))
+    u_=up[sd]&~SPAN[sd];bk=(BANK[sd]&~OG[sd]&~within(N.WALLED)&~within(N.MOUTH[sd])) if out==sd else BANK[sd]&~OG[sd];b0=np.where(hs('mesh'),3.2,1.5);mo=within(N.MOUTH[sd])&(out==sd);ex_=lambda m:np.where(near,ex(m)&~mo&~op,m);cp=u_&~bk&~op&~ow
+    rb('kb','slab',o(.66),z+.02,o(.6),z+.02,cp&~near);rb('hw','slab',o(.66),z+.02,o(-.06),z-.012,ex_(cp)&near,(0,.2),4.,(.74,.72,.67),1)      # near: the concrete of the deck reaches from the tarmac to its edge, below the barrier too
+    wall_(o(.66),z+np.where(op,-.3,.02),hz-.4,ex_(u_&~OG[sd]&~bk&~ow&~mo));wall_(o(.66),z+np.where(op,-.3,.02),z-1.5,ex_(u_&OG[sd]&~ow));bk=ex_(bk)&(BANK[sd]|near);BKD[sd]=(bk,b0) if out==sd else BKD.get(sd);b1,z1=np.where(near,-.06,.1),z-np.where(near,.012,0)
+    for e in (i+(not bk[i]) for i in np.flatnonzero(bk[1:]!=bk[:-1]) if near[i] and not mo[i] and not ex(op)[i]):   # the open end of a bank: a wing wall down to the ground
+        if L[e]>.6:
+            m=get('hw',min(e//CH,NS-1),'slab');q=[[*(H.X[e]+H.L[e]*o(v)[e]),h] for v,h in((.3,hz[e]-.6),(b0[e]+RUN*L[e],hz[e]-.6),(b0[e],z[e]+.05),(.3,z[e]-.02))];uv=np.array([[0,0],[b0[e]+RUN*L[e],0],[b0[e],L[e]],[0,L[e]]])*.25
+            for F in([[0,1,2],[0,2,3]],[[2,1,0],[3,2,0]]):m.add(q,F,uv,(.62,.60,.55))
+    soil=np.repeat(np.array([[.46,.46,.27]]),H.n,0)*(1+.10*g1(rng.normal(size=H.n),2)[:,None]);nb=ex(ex(np.r_[False,np.diff(b0)!=0]));[rb('vg','ground',o(b0+RUN*L),hz-.5,o(b0),z+.05,m,(0,1),4.,(soil,soil),st) for m,st in((bk&~(nb&np.roll(nb,1)&np.roll(nb,-1)),2),(bk&nb,1))];rb('vg','ground',o(b0),z+.05,o(b1),z1,bk&~near,(0,1),4.,(soil,soil));rb('vg','ground',o(b0),z+.05,o(b1),z1,bk&near,(0,1),4.,(soil,soil),1)
     m=hs('panel');rb('fc','panel',o(.36),z+.84,o(.36),z+2.25,m,(0,1),4.)
     m=hs('pipe')|(jb&~AT&~op&up[sd]&~hs('panel')&~hs('brack')&~hs('rail')&~(sta>300)&~(sta<-60));prof(H,'fc','steel',o(.34),z+1.18,TUBE,m,c=(.62,.63,.62));every(4.,m,o(.34),z+.86,'stub')
     m=hs('rail');prof(H,'fc','steel',o(.40),z+1.06,TUBE,m,c=(.16,.17,.16));every(2.6,m,o(.40),z+.80,'stub')
@@ -299,7 +308,7 @@ def edge(sd,E,out,R,sides=True):   # everything along one edge of a carriageway;
     m=hs('tall')
     for h in np.linspace(.35,2.15,7):x=.95 if h<1.85 else .95-(h-1.85)*.9;prof(H,'fc','steel',o(x),z+h,[(.012,-.03),(.012,.03),(-.012,.03),(-.012,-.03)],m,c=(.17,.17,.16) if h>1.8 else (.52,.50,.45))
     for q,nm in((0,'tpostb'),(2.4,'tpostw')):every(4.8,m,o(.95),z,nm,flip=0. if out>0 else math.pi,start=q)
-    m=hs('wbeam');prof(H,'hw','steel',o(.62),z,WB,m,c=(.74,.74,.72));every(3.,m,o(.70),z,'wpost')
+    m=wb;prof(H,'hw','steel',o(.62),z,WB,m,c=(.74,.74,.72));every(3.,m,o(.70),z,'wpost')
     m=hs('cream')
     for h in(.42,.74,1.06):prof(H,'hw','steel',o(.42),z+h,[(.045,-.05),(.045,.05),(-.045,.05),(-.045,-.05),(.045,-.05)],m,c=(.84,.81,.71))
     keep(2.1,m,o(.42),z,'cpost')
@@ -309,9 +318,10 @@ def edge(sd,E,out,R,sides=True):   # everything along one edge of a carriageway;
     keep(2.5,m,o(2.14),z,'gpost',flip=0. if out>0 else math.pi)
     m=hs('hoard');rb('fc','tin',o(.75),z,o(.72),z+2.3,m,(0,1),2.4,(.22,.42,.80));return jb,kb,rb
 PAV=(('road',13,99,13.5),('road3',11.8,13,12.6),('road2',8.3,11.8,10.),('roadt',0,8.3,7.6));grow=lambda m:m|np.r_[False,m[:-1]]
+shm=lambda m,w:np.where(near,ex(w>.004),grow(w>.12))&m
 for sd in(1,-1):
     E=sd*(ED[sd]-SH[sd]);wet=g1(within(N.WATER if sd>0 else N.WATER_R).astype(float),2);A,B_=(sd*ED[sd],E) if sd>0 else (E,sd*ED[sd])
-    rib(H,'hw','side',A,dz[sd]-.004,B_,dz[sd]-.004,grow(SH[sd]>.12)&(sta>-48.3),(.03,.44) if sd>0 else (.44,.03),12.,step=1);rib(H,'hw','path',A,dz[sd]-.006,B_,dz[sd]-.006,grow(SH[sd]>.12)&(sta<=-48.2),(0,1),4.,(.92,.95,1.),step=1)   # sand and dust north of the river
+    rib(H,'hw','side',A,dz[sd]-.004,B_,dz[sd]-.004,shm(sta>-48.3,SH[sd]),(.03,.44) if sd>0 else (.44,.03),12.,step=1);rib(H,'hw','path',A,dz[sd]-.006,B_,dz[sd]-.006,shm(sta<=-48.2,SH[sd]),(0,1),4.,(.92,.95,1.),step=1)   # sand and dust north of the river
     bare=within(N.SIDE_) if AT else np.zeros(H.n,bool)
     if AT:a_=(sd*mi[sd],E);u_=(.5,.985);rib(H,'hw','side',*(v for k in((1,0) if sd>0 else (0,1)) for v in(a_[k],dz[sd])),grow(bare),(u_[1],u_[0]) if sd>0 else u_,12.,step=1)   # narrow streets: one surface from side to side, a worn line in the middle
     for mt,lo,hi,rw in PAV:
@@ -322,21 +332,28 @@ for sd in(1,-1):
     # verge, service road and its outer edge
     dst=np.where((sta<-46)[:,None],np.array([[.92,.95,1.]]),np.array([[.92,.84,.72]]));si,so=S-sd*(SW+.25),S+sd*(SW+.25);gnd=hz-.03;flat=~BANK[sd]&~SPAN[sd];vz=np.where(kb,hz+.15,hz-.02);vi=np.where(kb,E+sd*.30,E+sd*.6);dt=has(R,'dirt')|has(R,'wbeam')&~kb&flat;wk=has(R,'walk')|has(R,'own')&AT
     ap_=~(kb|jb|dt|wk)&~up[sd]&flat;ag_=ap_|np.r_[ap_[1:],False]|np.r_[False,ap_[:-1]];UG=(openg|(within([(379.6,382.3)])))&svL&svR;dry=np.array([.47,.49,.31]);mix_=np.where(((sta>185)&kb)[:,None],np.array([.40,.53,.27]),dry)*(1+.10*rng.normal(size=(H.n,1)));mix_=g1(mix_,2,axis=0)
-    vend=np.where(sv,si,E+sd*8.);rb('vg','ground',vend,vz-.02,vi,vz,~ap_&~dt&flat&~UG&~wk,(0,1),4.,(mix_,mix_));rb('vg','path',vend,gnd+.02,E,dz[sd]-.01,dt,(0,1),4.,(dst,dst))
+    vend=np.where(sv,si,E+sd*8.);vg_=~ap_&~dt&flat&~UG&~wk;miss=~np.any([m[1:]&m[:-1] for m in(vg_,dt,ag_,wk,UG,~flat)],0)&near[1:];vg_|=np.r_[miss,False]|np.r_[False,miss];rb('vg','ground',vend,vz-.02,vi,vz,vg_,(0,1),4.,(mix_,mix_));rb('vg','path',vend,gnd+.02,E,dz[sd]-.01,dt,(0,1),4.,(dst,dst))
     rb('sv','side',vend,gnd+.02,E,dz[sd],ag_,(.1,.9),12.)                       # paved mouth where the kerb is broken
     prof(H,'kb','kerb',S-sd*(SW+.12),hz-.02,[(.12,-.04),(.12,.17),(-.12,.17),(-.12,-.04)],sv&kb);rb('sv','side',so,gnd,si,gnd,sv,(0,1),12.)
     rb('sv','path',S+sd*(SW+3.6),gnd-.10,so,gnd+.02,sv,(0,1),4.,(.86,.80,.70));rb('sv','path',S+sd*(SW+6.5),gnd-.55,S+sd*(SW+3.6),gnd-.10,sv,(0,1),4.,(.86,.80,.70))
 # open spans over cross roads: underside, abutments, piers
 free=has(N.MID,'open')
+def across(i,d1,d2,t_,th,c):   # wall across the median at point i, its top in line with both carriageways (+t_), down to d1 on the left and d2 on the right
+    i=int(i);y=H.T[i]*th/2;A,B_=H.X[i]+H.L[i]*(mi[1][i]-.02),H.X[i]+H.L[i]*(.02-mi[-1][i]);w=float(mi[1][i]+mi[-1][i]);zz=((d1,d2),(dz[1][i]+t_,dz[-1][i]+t_));v=[[*(p+q*y),z[j]] for z in zz for p,q,j in((A,-1,0),(B_,-1,1),(B_,1,1),(A,1,0))];h=dz[1][i]+t_-d1;m=get('hw',min(i//CH,NS-1),'slab')
+    for F in([0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7],[4,5,6,7],[3,2,1,0]):m.add([v[j] for j in F],[[0,1,2],[0,2,3]],np.array([[0,0],[w,0],[w,h],[0,h]])*.4,c)
 for sd in(1,-1):
-    a=np.where(free,mi[sd]-.6,0.);b=ED[sd]+.6;mk=up[sd]&OG[sd]&~SPAN[sd]&~(within(N.OWN) if AT else False);x,y=(a,b) if sd>0 else (-b,-a);rib(H,'hw','slab',x,dz[sd]-1.5,y,dz[sd]-1.5,mk,(0,3),4.,(.55,.55,.53))
+    a=np.where(free,mi[sd]-.6,0.);b=ED[sd]+.6;mk=up[sd]&OG[sd]&~SPAN[sd]&~(within(N.OWN) if AT else False);mk=mk|ex(mk)&near&up[sd];x,y=(a,b) if sd>0 else (-b,-a);rib(H,'hw','slab',x,dz[sd]-1.5,y,dz[sd]-1.5,mk,(0,3),4.,(.55,.55,.53))
     for u,v in N.OPENINGS+(N.OPEN_R if sd<0 else []):
         i0,i1=np.searchsorted(sta,[u,v]);cw=lambda i:sd*(a[i]+b[i])/2
         for i in(i0,i1):   # abutment wall across the road
             if lift[sd][i]>1.2:
+                a0,mw=a[i],near[i] and not free[i]
+                if mw:   # the decks differ in height: the wall below the median follows its slope
+                    a[i]=mi[sd][i]-.3
+                    if sd>0:across(i,hz[i]-.5,hz[i]-.5,-.12,.8,(.74,.73,.69))
                 q=H.X[i]+H.L[i]*cw(i)
                 for hh,cc in((.4,(.50,.44,.37)),(1.1,(.62,.57,.50))):boxm(get('hw',i//CH,'slab'),[*(q-H.T[i]*(-.4 if i==i1 else .4)),hz[i]+hh/2-.05],(b[i]-a[i]+.04,.86-hh*.03,hh),yawT[i],cc)
-                boxm(get('hw',i//CH,'slab'),[*(q-H.T[i]*(-.4 if i==i1 else .4)),(hz[i]+dz[sd][i])/2-.3],(b[i]-a[i],.8,lift[sd][i]+.4),yawT[i],(.74,.73,.69))
+                boxm(get('hw',i//CH,'slab'),[*(q-H.T[i]*(-.4 if i==i1 else .4)),(hz[i]+dz[sd][i])/2-.3],(b[i]-a[i],.8,lift[sd][i]+.4),yawT[i],(.74,.73,.69));a[i]=a0
         if i1-i0<14 and not free[i0] or AT and within(N.OWN)[i0+2]:mids=[]
         else:mids=range(i0+5,i1-3,6)
         for i in mids:
@@ -356,6 +373,15 @@ for sd in(1,-1):
 
 soil=np.repeat(np.array([[.52,.44,.30]]),H.n,0)*(1+.08*rng.normal(size=(H.n,1)));grs=np.repeat(np.array([[.44,.47,.27]]),H.n,0)*(1+.08*rng.normal(size=(H.n,1)))
 rib(H,'vg','ground',a_-.3,dz[1]+.16,b_+.3,dz[-1]+.16,pl,(0,1),4.,(soil,soil));rib(H,'vg','ground',a_-sa,dz[1]+.16,b_+sb,dz[-1]+.16,vgm,(0,1),4.,(grs,grs));rib(H,'vg','path',a_-.3,dz[1]+.18,b_+.3,dz[-1]+.18,flat&wide,(0,1),4.,(.8,.78,.72));rib(H,'hw','slab',a_-.3,dz[1]+.16,b_+1.1,dz[-1]+.10,pit,(0,1),4.,(.66,.61,.52));rib(H,'hw','slab',b_+1.1,dz[-1]+.10,b_,dz[-1],pit,(0,1),4.,(.66,.61,.52))
+# where one kind of median ends and the next begins: a dusty piece between them, and a concrete end wall where the ground drops away between the decks
+cv=np.where(free,0,np.where(pl,1,np.where(vgm&soft,2,np.where(vgm,3,np.where(pit,4,5)))));hi=np.where(pl|vgm|(flat&wide),.13,np.where(pit,.07,0));dust=[np.where((sta<-46)[:,None],np.array([[.90,.93,.98]]),np.array([[.86,.82,.74]]))]*2
+for i in np.flatnonzero((cv[1:]!=cv[:-1])&near[1:]):
+    m=np.zeros(H.n,bool);m[i:i+2]=1;e=np.minimum(.3,(a_-b_)*.25)
+    for o1,z1,o2,z2 in((a_+.06,dz[1]-.01,a_-e,dz[1]+hi+.005),(a_-e,dz[1]+hi+.005,b_+e,dz[-1]+hi+.005),(b_+e,dz[-1]+hi+.005,b_-.06,dz[-1]-.01)):rib(H,'vg','path',o1,z1,o2,z2,m,(0,1),4.,(*dust,),1)
+    f=i if free[i] else i+1
+    if free[f] and lift[1][f]>3:
+        across(f,dz[1][f]-2.4,dz[-1][f]-2.4,.85 if OG[1][f] else .04,.32,(.78,.76,.71))
+m=near&~free;rib(H,'vg','path',a_+.06,dz[1]-.014,a_-.34,dz[1]-.014,m,(0,.1),4.,(*dust,),1);rib(H,'vg','path',b_+.34,dz[-1]-.014,b_-.06,dz[-1]-.014,m,(0,.1),4.,(*dust,),1)   # below the kerbs of the median: no slit where the tarmac is laid in shorter pieces
 mp=has(M_,'pipe');prof(H,'fc','steel',c0,zc+1.18,TUBE,mp,c=(.62,.63,.62));every(4.,mp,c0,zc+.86,'stub')
 for k,c in(('tan',(.50,.40,.29)),('brown',(.33,.24,.18)),('dark',(.13,.15,.13))):
     m=has(M_,k);rib(H,'fc','fence',c0,zc+.90,c0,zc+1.98,m,(0,1),2.4,c);prof(H,'fc','steel',c0,zc+1.98,[(.045,0),(.045,.06),(-.045,.06),(-.045,0)],m,c=c);every(2.4,m,c0,zc+.88,'fpost_'+k)

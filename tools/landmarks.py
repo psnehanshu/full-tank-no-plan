@@ -114,6 +114,7 @@ def saraighat(g):
     rail=lambda o,h:g.boxm
     for sg in(1,-1):   # raised kerb and guard rail between the road and the truss
         c=oc+sg*4.35;m=g.SPAN[1];g.prof(H,'hw','slab',oc+sg*4.4,g.dz[1],[(.55,-.02),(.52,.20),(-.52,.20),(-.60,-.02)],m,c=(.66,.64,.59))
+        g.rib(H,'hw','slab',oc+(5.72 if sg>0 else -4.9),g.dz[1]-.13,oc+(4.9 if sg>0 else -5.72),g.dz[1]-.13,m&(sta>TRUSS[0])&(sta<TRUSS[1]),(0,.2),4.,(.50,.48,.45))   # cover between kerb and footpath
         for h in(.46,.78,1.10):g.prof(H,'hw','steel',c,g.dz[1]+h,[(.045,-.055),(.045,.055),(-.045,.055),(-.045,-.055),(.045,-.055)],m,c=(.84,.81,.71))
         g.keep(2.46,m,c,g.dz[1]+.03,'cpost');g.keep(2.46,m&False,c,g.dz[1]+.16,'wpost')
     for s in js:   # piers on wells, and a joint across the road
@@ -122,6 +123,7 @@ def saraighat(g):
     for a,b in((SPAN_L[0],TRUSS[0]),(TRUSS[1],SPAN_L[1])):   # short shore spans on plate girders, and their abutments
         m=(sta>=a-.06)&(sta<=b+.06)&~((sta>TRUSS[0]+.06)&(sta<TRUSS[1]-.06))
         for o in(-3.4,0,3.4):g.prof(H,'tr','steel',oc+o,g.dz[1]-2.3,[(.22,0),(.05,.1),(.05,2.2),(-.05,2.2),(-.05,.1),(-.22,0)],m,c=(.46,.46,.45))
+        g.rib(H,'hw','slab',oc+5.26,g.dz[1]-.02,oc-5.26,g.dz[1]-.02,(sta>=a-.1)&(sta<=b+.1)&~((sta>TRUSS[0]+.1)&(sta<TRUSS[1]-.1)),(0,2.6),4.,(.66,.64,.59),1)   # deck from rail to rail, just below the tarmac
         g.rib(H,'tr','slab',oc-5.2,g.dz[1]-.3,oc+5.2,g.dz[1]-.3,m,(0,2),4.,(.4,.4,.38));e=a if a==SPAN_L[0] else b;i=int(np.searchsorted(sta,e));z=g.dz[1][i]
         for sg in(1,-1):
             for h in(.12,.36,.60):g.prof(H,'tr','steel',oc+sg*5.32,g.dz[1]+h,[(.075,0),(0,.075),(-.075,0),(0,-.075),(.075,0)],m,c=DUCT)
@@ -145,7 +147,7 @@ def saraighat(g):
     # the new bridge: a haunched concrete box girder on the same pier lines
     cn=-(g.mi[-1]+W[-1]/2);pr=np.r_[js[0]-4.4,js[0]-2.46,js,js[-1]+1.6];hs=np.interp(pr,sta,H.s);m=g.SPAN[-1];dist=np.min(np.abs(H.s[:,None]-hs[None]),1);dep=3.1+3.3*np.clip(1-dist/61.5,0,1)**1.8;w=W[-1]/2+.72;z=g.dz[-1];c1,c2=(.80,.79,.75),(.66,.66,.63)
     def r(o1,z1,o2,z2,c,mt='wall'):g.rib(H,'br',mt,cn+o1,z+z1,cn+o2,z+z2,m,(0,1),4.,c,1)
-    r(w,-.55,w,.03,c1);r(w,.03,w-.4,.03,c1);r(-w+.4,.03,-w,.03,c1);r(-w,.03,-w,-.55,c1);r(3.9,-1.0,w,-.55,c2);r(-w,-.55,-3.9,-1.0,c2);r(3.3,-dep,3.9,-1.0,c1);r(-3.9,-1.0,-3.3,-dep,c1);r(-3.3,-dep,3.3,-dep,(.5,.5,.48))
+    r(w,-.55,w,.03,c1);r(w,.03,w-.4,.03,c1);r(-w+.4,.03,-w,.03,c1);r(w-.4,.03,W[-1]/2-.06,-.012,c1);r(-W[-1]/2+.06,-.012,-w+.4,.03,c1);r(-w,.03,-w,-.55,c1);r(3.9,-1.0,w,-.55,c2);r(-w,-.55,-3.9,-1.0,c2);r(3.3,-dep,3.9,-1.0,c1);r(-3.9,-1.0,-3.3,-dep,c1);r(-3.3,-dep,3.3,-dep,(.5,.5,.48))
     CX=H.X+H.L*cn[:,None]
     for s in pr:
         i=int(np.searchsorted(sta,s));k=min(i//CH,g.NS-1);mm=g.get('br',k,'slab');lo=max(g.samp(g.ter,*CX[i])-1,bed-1);zt=z[i]-dep[i];wet=g.samp(g.river,*CX[i])>.4

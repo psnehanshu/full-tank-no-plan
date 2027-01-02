@@ -81,7 +81,8 @@ def plan(G,JN):
         q=np.array(sorted(q));z=g1(np.interp(P.s,q[:,0],q[:,1]),5. if k=='R08' else 3.);low=P.s<q[0,0] if R[0]!='deck' else P.s>q[-1,0];z=np.where(low,P.F+.05,z);z=np.where(P.on,hi-.05,z);t=np.clip(np.abs(np.arange(P.n)-(np.flatnonzero(P.on)[-1] if R[0]=='deck' else np.flatnonzero(P.on)[0]))/6,0,1);z=np.where(P.on,z,z*t+g1(z,2)*(1-t));P.z=np.where(P.on,z,np.maximum(z,P.F+.05));P.v=P.z-P.F-.05
         if G['PART']==0:print('ramp',k,'%.0f m'%P.s[-1],'highest %.1f'%P.v.max(),'steepest %.1f%%'%(100*np.abs(np.gradient(P.z,P.s)).max()),'at',np.round(P.X[np.abs(np.gradient(P.z,P.s)).argmax()]))
     gap={1:np.zeros(H.n,bool),-1:np.zeros(H.n,bool)}
-    for k in RAMPS+('R09','R16'):   # the barrier of the highway is open where a ramp crosses it
+    J['merge']={k:merge(G,J[k],k,gap) for k in RAMPS};import approach;L=J['loop']=approach.track(NSp(**G));J['merge']|={'loop%+d'%e:merge(G,L,'loop%+d'%e,gap,L.half[e]) for e in(1,-1)}
+    for k in('R09','R16'):   # the barrier of the highway is open where a ramp crosses it
         P=J[k];i,off,_=lat(P.X);f=np.linspace(0,P.n-1,P.n*8);o=np.interp(f,np.arange(P.n),off);a=np.interp(f,np.arange(P.n),sta[i]);ii=np.searchsorted(sta,a).clip(0,H.n-1);ed=pick(G['ED'],ii,o);lev=np.abs(np.interp(f,np.arange(P.n),P.z)-pick(G['dz'],ii,o))<.8;m=lev&(np.abs(o)>ed-P.w+.3)&(np.abs(o)<ed+P.w-.2)
         for v in np.unique(ii[m]):gap[int(np.sign(o[m].mean()))][max(0,v-1):v+2]=1
     J['gap']=gap;J['F']=lambda p:samp(ter,*np.atleast_2d(p).T)+.2
@@ -92,6 +93,56 @@ def plan(G,JN):
     for sd in(1,-1):JN.gap[sd]=JN.gap[sd]|at(sd)
     if G['PART']==0:print('highway barrier open',{sd:[tuple(np.round(sta[[a,b-1]],2)) for a,b in G['runs'](m)] for sd,m in gap.items()})
     return J
+# ---------- where a ramp leaves or joins the highway: one paved surface between the two, with one barrier round its outside
+GORE=1.7   # the wedge between both roads is paved until it is about twice as wide
+def blend(G,P,sd):   # between the highway (side sd) and the road P
+    H,lat,ED,dz=G['H'],G['lat'],G['ED'],G['dz']
+    def over(p):   # distance outside the tarmac of the highway and of the ramp, height between both
+        p=np.atleast_2d(p);j,of,_=lat(p);x=np.clip(j+((p-H.X[j])*H.T[j]).sum(1)/np.gradient(H.s)[j],0,H.n-1.001);at=lambda v,x:np.interp(x,np.arange(len(v)),v);m=P.K.query(p)[1];y=np.clip(m+((p-P.X[m])*P.T[m]).sum(1)/np.gradient(P.s)[m],0,P.n-1.001)
+        dh=np.maximum(0,sd*of-at(ED[sd],x));dr=np.maximum(0,np.abs(((p-P.X[m])*P.L[m]).sum(1))-P.w);zh,zr=at(dz[sd],x),at(P.z,y);return dh,dr,np.where(dh+dr<1e-3,zh,(zh*dr+zr*dh)/np.maximum(dh+dr,1e-3)),x,y
+    return over
+def merge(G,P,k,gap,part=True):   # part: which end of a road that meets the highway twice
+    H,lat,pick,ED,dz=G['H'],G['lat'],G['pick'],G['ED'],G['dz'];i,off,_=lat(P.X);on=P.on&part;sd=1 if np.median(off[on])>0 else -1;ed=pick(ED,i,off);near=((np.abs(off)-P.w-ed<6.5)&(np.abs(P.z-pick(dz,i,off))<1.3)|on)&part
+    a=b=int(np.flatnonzero(on).mean())
+    while a>0 and near[a-1]:a-=1
+    while b<P.n-1 and near[b+1]:b+=1
+    I=np.arange(max(0,i[a:b+1].min()-8),min(H.n-1,i[a:b+1].max()+9));R=np.arange(a,b+1);side=lambda X,L,o:X+L*np.reshape(o,(-1,1));poly=lambda u,v:shapely.Polygon(np.r_[u,v[::-1]]).buffer(0)
+    hw=lambda e:poly(H.X[I],side(H.X[I],H.L[I],sd*(ED[sd][I]+e)));rp=lambda e:poly(side(P.X[R],P.L[R],np.full(len(R),P.w+e)),side(P.X[R],P.L[R],np.full(len(R),-P.w-e)))
+    U=shapely.union_all([hw(.66),rp(.62)]).buffer(GORE,quad_segs=12).buffer(-GORE,quad_segs=12);deep=lambda X:np.where(shapely.contains_xy(U,*X.T),shapely.distance(shapely.points(X),U.boundary),0)
+    q=deep(side(H.X[I],H.L[I],sd*(ED[sd][I]+.34)))>.45;q[:3]=q[-3:]=0;gap[sd][I]|=q;ins={}
+    for e in(1,-1):ins[e]=np.zeros(P.n,bool);ins[e][R]=deep(side(P.X[R],P.L[R],np.full(len(R),e*(P.w+.3))))>.45;ins[e]|=on&(np.abs(off)<ed)
+    over=blend(G,P,sd)
+    lip=[poly(side(H.X[c],H.L[c],sd*ED[sd][c]),side(H.X[c],H.L[c],sd*(ED[sd][c]+.66))) for c in(I[u:v] for u,v in G['runs'](~gap[sd][I])) if len(c)>1]
+    if G['PART']==0:w=over(H.X[I]+H.L[I]*(sd*(ED[sd][I]+.3))[:,None]);print('merge',k,'highway open',np.round(G['sta'][I[q][[0,-1]]],2),'widest step between both %.2f m'%np.abs(w[2]-dz[sd][I])[q].max())
+    return NSp(sd=sd,U=U,top=U.difference(shapely.union_all([hw(0),rp(0)]+lip)),ins=ins,over=over,R=R,zone=np.isin(np.arange(P.n),R),hop=~gap[sd])
+def gore(g,P,k,M,bank=None):   # bank: earth slopes down to the ground instead of the side of a deck; with a concrete barrier or a steel rail
+    F=lambda p:g.samp(g.ter,*np.atleast_2d(p).T)+.2
+    for p in getattr(M.top,'geoms',[M.top]):   # the surface, and its underside where it is high up
+        if p.geom_type!='Polygon' or p.area<.02:continue
+        t=[shapely.get_coordinates(shapely.geometry.polygon.orient(z))[:3] for z in shapely.constrained_delaunay_triangles(shapely.segmentize(p,2.)).geoms]
+        for v in t:
+            kk=min(int(g.KT.query(v.mean(0))[1])//g.CH,g.NS-1)
+            if not g.mine(kk):continue
+            dh,dr,z,*_=M.over(v);z=z-.004;g.get('rp'+k,kk,'side').add(np.c_[v,z],[[0,1,2]],np.c_[.14+.06*np.minimum(dh,dr),v[:,1]/12])
+            if bank is None and z.mean()-F(v).mean()>2.2:g.get('rp'+k,kk,'slab').add(np.c_[v,z-1.5],[[0,2,1]],v/4,(.5,.5,.48))
+    B=M.U.buffer(-.32,quad_segs=12);B=max(getattr(B,'geoms',[B]),key=lambda a:a.area);B=shapely.geometry.polygon.orient(B).exterior;n=int(B.length);X=shapely.get_coordinates(shapely.line_interpolate_point(B,np.arange(n)*B.length/n))
+    dh,dr,z,x,y=M.over(X);H=g.H;ok=(dh>.12)&(dr>.12);i,j=np.floor(x).astype(int),np.floor(y).astype(int);have=(np.abs(dh-.34)<.2)&M.hop[i]&M.hop[i+1]
+    for e in(1,-1):have|=(np.abs(dr-.3)<.2)&(((X-P.X[j])*P.L[j]).sum(1)*e>0)&~M.ins[e][j]&~M.ins[e][np.minimum(j+1,P.n-1)]
+    m=ok&~have;r=int(np.flatnonzero(~m)[0]);m=np.roll(m,-r);X,z,ok=(np.roll(a,-r,0) for a in(X,z,ok))   # start where nothing is missing
+    for a,b in g.runs(m):
+        if b-a<2:continue
+        a,b=max(0,a-1),min(n,b+1);Q=g.Path(np.c_[g.g1(X[a:b,0],.8),g.g1(X[a:b,1],.8)]);Q.X[[0,-1]]=X[[a,b-1]];Q.sec=np.minimum(g.KT.query(Q.X)[1]//g.CH,g.NS-1);h=z[a:b];o=np.zeros(Q.n)
+        if bank:
+            v=np.maximum(h-F(Q.X)+.25,0);e=-1.15-1.6*v;c=(.46,.46,.27);g.rib(Q,'vg','ground',o-.28,h-.01,o-1.15,h+.03,None,(0,1),4.,c,1);g.rib(Q,'vg','ground',o-1.15,h+.03,e,F(Q.X+Q.L*e[:,None])-.55,None,(0,1),4.,c,1)
+            for t in shapely.constrained_delaunay_triangles(shapely.segmentize(max(getattr(q:=shapely.LineString(Q.X).buffer(3.).difference(M.U.buffer(-.03)),'geoms',[q]),key=lambda p:p.area),1.)).geoms:   # soil inside the tip, where the two slopes meet
+                w=shapely.get_coordinates(shapely.geometry.polygon.orient(t))[:3];kk=min(int(g.KT.query(w.mean(0))[1])//g.CH,g.NS-1);g.get('vg',kk,'ground').add(np.c_[w,M.over(w)[2]-.03-.62*np.maximum(0,shapely.distance(shapely.points(w),M.U)-.8)],[[0,1,2]],w/4,c)
+            if bank=='jersey':g.prof(Q,'rpjw','jersey',o,h,g.JB,step=1)
+            else:
+                g.prof(Q,'rpjw','steel',o-.3,h,g.WB,c=(.70,.70,.67),step=1)
+                for c in range(0,Q.n,3):g.prop('wpost',Q.X[c]-Q.L[c]*.38,h[c],math.atan2(Q.T[c][1],Q.T[c][0])-math.pi/2,k=Q.sec[c])
+            continue
+        g.prof(Q,'rp'+k,'jersey',o,h,g.JB,step=1);g.prof(Q,'fc','steel',o,h+1.18,g.TUBE,None,4.,(.58,.54,.48),1);g.rib(Q,'rp'+k,'slab',o-.34,h-1.55,o-.34,h+.03,None,(0,1),3.,(.84,.82,.75),step=1)
+        for c in range(1,Q.n-1,4):g.prop('stub',Q.X[c],h[c]+.86,math.atan2(Q.T[c][1],Q.T[c][0])-math.pi/2,k=Q.sec[c])
 def rail_(G,J):   # where the two railway tracks cross the trunk road: middle, level of the rails, how long the underpass is
     R6,R7=J['R06'],J['R07'];l=shapely.LineString(R6.X);Q=[(X,l.intersection(shapely.LineString(X))) for X in G['P_']['tracks']];Q=[(X,np.array(q.coords[0])) for X,q in Q if q.geom_type=='Point' and abs(q.x+4985)<40]
     c6=np.mean([q for _,q in Q],0);i=int(R6.K.query(c6)[1]);t,n=R6.T[i],R6.L[i];j=int(R7.K.query(c6)[1]);o7=float((R7.X[j]-c6)@n);C=c6+n*o7*.5-n*o7*.5;c7=np.mean([np.array(shapely.LineString(R7.X).intersection(shapely.LineString(X)).coords[0]) for X,_ in Q],0);sh=float((c7-c6)@t)/2;C=C+t*sh;z=float(R6.F[i])
@@ -128,18 +179,22 @@ def rim(g,pg,mt,w,h,u=(0,.15),c=(1,1,1),ob='rpg'):   # dusty edge just inside a 
                 if not g.mine(k):continue
                 v=[[*q[i],za[i]],[*q[j],za[j]],[*e[j],zb[j]],[*e[i],zb[i]]];f=[[0,1,2],[0,2,3]] if (q[j]-q[i])[0]*(e[i]-q[i])[1]-(q[j]-q[i])[1]*(e[i]-q[i])[0]>0 else [[0,2,1],[0,3,2]];g.get(ob,k,mt).add(v,f,[[u[0],s[i]/12],[u[0],s[i+1]/12],[u[1],s[i+1]/12],[u[1],s[i]/12]],c)
 def carry(g,P,k,BR,side,jer):   # a ramp: asphalt, and what holds it up.  BR: the stretches on piers; side: wall, grass bank or stone-pitched bank; jer: where it has a concrete barrier
-    z,w=P.z,P.w;up=P.v>.3;br=up&BR;o=w+.62;P.bank={};I,off,_=g.lat(P.X)
-    g.rib(P,'rp'+k,'side',w,z,-w,z,P.v>.02,(.10,.90),12.,step=1)
+    z,w=P.z,P.w;up=P.v>.3;br=up&BR;o=w+.62;P.bank={};I,off,_=g.lat(P.X);M=g.J['merge'][k[:3]];gore(g,P,k,M)
+    low=lambda e:(lambda t:np.where(M.zone&(t[0]+t[1]<1e-3),np.minimum(z,t[2]-.03),z))(M.over(P.X+P.L*e*w));g.rib(P,'rp'+k,'side',w,low(1),-w,low(-1),P.v>.02,(.10,.90),12.,step=1)   # under the highway where both overlap
     for sd in(1,-1):
-        i,of,_=g.lat(P.X+P.L*sd*(w+.3));ins=(np.abs(of)<g.pick(g.ED,i,of)+.7)&(np.abs(z-g.pick(g.dz,i,of))<2.5);rb=lambda ob,mt,o1,z1,o2,z2,*a,**q:g.rib(P,ob,mt,o1,z1,o2,z2,*a,**q) if sd>0 else g.rib(P,ob,mt,o2,z2,o1,z1,*a,**q)
+        ins=M.ins[sd];jer[sd]=jer[sd]|M.zone;rb=lambda ob,mt,o1,z1,o2,z2,*a,**q:g.rib(P,ob,mt,o1,z1,o2,z2,*a,**q) if sd>0 else g.rib(P,ob,mt,o2,z2,o1,z1,*a,**q)
         g.prof(P,'rp'+k,'jersey',sd*(w+.3)*np.ones(P.n),z,g.JB,jer[sd]&~ins,step=1);out=up&~ins;rb('rp'+k,'slab',sd*o,z-1.55,sd*o,z+.02,br&~ins,(0,1),3.,(.84,.82,.75),step=1)
         wl=np.zeros(P.n,bool)
         for knd,m in side[sd].items():
-            m=m&out&~BR
+            m=m&out;q=m&~BR;m&=q|np.r_[False,q[:-1]]|np.r_[q[1:],False]   # up to the end wall of the bridge
             if knd=='wall':wl|=m;continue
             lim=room(g,P,k,sd,o);sl=4. if knd=='pitch' else 1.5;run=np.clip(np.minimum(P.v*sl+.3,lim-(1.6 if knd=='pitch' else .3)),.2,None);run=g.g1(run,2);toe=o+run;zt=g.J['F'](P.X+P.L*(sd*toe)[:,None])-.35;one=np.ones((P.n,1));r=np.random.default_rng(7)
             c=np.array([.60,.55,.45])*one*(1+.10*r.normal(size=(P.n,1))) if knd=='pitch' else np.array([.33,.40,.19])*one*(1+.12*g.g1(r.normal(size=P.n),2)[:,None]);rb('rp'+k,'wash' if knd=='pitch' else 'ground',sd*toe,zt,sd*o,z+.02,m,(0,1),4.,(c*.9,c),step=1);P.bank[sd]=(o,z,toe,zt+.35,m)
-        rb('rp'+k,'slab',sd*o,P.F-.5,sd*o,z+.02,wl,(0,1),3.,(.86,.84,.77),step=1);rb('rp'+k,'slab',sd*(o+.02),z+.02,sd*(w+.0),z+.01,out&~jer[sd],(0,1),4.,(.62,.56,.46),step=1);P.ins=getattr(P,'ins',{});P.ins[sd]=ins
+            for q in(j for a,b in g.runs(m) for j in(a,b-1)):   # the open end of a bank: a wing wall
+                if P.v[q]>.5:
+                    V=[[*(P.X[q]+P.L[q]*sd*u),h] for u,h in((o-.5,P.F[q]-.6),(toe[q]+.25,zt[q]-.2),(toe[q]+.25,zt[q]+.5),(o+.3,z[q]+.08),(o-.5,z[q]+.01))];uv=np.array([[0,0],[toe[q]-o,0],[toe[q]-o,.5],[.8,P.v[q]],[0,P.v[q]]])*.25
+                    for F in([[0,1,2],[0,2,3],[0,3,4]],[[2,1,0],[3,2,0],[4,3,0]]):g.get('rp'+k,P.sec[q],'slab').add(V,F,uv,(.66,.62,.54))
+        rb('rp'+k,'slab',sd*o,P.F-.5,sd*o,z+.02,wl,(0,1),3.,(.86,.84,.77),step=1);rb('rp'+k,'slab',sd*(o+.02),z+.02,sd*(w-.04),z-.008,(out|np.r_[False,out[:-1]]|np.r_[out[1:],False])&~ins&(P.v>.02),(0,1),4.,(.62,.56,.46),step=1);P.ins=getattr(P,'ins',{});P.ins[sd]=ins
     g.rib(P,'rp'+k,'slab',-o,z-1.5,o,z-1.5,br,(0,2),4.,(.5,.5,.48),step=1);last=-99;e=np.flatnonzero(np.diff(br.astype(int)))
     for q in e:   # end walls of the bridge parts
         q=q+1;y=math.atan2(P.T[q][1],P.T[q][0])-math.pi/2;i,of=I[q],off[q]

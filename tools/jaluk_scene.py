@@ -98,7 +98,7 @@ def iron(g,K,Q):   # black fence with gold squares down the middle of the median
 def deck(g,K):
     H,sta,dz,hz,ED=g.H,g.sta,g.dz,g.hz,g.ED;gap=g.J['gap']
     def skin(e,a,b,deep,c,mt='wash',o=.70):   # outside of the parapet and what is below it: 'wall' down to the ground, or just the edge of the deck
-        q=K[e];sd=q.dr;m=q.rng(a,b);m=(m|np.r_[False,m[:-1]])&~gap[sd];z1=dz[sd]+.93;z0=hz-.45 if deep=='wall' else dz[sd]-deep;K.sheet(e,a,b,o,z0,z1,1,mt,c,'rpd',3.,m);x,y=q.c+sd*.43,q.c+sd*o;za=dz[sd]+.90,z1
+        q=K[e];sd=q.dr;m=q.rng(a,b);m=(m|np.r_[False,m[:-1]])&~gap[sd];z1=dz[sd]+.93;z0=hz-.45 if deep=='wall' else dz[sd]-deep;K.sheet(e,a,b,o,z0,z1,0 if mt=='plain' else 1,mt,c,'rpd',3.,m);x,y=q.c+sd*.43,q.c+sd*o;za=dz[sd]+.90,z1
         g.rib(H,'rpd','slab',*((y,z1,x,za[0]) if sd>0 else (x,za[0],y,z1)),m,(0,1),4.,tuple(.9*np.array(c)),1);return K.wallmap(e,a,b,o,z0*np.ones(H.n),z1,1)
     C2=(.90,.84,.66)
     W=skin('HE',-1.,1.34,'wall',C2);spots(g,K,W,11);W=skin('HE',1.34,3.3,'wall',(.74,.66,.47));K.stones(W,(.93,.86,.64));band(g,K,'HE',1.34,3.3)
@@ -177,7 +177,7 @@ def board(g,K,x,w,h,zb,c,turn):   # large hoarding on a frame of pipes: an ad, o
     K.box(x,0,.12,zb,(w,.12,h),tuple(.6*np.array(c)));K.board(x,0,.05,zb,w,h,'plain',c);r=np.random.default_rng(int(w*h*10)+int(abs(x.p[0])))
     for i in range(7):
         a=r.uniform(-.44,.1)*w;l=r.uniform(.12,.4)*w;v=(.1+.12*i)*h;K.shape(x,0,-.0,zb,[(a,v),(min(a+l,w*.46),v),(min(a+l,w*.46),v+.07*h),(a,v+.07*h)],(.92,.92,.90) if i%3 else (.95,.78,.20),0,.02)
-# ---------- the railway: embankment (landmarks.py), underpass with four openings, a train
+# ---------- the railway: embankment (landmarks.py), underpass with four openings
 def rail(g,K):
     J=g.J['rail'];C,t,n,z0,top=J.C,J.t,J.n,J.z,J.top;k=int(g.KT.query(C)[1])//g.CH;yaw=math.atan2(t[1],t[0])-PI/2;x=NSp(p=C,l=n,t=t,z=z0,yaw=yaw,k=k);CON=(.68,.63,.54);o6,o7=J.o6,J.o7;e1,e2=o6+4.9,o7-4.9;mid=(o6+o7)/2;L=J.half*2;hs=4.75;B=lambda o,f,z,s,c,mt='slab',ob='lm':K.box(x,o,f,z,s,c,mt,ob)
     for o,w in((e1+.5,1.),(o6,.55),(mid,.9),(o7,.55),(e2-.5,1.)):B(o,0,-.5,(w,L,hs+.5),CON);B(o,0,-.5,(w+.03,L+.03,1.3),(.50,.44,.37))
@@ -196,10 +196,6 @@ def rail(g,K):
         y=NSp(p=x.p+t*e*(L/2+.3),l=n*-e,t=t*-e,z=z0,yaw=yaw+(PI if e>0 else 0),k=k);c=(mid-0.)*-e;K.board(y,c,0,hs+.15,e1-e2-2.,1.75,'plain',(.14,.13,.15),back=('plain',(.1,.1,.1)));r=np.random.default_rng(2)
         for i in range(6):K.shape(y,c,-.01,hs+.15,[(u,v) for u,v in((-7.2+i*2.5,.5),(-7.2+i*2.5+r.uniform(1.,2.),.5),(-7.2+i*2.5+r.uniform(1.,2.),1.15),(-7.2+i*2.5,1.15))],((.86,.84,.80),(.75,.30,.20),(.55,.50,.75))[i%3])
     K.jersey('13',13.75,14.1,2.5,False,(1,1,1));K.spot(K['13'].at(15.,1.),0,0,6,14,'dust',(.47,.43,.38),.063,ob='dkm')
-    P=J.P;s0=J.s0   # a red express train standing on the line
-    for c in range(7):
-        for a,b,z,w,h,col in((0,23.4,.95,3.05,2.5,(.72,.14,.13)),(.02,23.38,1.95,3.09,.75,(.10,.10,.12)),(0,23.4,3.3,2.7,.45,(.66,.66,.66)),(1,22,.35,2.5,.6,(.10,.10,.10)),(0,23.4,1.5,3.08,.14,(.80,.72,.66))):
-            u0=s0-80+c*24.2+a;A,B_=(np.array([np.interp(u,P.s,P.X[:,0]),np.interp(u,P.s,P.X[:,1]),np.interp(u,P.s,J.zr)]) for u in(u0,u0+b-a));g.beam(g.get('bb',int(g.KT.query(A[:2])[1])//g.CH,'plain'),A+[0,0,z+h/2],B_+[0,0,z+h/2],w,h,col)
     for s,n_,o in(('13',13.3,17.),('14',2.6,-26.)):   # empty frames with torn cloth on the slope
         y=K[s].at(n_,o)
         for u in(-5,-1.7,1.7,5):K.box(y,u,0,-.3,(.14,.14,9.3),(.42,.16,.13) if u in(-5,5) else (.5,.5,.48),ob='bb');K.box(y,u,2.,-.3,(.1,.1,6.),(.5,.5,.48),ob='bb')
@@ -325,7 +321,7 @@ def signs(g,K):
     K.sign('18',3.1,4.9,'sign_40');K.sign('08',12.,-5.,'sign_40');K.sign('08',11.6,7.9,'sign_40');K.sign('09',10.9,5.,'nopark');K.sign('09',14.,4.9,'nopark');K.sign('03',1.,7.3,'nopark');K.sign('07',2.2,11.,'nopark');K.sign('16',5.2,5.2,'nopark')
     K.sign('03',8.7,-4.7,'warn');K.sign('03',9.3,-4.7,'warn');K.sign('10',1.,-5.,'warn');K.sign('07',12.6,-5.,'warn')
     K.green(K['03'].at(1.7,-5.2),0,0,1.3,2.5,4.6,'sign_basistha',(-1.,1.));K.green(K['09'].at(2.,5.6),0,0,2.1,2.3,3.,'sign_airport',(0,));K.green(K['06'].at(1.9,8.),0,0,2.6,2.6,2.,'sign_jalukbari',(0,));K.green(K['06'].at(4.4,8.),-2.6,0,6.6,4.4,1.8,'sign_strip',(2.4,))
-    x=K['HW'].at(4.72,-.3);K.green(NSp(p=x.p,l=x.l,t=x.t,z=x.z,yaw=x.yaw,k=x.k),0,0,2.3,2.,2.6,'sign_saraighat',(0,));K.green(K['14'].at(6.,9.4),0,0,2.4,2.4,1.9,'sign_jaluk_s',(0,));K.green(K['14'].at(8.4,-5.6),0,0,2.6,2.2,2.6,'sign_airport',(0,))
+    x=K['HW'].at(4.5,.34);K.green(NSp(p=x.p,l=x.l,t=x.t,z=x.z+.6,yaw=x.yaw,k=x.k),0,0,1.7,2.,2.6,'sign_saraighat',(0,));K.green(K['14'].at(6.,9.4),0,0,2.4,2.4,1.9,'sign_jaluk_s',(0,));K.green(K['14'].at(8.4,-5.6),0,0,2.6,2.2,2.6,'sign_airport',(0,))
     nose(g,K)
     for s,a,b,o,gp in(('03',1.5,9.5,4.4,30.),('08',1.5,10.4,4.9,32.),('15',3.8,6.,-4.6,28.),('10',1.2,3.,-4.6,26.),('09',5.3,15.,4.7,34.),('05',1.5,6.9,4.9,34.)):
         for k in K[s].walk(a,b,gp):
