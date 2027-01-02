@@ -7,6 +7,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE; size = SIZE; vp = SubViewport.new(); vp.size = Vector2i(496, 132); vp.render_target_update_mode = SubViewport.UPDATE_DISABLED; vp.positional_shadow_atlas_size = 0; add_child(vp)
 	cam = Camera3D.new(); cam.cull_mask = 1 | 2 | 32 | 128; cam.near = .1; cam.far = 260; cam.fov = 19; vp.add_child(cam); cam.make_current(); cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var e: Environment = main.env.duplicate(); e.ssao_enabled = false; e.glow_enabled = false; e.adjustment_enabled = false; e.fog_enabled = true; e.fog_light_color = Color(.82, .85, .88); e.fog_mode = Environment.FOG_MODE_DEPTH; e.fog_density = .84; e.fog_depth_begin = 20.0; e.fog_depth_end = 4200.0; e.fog_depth_curve = .62; e.fog_sky_affect = 0.0; cam.environment = e
+	e.sky = e.sky.duplicate()   # see fx.gd
 	pic = TextureRect.new(); pic.texture = vp.get_texture(); pic.flip_h = true; pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; pic.mouse_filter = Control.MOUSE_FILTER_IGNORE; pic.position = Vector2(EDGE, EDGE) * .8; pic.size = SIZE - Vector2(EDGE, EDGE) * 1.6; add_child(pic)
 	var f := Panel.new(); f.mouse_filter = Control.MOUSE_FILTER_IGNORE; f.size = SIZE; var s := StyleBoxFlat.new(); s.draw_center = false; s.set_border_width_all(int(EDGE)); s.border_color = Color(.035, .035, .04); s.set_corner_radius_all(14); s.corner_detail = 8; f.add_theme_stylebox_override("panel", s); add_child(f)
 

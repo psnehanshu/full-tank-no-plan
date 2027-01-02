@@ -5,7 +5,7 @@ const PER_PACK := 10     # sections per download, see tools/pack.gd
 var live := {}           # section -> {"node", "todo": [Callable], "solid": bool}
 var want := []           # sections to keep, most urgent first
 var packs := {}; var web := OS.has_feature("web"); var tick := 0; var here := 0; var waiting := false; var span := [4, 3]   # sections kept ahead and behind
-var prof := false        # debug: ?prof in the address prints slow loading steps
+var slow := ""; var prof := false        # debug: ?prof in the address prints slow loading steps
 
 func _ready() -> void:
 	process_priority = -5; prof = "--prof" in OS.get_cmdline_user_args() or web and bool(JavaScriptBridge.eval("location.search=='?prof'")); aim(car.global_position); mount()
@@ -59,6 +59,7 @@ func _process(dt: float) -> void:
 		var e: Dictionary = live[k]
 		while not e.todo.is_empty():
 			var job: Callable = e.todo.pop_front(); var t1 := Time.get_ticks_usec(); job.call()
+			if Time.get_ticks_usec() - t1 > 20000: slow = "%s of section %d, %d ms" % [job.get_method(), k, (Time.get_ticks_usec() - t1) / 1000]
 			if prof: print("JOB ", k, " ", job.get_method(), " ", job.get_bound_arguments().slice(1), " ", (Time.get_ticks_usec() - t1) / 1000.0)
 			if Time.get_ticks_usec() - t0 > budget: return
 
@@ -110,4 +111,5 @@ func posts(n: Node3D, nm: String, b: PackedFloat32Array, w: int) -> void:   # la
 
 func multi(n: Node3D, nm: String, buf: PackedFloat32Array, c: int, vis: float, from := 0.0) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = main.mesh_of(nm); mm.instance_count = c; mm.buffer = buf
-	var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.visibility_range_end = vis; o.visibility_range_begin = from; n.add_child(o); return o
+	var o := MultiMeshInstance3D.new(); o.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF   # they never move, and otherwise their places are read back from the graphics chip, which makes the game wait for it
+	o.multimesh = mm; o.visibility_range_end = vis; o.visibility_range_begin = from; n.add_child(o); return o

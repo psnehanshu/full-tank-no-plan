@@ -29,6 +29,7 @@ func _ready() -> void:
 	vp = SubViewport.new(); vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS; vp.msaa_3d = Viewport.MSAA_DISABLED; add_child(vp)
 	rc = Camera3D.new(); rc.cull_mask = 1 | 32 | 64; rc.near = .1; rc.far = 700; vp.add_child(rc); rc.make_current()
 	var e: Environment = main.env.duplicate(); e.ssao_enabled = false; e.glow_enabled = false; e.adjustment_enabled = false; e.tonemap_mode = Environment.TONE_MAPPER_LINEAR; e.tonemap_exposure = 1.0; rc.environment = e
+	e.sky = e.sky.duplicate()   # a sky of its own: with one sky for views whose haze differs, Godot rebuilds its reflections all the time
 	for k in ROADS: main.mats[k].set_shader_parameter("refl", vp.get_texture())
 	dust = main.puff(Color(.50, .41, .30, .30), 36, 1.6, .4, 3.0); smoke = main.puff(Color(.82, .82, .82, .30), 36, 1.3, .3, 2.6)
 	for p in [dust, smoke]: p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX; p.emission_box_extents = Vector3(.75, .05, .15); p.direction = Vector3(0, .6, .7); p.initial_velocity_min = .6; p.initial_velocity_max = 2.2; p.gravity = Vector3(0, .35, 0); p.position = Vector3(0, .2, 1.3); car.add_child(p)
