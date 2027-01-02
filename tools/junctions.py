@@ -68,11 +68,11 @@ def ways(g,J,strip,side,Me,more):
         A,B=X+A_*hw[:,None],X-A_*hw[:,None];z0=hzz+.004+.006*(W['n']%4);za,zb=(g.samp(g.ter,*Y.T)+lift for Y in(A,B));za,zb=z0*up+za*(1-up),z0*up+zb*(1-up)
         k=int(np.minimum(i[len(i)//2]//g.CH,g.NS-1))
         if g.mine(k):strip(side.setdefault(k,{'side':Me(),'lane':Me()})['side' if w>5 else 'lane'],np.c_[A,za],np.c_[B,zb],0,1,q,12)
-        d=np.zeros(len(q))+(0 if inner else np.minimum(q if ends[0] else 1e9,q[-1]-q if ends[1] else 1e9));a,b=np.c_[A,za],np.c_[B,zb]   # the crossings, and the first metres of the roads that lead away, belong to the way one may drive
+        d=np.zeros(len(q))+(0 if inner else np.minimum(q if ends[0] else 1e9,q[-1]-q if ends[1] else 1e9));d=np.where(shapely.contains_xy(g.JK['roam'],*X.T),0,d) if 'roam' in g.JK else d;a,b=np.c_[A,za],np.c_[B,zb]   # the crossings, and the first metres of the roads that lead away, belong to the way one may drive
         for j in np.flatnonzero((d[:-1]<24)&(d[1:]<26)) if g.mine(k) else ():more.append((k,np.array([[a[j],b[j],b[j+1]],[a[j],b[j+1],a[j+1]]])))
 # ---------- the ground under the flyovers
 def under(g):               # openings with service roads on both sides, as sample masks
-    return [(u,v,g.within([(u-.06,v+.06)])) for u,v in N.OPENINGS if not 0<u<9]   # Jalukbari has its own builder
+    return [] if g.AT else [(u,v,g.within([(u-.06,v+.06)])) for u,v in N.OPENINGS if not 0<u<9]   # Jalukbari has its own builder
 def litter(g,p,z,r,s=None,k=None):   # one scatter of paper, plastic and leaves lying flat
     k=int(g.KT.query(p)[1])//g.CH if k is None else k
     if not g.mine(k):return

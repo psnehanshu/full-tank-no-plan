@@ -132,7 +132,7 @@ func one(m: Mesh, x: Transform3D) -> MeshInstance3D:
 # ---------- what stands still: boxes cut out of the section's meshes, and single posts, lamps, trees, people
 func scenery(key: Vector2i, p: Pane) -> bool:
 	var e: Dictionary = secs[key.x]; var r: PackedFloat32Array = e.rows; var i := int(e.first[key.y]); var L: Dictionary = main.stream.live.get(key.x, {}); var ok := false
-	if L.is_empty() or not L.todo.is_empty(): return false
+	if L.is_empty() or L.mm.is_empty() or not L.todo.is_empty(): return false
 	while i < e.n and int(r[HEAD + i]) == key.y:
 		var o := HEAD + i; var c: int = e.n; var m := int(r[o + c]); var n := int(r[o + c * 2]); i += 1
 		if m < 0: p.rows.append([e.mid + Vector3(r[o + c * 3], r[o + c * 4], r[o + c * 5]), cos(r[o + c * 6]), sin(r[o + c * 6]), Vector3(r[o + c * 7], r[o + c * 8], r[o + c * 9]) + Vector3.ONE * .05]); p.pos = p.rows[0][0]; ok = true; continue

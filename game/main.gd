@@ -1,7 +1,7 @@
 extends Node3D
 # World setup: materials, lighting, trees, lamps, signs. The car, traffic and HUD live in their own scripts.
 var data: Dictionary
-var routes := {}          # "south"/"north" -> PackedVector3Array, one point every `step` metres
+var routes := {}          # "south"/"north" (highway), "east"/"west" (AT Road) -> PackedVector3Array, one point every `step` metres
 var dirs := {}; var rights := {}   # per point: the way it goes, and to the right of that
 var kerbs := {}; var lifts := {}; var lanes := {}   # deck height above ground; three lane offsets per point
 var step := 4.0
@@ -18,6 +18,9 @@ var warm: Node3D         # still preparing behind the loading page
 var mats := {}; var meshes := {}
 const START := -73.2     # Amingaon, just before the flyover
 const FINISH := 370.0     # Khanapara; the other way ends past the bridge
+const WAYS := ["south", "north", "east", "west"]; const OPP := {"south": "north", "north": "south", "east": "west", "west": "east"}; const MAIN := {"south": "south", "north": "south", "east": "east", "west": "east"}   # the other carriageway; the one whose stations count
+const AT_END := 1173.4    # Paltan Bazar, the end of AT Road; its stations start at 1000, those of the ramps at Jalukbari that lead there lie below
+var links := {}; var caps := {}   # where one route leads into another; how fast the traffic takes the bends of AT Road
 const FAR_END := -74.0    # more than 250 m before the modelled road ends, where cars are turned back
 
 func keep(k: String, v: String) -> void:   # the player's choices, still there next time
@@ -32,21 +35,25 @@ func _ready() -> void:
 	if OS.has_feature("web"): ProjectSettings.load_resource_pack("/x.pck")   # assets/more, which the page has loaded as well
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://assets/world.json"))
 	step = data.step; var f := FileAccess.get_file_as_bytes("res://assets/route.bin").to_float32_array(); var b: PackedByteArray; var o := 0
-	for k in ["south", "north"]:
+	for k in WAYS:
 		var p := PackedVector3Array(); var l := PackedFloat32Array(); var w := PackedFloat32Array()
 		for i in int(data.n[k]): p.append(Vector3(f[o], f[o + 1], f[o + 2])); l.append(f[o + 3]); w.append(f[o + 4]); w.append(f[o + 5]); w.append(f[o + 6]); o += 7
 		routes[k] = p; lifts[k] = l; lanes[k] = w; var e := p.size() - 1; var ds := PackedVector3Array(); var rs := PackedVector3Array(); ds.resize(e + 1); rs.resize(e + 1)
 		for i in e + 1: var d := (p[mini(i + 1, e)] - p[maxi(i - 1, 0)]).normalized(); ds[i] = d; rs[i] = d.cross(Vector3.UP).normalized()
 		dirs[k] = ds; rights[k] = rs
 	b = FileAccess.get_file_as_bytes("res://assets/kerbs.bin"); o = 0   # see tools/kerbs.py
-	for k in ["south", "north"]:
+	for k in WAYS:
 		var w := PackedFloat32Array()
 		for i in int(data.n[k]) * 4: var c := b.decode_s16(o); w.append(INF if c == 32767 else c / 100.0); o += 2
 		kerbs[k] = w
-	data.marks = {"south": [s_of("south", START), s_of("south", FINISH)], "north": [s_of("north", FINISH), s_of("north", FAR_END)]}
+	data.marks = {"south": [s_of("south", START), s_of("south", FINISH)], "north": [s_of("north", FINISH), s_of("north", FAR_END)], "east": [12.0, s_of("east", AT_END)], "west": [s_of("west", AT_END), routes.west.size() * step - 24]}
+	for l in data.links: links[l.a] = l
+	for k in ["east", "west"]: caps[k] = bends(k)
 	models = load("res://assets/models.glb").instantiate(); var more: Node = load("res://assets/more/more.glb").instantiate()
 	for c in more.get_children(): c.owner = null; more.remove_child(c); models.add_child(c)
 	more.free(); more = load("res://assets/more/npc.glb").instantiate()   # light copies of the player's vehicles, see tools/npc.py
+	for c in more.get_children(): c.owner = null; more.remove_child(c); models.add_child(c)
+	more.free(); more = load("res://assets/more/street.glb").instantiate()   # lamps, cycle rickshaws and barriers of AT Road, see tools/street.py
 	for c in more.get_children(): c.owner = null; more.remove_child(c); models.add_child(c)
 	more.free()
 	people = load("res://assets/people.glb").instantiate()
@@ -71,6 +78,14 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--drive-test"): _drive_test(["south", "north"] if not "=" in a else [a.get_slice("=", 1)])
 
+func bends(k: String) -> PackedFloat32Array:   # m/s per point; they slow down in time, and nobody races through the bazaar
+	var d: PackedVector3Array = dirs[k]; var n := d.size(); var w := PackedFloat32Array(); w.resize(n)
+	for i in n:
+		var a := d[maxi(0, i - 2)]; var b := d[mini(n - 1, i + 2)]; var t := absf(Vector2(a.x, a.z).angle_to(Vector2(b.x, b.z))); var st := sta_of(k, i * step); w[i] = minf(sqrt(3.8 * 4 * step / maxf(t, .01)), 10.5 if st > 1141 or st > 1117.5 and st < 1128.5 or lane(k, i * step, 2) - lane(k, i * step, 0) < 1.6 else 99.0)
+	for i in range(n - 2, -1, -1): w[i] = minf(w[i], sqrt(w[i + 1] * w[i + 1] + 2 * 2.0 * step))
+	return w
+func cap(k: String, s: float) -> float: return caps[k][clampi(int(s / step), 0, caps[k].size() - 1)] if caps.has(k) else 99.0
+
 func s_of(k: String, st: float) -> float:   # distance along a carriageway at a survey station
 	var a: Array = data.sta[k]; var up: bool = a[-1] > a[0]; var lo := 0; var hi := a.size() - 1
 	while hi - lo > 1:
@@ -89,11 +104,13 @@ var testing := false
 func kerb(k: String, s: float, right := false) -> Vector2:   # offset of the face of the kerb, and its height; INF where there is none
 	var w: PackedFloat32Array = kerbs[k]; var j := clampi(roundi(s / step), 0, w.size() / 4 - 1) * 4 + (2 if right else 0); return Vector2(w[j], w[j + 1])
 
-func _drive_test(ways: Array) -> void:   # godot --headless --fixed-fps 60 --path game -- --drive-test[=south|north[:0-0.5]]
+func _drive_test(ways: Array) -> void:   # godot --headless --fixed-fps 60 --path game -- --drive-test[=south|north|east|west[:0-0.5]], join: off the highway onto AT Road
 	testing = true; seed(5)
 	for w in ways:   # optionally a share of the way, e.g. south:0-0.5
-		var k: String = w.get_slice(":", 0); var part: PackedStringArray = (w.get_slice(":", 1) if ":" in w else "0-1").split("-"); var m0: float = data.marks[k][0]; var span: float = data.marks[k][1] - m0; var n := m0 + span * float(part[1])
+		var k: String = w.get_slice(":", 0); var onto := k == "join"; if onto: k = "south"
+		var part: PackedStringArray = (w.get_slice(":", 1) if ":" in w else "0-1").split("-"); var m0: float = data.marks[k][0]; var span: float = data.marks[k][1] - m0; var n := m0 + span * float(part[1])
 		car.started = true; car.finished = false; car.hits = 0; car.place(k, m0 + span * float(part[0])); car.auto = true
+		if onto: car.place(k, links.south.s - 400); car.turn_to = "east"; k = "east"; n = s_of(k, 1008)
 		var off := 0.0; var air := 0; var stuck := 0; var f := 0; var worst := 0.0; var mark := -99.0; var last := [k, 0.0, 0.0]; var lasty: float = car.global_position.y; var jolt := 0.0; var held := 0; var clash := 0.0; car.traffic.passed = 0; car.traffic.toots = 0; car.traffic.gave = 0; paan.spits = 0; walkers.crossed = 0; walkers.knocked = 0
 		while f < 60 * 1500:
 			await get_tree().physics_frame
@@ -180,6 +197,8 @@ func _materials() -> void:
 	mats.glass.metallic_specular = .9; mats.bark.normal_enabled = true; mats.bark.normal_texture = tex("bark_n"); mats.steel.cull_mode = BaseMaterial3D.CULL_DISABLED; mats.adwall.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for n in ["more/ads0", "more/ads1", "more/ads2", "more/legend", "sign_nh", "sign_airport", "sign_ahead", "sign_garchuk", "sign_jalukbari", "sign_stop", "sign_isbt", "sign_khanapara2", "sign_jorabat", "sign_sonapur", "sign_shillong", "sign_garchuk_n", "sign_jaluk_s", "sign_saraighat", "sign_bridge", "sign_basistha", "sign_isbtbig", "sign_isbtin", "sign_chev", "sign_strip"]: mats[n.get_file()] = mat(Color(.92, .92, .92), .55, n)
 	for n in ["sign_80", "sign_40", "sign_60", "sign_warn"]: mats[n] = cutm(n)
+	for n in ["mural", "pier", "signs2", "fronts"]: mats[n] = mat(Color(.92, .92, .92), .8, "more/" + n)   # AT Road, see tools/textures_at.js
+	mats.names2 = cutm("more/names2", {"cut_far": .30}); mats.redp = mat(Color(.62, .03, .025), .5); mats.orangep = mat(Color(.85, .22, .03), .6)
 	mats["names"] = cutm("names", {"cut_far": .30}); mats["litter"] = cutm("litter", {"cut_far": .30})
 	mats.busled.emission_enabled = true; mats.busled.emission_texture = tex("busled"); mats.busled.emission_energy_multiplier = 1.3; mats.busled.emission = Color.BLACK
 	mats.sirenr.emission_enabled = true; mats.sirenr.emission = Color(1, .03, .02); mats.sirenb.emission_enabled = true; mats.sirenb.emission = Color(.05, .22, 1)
@@ -241,7 +260,7 @@ func at(k: String, s: float, off := 0.0) -> Vector3:   # off > 0 is to the right
 	var p: PackedVector3Array = routes[k]; var f := clampf(s / step, 0, p.size() - 1.001); var i := int(f)
 	return p[i].lerp(p[i + 1], f - i) + rights[k][i] * off
 
-const VIS := {"tuft": 110, "lamp": 1100, "lamp1": 1100, "lamp1s": 700, "mast": 2200, "pole": 650, "guard": 330, "sprig": 160, "shrub": 200, "stub": 160, "wpost": 200, "dpost": 330, "fpost_tan": 260, "fpost_brown": 260, "fpost_dark": 260, "tstub": 170, "tpostb": 330, "tpostw": 330, "brack": 220, "cpost": 260, "gpost": 330, "mpost": 260, "barric": 330, "bamboo": 260, "stall": 330, "thela0": 170, "thela1": 170, "mat0": 150, "mat1": 150, "chana": 140, "ppl0": 190, "ppl1": 190, "ppl2": 190, "ppl3": 190, "ppl4": 190, "ppl5": 190, "boat": 1300}
+const VIS := {"tuft": 110, "lamp": 1100, "lamp1": 1100, "lamp1s": 700, "mast": 2200, "pole": 650, "guard": 330, "sprig": 160, "shrub": 200, "stub": 160, "wpost": 200, "dpost": 330, "fpost_tan": 260, "fpost_brown": 260, "fpost_dark": 260, "tstub": 170, "tpostb": 330, "tpostw": 330, "brack": 220, "cpost": 260, "gpost": 330, "mpost": 260, "barric": 330, "bamboo": 260, "stall": 330, "thela0": 170, "thela1": 170, "mat0": 150, "mat1": 150, "chana": 140, "ppl0": 190, "ppl1": 190, "ppl2": 190, "ppl3": 190, "ppl4": 190, "ppl5": 190, "boat": 1300, "lampo1": 420, "lampo2": 420, "rick": 200, "steelb": 260, "waterb": 260, "brolly": 260}
 var wire_mat: ShaderMaterial
 
 func wires(to: Node3D, list: Array) -> void:   # sagging cables from pole to pole

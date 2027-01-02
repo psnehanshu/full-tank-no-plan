@@ -1,14 +1,20 @@
 """Everything that stands, lies or is parked at the Jalukbari interchange, road by road, as the survey photos show it.
 Places: (road, photo number, metres to the left of the direction the photos were taken in); HE/HW: the edge of the highway's deck at a
 station, GE/GW: the ground beside it.  Tools in jaluk_kit.py, roads and heights in jalukbari.py."""
-import math,numpy as np,shapely
+import json,os,math,numpy as np,shapely
 from types import SimpleNamespace as NSp
 from jaluk_kit import CREAM,OCHRE,WHITE,BLACK,RUST,MUD,PC,two
 TEAL=(.16,.52,.50);BROWN=(.50,.34,.22);RED=(.66,.17,.13);PI=math.pi
+def slip(g,K):   # tarmac from the highway's left lane down to the service road: the way to AT Road begins here, see join.py
+    f=os.path.join(os.path.dirname(os.path.abspath(__file__)),'join.json')
+    if not os.path.exists(f):return
+    e=np.array(json.load(open(f))['e'])[9:30,:2];P=g.Path(e);P.sec=np.minimum(g.KT.query(P.X)[1]//g.CH,10**6);i=np.linspace(9,29,P.n);z=np.interp(i,[9,11,13,16.5,22,28,29],[-.60,-.595,-.43,-.33,-.50,-.625,-.63]);l=np.interp(i,[9,13,22,29],[3.,3.4,4.,3.6]);r=np.interp(i,[9,14,17,22,29],[2.,2.2,2.,3.4,3.3])
+    g.rib(P,'sv','side',l,z,-r,z,None,(.1,.9),12.,step=1)
+    for a,b,y,w in((l+1.6,l,z-.45,z),(-r,-r-1.3,z,z-.45)):g.rib(P,'sv','path',a,y,b,w,None,(0,1),4.,(.86,.80,.70),1)
 def build(g,K):
     from jalukbari import PLOTS,LAKES
     R7=g.J['R07'];R6=g.J['R06'];K.keep=shapely.union_all([shapely.Polygon(q).buffer(1.) for q in PLOTS]+[shapely.Polygon(q).buffer(-1) for q,_ in LAKES.values()]+[shapely.Polygon(b['c']).buffer(1.5) for b in g.P_['blds'] if -5750<np.mean(b['c'],0)[0]<-4800])
-    for f in(paint,edges,deck,junction,rail,memorial,park,houses,east,west,signs,rubbish,traffic,people,green):f(g,K)
+    for f in(slip,paint,edges,deck,junction,rail,memorial,park,houses,east,west,signs,rubbish,traffic,people,green):f(g,K)
 # ---------- white lines
 def paint(g,K):
     J=g.J;W=(.80,.80,.76)
@@ -45,10 +51,10 @@ def edges(g,K):
     Q=K.between('08',10.5,15.1,-3.9,'09',3.95,.20,'dust',(.80,.72,.60),wide=12.);K.kerb('08',10.5,15.1,-4.)
     # median of the trunk road: earth, kerbs, and what stands on it
     M=K.between('13',.8,13.5,-4.55,'07',-4.55,.19,'dust',(.60,.50,.40),wide=24.);K.kerb('13',.8,13.5,-4.5);K.kerb('14',2.,8.6,-4.5);sec(K,M,0,len(M),lambda q:iron(g,K,q))
-    K.kerb('07',-5.,.3,-4.5);M6=K.between('06',-6.,10.4,-4.5,'07',-4.5,.19,'dust',(.56,.45,.34),wide=9.);K.kerb('06',-6.,7.6,-4.45);K.kerb('06',9.4,11.,-4.45);K.kerb('07',5.2,18.,-4.45)
+    K.kerb('07',-5.,.3,-4.5);M6=[x for a,b in((-6.,4.15),(5.35,10.4)) for x in K.between('06',a,b,-4.5,'07',-4.5,.19,'dust',(.56,.45,.34),wide=9.)];K.kerb('06',-6.,4.15,-4.45);K.kerb('06',5.35,7.6,-4.45);K.kerb('06',9.4,11.,-4.45);K.kerb('07',5.2,8.7,-4.45);K.kerb('07',9.85,18.,-4.45)   # the gap: here the way from AT Road turns up to the bridge
     K.iron('07',.9,3.9,-5.2);K.jersey('06',7.6,9.4,-4.5,False);K.jersey('07',3.9,5.2,-4.5,False)
     k=int(len(M6)*.63)
-    for a,b in zip(M6[:k],M6[1:k]):   # white rails on crooked posts on both sides
+    for a,b in((a,b) for a,b in zip(M6[:k],M6[1:k]) if math.dist(a.p,b.p)<8):   # white rails on crooked posts on both sides
         for e in(.62,-.62):
             p=[NSp(p=x.p+x.l*e*min(1.,x.w/1.6),z=x.z,k=x.k) for x in(a,b)];K.rail(p,.80,.055,(.90,.89,.84));K.rail(p,.45,.05,(.88,.87,.82));g.boxm(g.get('fc',p[0].k,'plain'),[*p[0].p,p[0].z+.45],(.08,.08,.95),a.yaw,(.86,.85,.80))
     for i,x in enumerate(M6):
@@ -63,7 +69,7 @@ def edges(g,K):
             if i<30 and i%2==0:g.prop(('tree2','tree4','shrub')[(i//2)%3],x.p+x.l*.7,x.z-.1,i*1.3,.5 if (i//2)%3==0 else .7,.55,x.k)
     K.J=NSp(M=M,M6=M6)
     # left sides
-    K.iron('13',-.6,3.6,8.1,1.5);K.kerb('13',-.6,3.6,7.8);K.wbeam('06',-3.,7.4,7.3);K.jersey('06',7.5,9.4,4.9);K.kerb('06',9.4,11.2,4.7)
+    K.iron('13',-.6,3.6,8.1,1.5);K.kerb('13',-.6,3.6,7.8);K.wbeam('06',-3.,4.3,7.3);K.wbeam('06',5.3,7.4,7.3);K.jersey('06',7.5,8.6,4.9);K.kerb('06',9.4,11.2,4.7)
     K.wbeam('07',5.5,16.,8.6,(.20,.21,.21));K.kerb('07',4.,8.6,8.35);K.iron('07',.4,3.9,13.5,1.7,False)
     K.kerb('14',2.,6.2,7.7);K.iron('14',2.,6.2,8.1,1.25,False);K.compound('14',1.9,6.4,11.,'pink')
     K.iron('14',8.7,9.9,9.6,1.5);K.iron('07',-2.5,.3,9.6,1.5)
@@ -309,6 +315,10 @@ def tarp(g,K,x,w,c):   # market stall under a tarpaulin
 def signs(g,K):
     E=float(np.interp(9.5,g.sta,g.ED[1]));c=float(np.interp(9.5,g.sta,g.mi[1]+g.W_[1]/2));K.gantry(K['02'].at(19,0,k=9.5),(-(c-.4),E-c+.35,E-c+7.6),-(c-.2),E-c+7.8,['sign_strip','sign_strip'])
     i=9.03;c=float(np.interp(i,g.sta,g.mi[-1]+g.W_[-1]/2));E=float(np.interp(i,g.sta,g.ED[-1]));K.gantry(K['01'].at(5,0,k=i),(-(c-.4),E-c+1.2),-(c-.2),E-c+1.4,['sign_strip'])
+    i=-4.25;c=float(np.interp(i,g.sta,g.mi[1]+g.W_[1]/2));E=float(np.interp(i,g.sta,g.ED[1]));x=K['02'].at(1,E-c+4.7,k=i);z=3.0;K.board(x,0,0,z,8.,2.5,'plain',(.07,.66,.36),back=('plain',(.45,.47,.46)),turn=.08)   # the way to AT Road
+    for p in(-2.8,2.8):K.box(x,p,.14,-.4,(.16,.16,z+2.8),(.45,.47,.46),ob='lm')
+    NM=json.load(open(os.path.dirname(os.path.abspath(__file__))+'/names_at.json'))
+    for d,y in(('toat',1.3),('toat2',.16)):j=[q[0] for q in NM].index(d);px=NM[j][4]+40;u=(1024-px)/2048;K.board(x,0,-.03,z+y,px*.0112,1.08,'names2',(1,1,1),(u,1-(j+.99)/len(NM),1-u,1-(j+.01)/len(NM)),turn=.08)
     x=K['08'].at(15.,0);K.gantry(x,(-15.2,-4.9,7.5),-15.6,7.9,['sign_strip','sign_strip'],6.2)
     for s,n,o,d in(('03',2.4,-4.6,0),('03',4.3,-4.6,0),('03',5.3,-4.6,0),('03',6.3,-4.6,0),('03',7.3,-4.6,0),('05',1.9,-4.7,0),('05',3.2,-4.8,0),('05',4.1,-4.8,0),('05',5.,-4.8,0),('05',6.1,-4.8,0),('05',7.,-4.8,0),('15',1.3,-5.,0),('15',4.,-4.7,0),('15',5.2,-4.7,0),('10',1.5,-4.7,0),('10',2.5,-4.7,0),('09',1.5,-5.3,0)):K.chevron(s,n,o,False)
     for s,n,o in(('18',2.2,4.9),('18',4.4,4.9),('18',5.2,4.9),('08',5.3,4.9),('08',6.4,4.9),('08',7.4,4.9),('08',8.4,4.9),('08',9.2,4.9),('09',6.6,5.6),('09',7.5,5.6),('09',8.5,5.6),('09',9.7,5.6)):K.chevron(s,n,o,True)

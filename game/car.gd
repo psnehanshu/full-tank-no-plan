@@ -18,6 +18,7 @@ var body_n := Vector3.UP; var top_y := 0.0   # highest point of a jump or fall
 var plate := ""; var honk := false; var honk_left := 0.0; var honks := 0; var crash_wait := 0.0; var crashes := 0   # honk: horn button held; honk_left: how long it keeps sounding, so a quick tap is heard
 var duck := 0.0   # quieter engine while someone honks close by, in dB
 const LOUD := 12.04   # overall level in dB: 4x the original amplitude
+var road := "south"; var goal := ""; var turn_to := ""; var auto_on := "south"   # the road we are on, by its first carriageway; the place reached last; tests: where the autopilot leaves the highway; the carriageway it follows
 var near_route := "south"; var held := false   # held: the road here is still loading
 const CARS := [   # models from tools/indigo.py, tools/cars.py, tools/meteor.py, tools/speed400.py and tools/ntorq.py.  top in m/s, pull and brake in m/s2, turn: largest steering angle, hold: grip, tone: engine pitch, mass in kg, with the rider on two wheels
 	{"id": "indigo", "name": "Tata Indigo", "mass": 1130.0, "say": "The loyal old sedan", "paint": Color(.80, .81, .82), "top": 40.0, "pull": 6.2, "brake": 13.0, "turn": .56, "hold": 7.0, "tone": 1.0},
@@ -141,21 +142,23 @@ func _horn(dt: float) -> void:
 		if horn.volume_db < -50: horn.stop()
 
 func restart() -> void:
-	time = 0; finished = false; hits = 0; near_route = "south"; place("south", main.s_of("south", main.START))
+	time = 0; finished = false; hits = 0; near_route = "south"; goal = ""; place("south", main.s_of("south", main.START))
 
 func place(k: String, s: float) -> void:
 	var d: Vector3 = main.dir_at(k, int(s / main.step)); yaw = atan2(-d.x, -d.z); cam_yaw = yaw; cam_w = 0
 	lane_now = main.lane(k, s, 0); global_position = main.at(k, s, lane_now) + Vector3.UP * .1; near_route = k
 	if rider: rider.ready()
-	speed = 0; slip = 0; vy = 0; bend = 0; thrown = 0; grounded = true; top_y = global_position.y; tilt.fill(0.0); lane = 0; rotation = Vector3(0, yaw, 0); reset_physics_interpolation()
+	near_i.clear(); scan.clear(); turn_to = ""; auto_on = k; speed = 0; slip = 0; vy = 0; bend = 0; thrown = 0; grounded = true; top_y = global_position.y; tilt.fill(0.0); lane = 0; rotation = Vector3(0, yaw, 0); reset_physics_interpolation()
 	if traffic: traffic.arrive()
 
 const LAZY := .5   # seconds the camera is behind in a bend
 const LAZY_MAX := .75   # but never further round than this, in radians
+var scan := {}     # when a far-away carriageway was last searched from end to end
 var near_i := {}   # last known sample on each carriageway, so that only a short window is searched
 func along(k: String) -> Array:   # [distance along, distance away squared]
 	var p: PackedVector3Array = main.routes[k]; var g := global_position; var c: int = near_i.get(k, -1); var bd := INF; var bi := 0
-	if c < 0 or p[c].distance_squared_to(g) > 3600:
+	if c < 0 or p[c].distance_squared_to(g) > 3600 and Engine.get_physics_frames() - scan.get(k, -99) > 14:
+		scan[k] = Engine.get_physics_frames()
 		for i in range(0, p.size(), 6):
 			var d := p[i].distance_squared_to(g)
 			if d < bd: bd = d; bi = i
@@ -166,17 +169,29 @@ func along(k: String) -> Array:   # [distance along, distance away squared]
 	near_i[k] = bi; return [bi * main.step, bd]
 
 func nearest() -> Array:   # [route, distance along, distance away]
-	var a := along("south"); var b := along("north")
-	return ["south", a[0], sqrt(a[1])] if a[1] <= b[1] else ["north", b[0], sqrt(b[1])]
+	var best := []; var bd := INF
+	for k in main.WAYS:
+		var a := along(k); var d := sqrt(a[1]); var e := d + (0.0 if k == near_route or k == main.OPP[near_route] else 1.5)   # where ramps leave or join, stay with the road we are on until it is clear
+		if e < bd: bd = e; best = [k, a[0], d]
+	return best
+
+func signed_off(k: String, s: float) -> float: return (global_position - main.at(k, s)).dot(main.rights[k][clampi(int(s / main.step), 0, main.rights[k].size() - 1)])
 
 func _unhandled_input(e: InputEvent) -> void:
 	if not (e is InputEventKey and e.pressed and not e.echo): return
 	match e.physical_keycode:
 		KEY_R: rescue()
 		KEY_C: cam_mode = (cam_mode + 1) % 3
-		KEY_P: auto = not auto
+		KEY_P: auto = not auto; auto_on = near_route
 		KEY_H: honk_left = .3
 		KEY_BACKSPACE: restart()
+
+func hold() -> Array:   # the autopilot keeps to its carriageway, even when it has been pushed across, and goes on where that leads into another
+	var was := auto_on; var a := along(auto_on)
+	if a[1] > 300: auto_on = nearest()[0]
+	elif main.links.has(auto_on) and a[0] > main.links[auto_on].s and a[0] < main.links[auto_on].s + 24 and (auto_on == "west" or turn_to): auto_on = main.links[auto_on].b; near_route = auto_on; turn_to = ""
+	if auto_on != was: lane = 0; a = along(auto_on); lane_now = signed_off(auto_on, a[0])
+	return [auto_on, a[0], sqrt(a[1])]
 
 func rescue() -> void:
 	var n := nearest(); place(n[0], clampf(n[1], 20, main.routes[n[0]].size() * main.step - 20))
@@ -271,20 +286,22 @@ func _physics_process(dt: float) -> void:
 		held_to = sd
 		if spent: st = 0.0
 		if auto:
-			var n := nearest(); var LN := [0, 1, 2].map(func(l): return main.lane(n[0], n[1], l)); var AH := [0, 1, 2].map(func(l): return main.lane(n[0], n[1] + 35, l)); var g0: float = traffic.gap_ahead(n[0], n[1], LN[lane], AH[lane])
-			for l in [lane - 1, lane + 1]:   # overtake when held up, drift back to the left when it is free
+			var n := hold()
+			if turn_to: lane = 0
+			var LN := [0, 1, 2].map(func(l): return main.lane(n[0], n[1], l)); var AH := [0, 1, 2].map(func(l): return main.lane(n[0], n[1] + 35, l)); var g0: float = traffic.gap_ahead(n[0], n[1], LN[lane], AH[lane])
+			for l in [lane - 1, lane + 1] if not turn_to else []:   # overtake when held up, drift back to the left when it is free
 				if l < 0 or l > 2 or absf(LN[l] - LN[lane]) < 1 or absf(lane_now - LN[lane]) > .3: continue
 				var g1: float = traffic.gap_ahead(n[0], n[1], LN[l], AH[l])
-				if (g0 < 32 and g1 > g0 + 22 or l < lane and g1 > 90) and traffic.clear_beside(n[0], n[1], LN[l]): lane = l; break
+				if (g0 < 32 and g1 > g0 + (22 if speed > 1 else 7) or l < lane and g1 > 90) and traffic.clear_beside(n[0], n[1], LN[l]): lane = l; break
 			lane_now = move_toward(lane_now, LN[lane], 2.4 * dt)
 			var tg: Vector3 = main.at(n[0], n[1] + 10 + absf(speed) * .6, lane_now) - global_position
 			st = clampf(wrapf(atan2(-tg.x, -tg.z) - yaw, -PI, PI) * 2.5, -1, 1)
-			var lim := 19.0
+			var lim: float = minf(19.0, main.cap(n[0], n[1] + 6) * 1.1)
 			lim = minf(lim, maxf(0, minf(g0, traffic.gap_ahead(n[0], n[1], lane_now, AH[lane] + lane_now - LN[lane])) - 9) * .7)
 			if n[1] > main.data.marks[n[0]][1] + 50: lim = 0
 			gas = clampf((lim - speed) * .5, -1, 1)
 			if lim < .5 and speed < .5: gas = 0
-		if not finished: time += dt
+		time += dt
 	calm -= dt; spare -= dt; thrown -= dt
 	if bend: var b := clampf(bend, -3.2 * dt, 3.2 * dt); yaw = wrapf(yaw + b, -PI, PI); bend -= b
 	# engine, brakes, drag
@@ -359,13 +376,12 @@ func _physics_process(dt: float) -> void:
 	engine.pitch_scale = spec.tone * clampf(.75 + fmod(absf(speed), 11.5) / 11.5 * .75 + absf(speed) * .018, .5, 3); engine.volume_db = -21 + LOUD + (0.0 if rider and speed < .3 and gas < 0 else absf(gas)) * 5 - (16.0 if horn.playing else 8.0 if main.bang.screaming() else 6.0 if main.bang.near.playing else duck)   # dips under the horn and crashes so the sum does not clip
 	if spec.get("sound") == "more/whine": engine.pitch_scale = .40 + absf(speed) * .075; engine.volume_db -= 24 * (1 - smoothstep(0, 4, absf(speed)))   # an electric motor: no gears, and silent when it stands
 	if Engine.get_physics_frames() % 10 == 0:
-		var a := along("south"); var bd: float = a[1]; s_along = a[0]
-		if started and not finished and s_along > main.data.marks.south[1] and bd < 900: finished = true
-		var e := nearest(); near_route = e[0]; var len_: float = main.routes[e[0]].size() * main.step
-		if e[1] > len_ - 250 or e[1] < 40:   # the modelled road stops here: turn back on the other carriageway
-			var o: String = "north" if e[0] == "south" else "south"
+		var e := nearest(); near_route = e[0]; road = main.MAIN[near_route]; var a := along(road); s_along = a[0]; var to: String = {"south": "Khanapara", "east": "Paltan Bazar"}[road]
+		if started and goal != to and s_along > main.data.marks[road][1] and a[1] < 900: finished = true; goal = to
+		var len_: float = main.routes[e[0]].size() * main.step
+		if e[1] > len_ - (250 if road == "south" else 52) and e[0] != "west" or e[1] < 40 and e[0] != "east":   # the modelled road stops here: turn back on the other carriageway
 			if e[1] < 40: place(e[0], 90)
-			else: place(o, 260); turned = 4.0
+			else: place(main.OPP[e[0]], 260 if road == "south" else 70); turned = 4.0
 
 # A crash costs half the speed at most and never throws the car back. Only what is met head-on stops it.
 var calm := 0.0; var spare := 0.0; var least := 0.0; var way_s := 1.0   # seconds in which further contact is the same crash, with a vehicle and with a wall; the speed kept along the wall, and forwards or backwards

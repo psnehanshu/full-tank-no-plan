@@ -1,7 +1,7 @@
 extends Node3D
 # Keeps the 400 m sections around the player in memory: a little work per frame, road first, and drops the ones left behind.
 var main; var car
-const PER_PACK := 10     # sections per download, see tools/pack.gd
+const PER_PACK := 10; const PER_TOWN := 8; const TOWN := 59     # sections per download, along the highway and along AT Road, which starts with section TOWN; see tools/pack.gd
 var live := {}           # section -> {"node", "todo": [Callable], "solid": bool}
 var want := []           # sections to keep, most urgent first
 var packs := {}; var web := OS.has_feature("web"); var tick := 0; var here := 0; var waiting := false; var span := [4, 3]   # sections kept ahead and behind
@@ -10,12 +10,15 @@ var slow := ""; var prof := false        # debug: ?prof in the address prints sl
 func _ready() -> void:
 	process_priority = -5; prof = "--prof" in OS.get_cmdline_user_args() or web and bool(JavaScriptBridge.eval("location.search=='?prof'")); aim(car.global_position); mount()
 
-func pack_of(k: int) -> int: return k / PER_PACK
+static func pack_of(k: int) -> int: return k / PER_PACK if k < TOWN else 6 + (k - TOWN) / PER_TOWN
 func have(k: int) -> bool: return not web or packs.has(pack_of(k))
 
 func mount() -> void:   # the page downloads the parts and drops them into the file system
-	if not web or packs.size() * PER_PACK >= main.data.sections: return
-	JavaScriptBridge.eval("window.want=%d" % pack_of(here))
+	if not web or packs.size() > pack_of(main.data.sections - 1): return
+	var next := pack_of(here)
+	for k in want:
+		if not have(k): next = pack_of(k); break
+	JavaScriptBridge.eval("window.want=%d" % next)
 	for i in JSON.parse_string(str(JavaScriptBridge.eval("JSON.stringify(window.packs||[])"))):
 		if not packs.has(int(i)):
 			var t := Time.get_ticks_usec(); packs[int(i)] = ProjectSettings.load_resource_pack("/w%d.pck" % i, false)
@@ -29,10 +32,16 @@ func section(p: Vector3) -> int:
 	return b
 
 func aim(p: Vector3) -> void:
-	here = section(p); want = [here]; var d := 1 if car.near_route == "south" else -1; var n: int = main.data.sections
+	here = section(p); want = [here]; var d := 1 if car.near_route == car.road else -1; var lo := 0 if here < TOWN else TOWN; var n: int = TOWN if here < TOWN else main.data.sections
 	for i in range(1, maxi(span[0], span[1]) + 1):
-		if i <= span[0] and here + d * i >= 0 and here + d * i < n: want.append(here + d * i)
-		if i <= span[1] and here - d * i >= 0 and here - d * i < n: want.append(here - d * i)
+		if i <= span[0] and here + d * i >= lo and here + d * i < n: want.append(here + d * i)
+		if i <= span[1] and here - d * i >= lo and here - d * i < n: want.append(here - d * i)
+		if i == 3:   # close to where the roads meet: the other one as well
+			for k in range(maxi(0, main.data.at - 2), main.data.at + 3) if here >= TOWN else range(TOWN, TOWN + 3): if gap(here, k) <= 3: want.append(k)
+
+func gap(a: int, b: int) -> int:   # how many sections apart, going by road
+	if (a < TOWN) == (b < TOWN): return absi(a - b)
+	return absi(mini(a, b) - main.data.at) + 1 + maxi(a, b) - TOWN
 
 func solid(p: Vector3) -> bool:   # is there ground to drive on here and just around?
 	for q in [Vector3.ZERO, Vector3(45, 0, 0), Vector3(-45, 0, 0), Vector3(0, 0, 45), Vector3(0, 0, -45)]:
@@ -50,7 +59,7 @@ func _process(dt: float) -> void:
 	if tick % 10 == 1:
 		aim(car.global_position); mount()
 		for k in live.keys():
-			if not k in want and absi(k - here) > maxi(span[0], span[1]): main.way.close(live[k].get("way", [])); live[k].node.queue_free(); live.erase(k); break
+			if not k in want and gap(k, here) > maxi(span[0], span[1]): main.way.close(live[k].get("way", [])); live[k].node.queue_free(); live.erase(k); break
 	for k in want:
 		if not live.has(k) and have(k): open(k)
 	var t0 := Time.get_ticks_usec(); var budget := maxf(3500, dt * 150000) if car.started and not waiting else 30000.0   # a slow device takes bigger steps
@@ -97,7 +106,7 @@ func group(n: Node3D, m: Array, b: PackedFloat32Array) -> Variant:   # m: name, 
 	if nm in ["stub", "sprig", "tuft", "tstub"]: o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return [o, buf, int(m[3]), {}]
 
-const POST := {"lamp": .16, "lamp1": .14, "lamp1s": .12, "mast": .2, "pole": .14, "tree": .2, "palm": .17, "post": .1}
+const POST := {"lamp": .16, "lamp1": .14, "lamp1s": .12, "mast": .2, "pole": .14, "tree": .2, "palm": .17, "post": .1, "lampo1": .12, "lampo2": .14, "steelb": .5, "waterb": .5}
 func posts(n: Node3D, nm: String, b: PackedFloat32Array, w: int) -> void:   # lamps, poles and trunks beside the road that a car can run into
 	var r: float = 0.0
 	for q in POST: if nm == q or q in ["tree", "palm"] and nm.begins_with(q): r = POST[q]

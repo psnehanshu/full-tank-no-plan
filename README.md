@@ -3,12 +3,12 @@
 **Play it: https://psnehanshu.github.io/full-tank-no-plan/**
 
 A browser driving game through real places, built with Blender and Godot 4.8 (wasm).
-So far: National Highway 27 in Guwahati, 22 km each way, from Amingaon over the Saraighat bridge across the Brahmaputra and past Jalukbari, Garchuk, ISBT, Lokhra and Basistha to Khanapara. You start beside the Amingaon flyover: that one is one-way, so you drive over it on the way back. Pick one of six cars or the motorcycle on the start screen; your choice is remembered. The first tap or key also opens full screen.
+So far: National Highway 27 in Guwahati, 22 km each way, from Amingaon over the Saraighat bridge across the Brahmaputra and past Jalukbari, Garchuk, ISBT, Lokhra and Basistha to Khanapara. At Jalukbari a second road turns off, signposted to the left: Assam Trunk Road, 9 km each way, through Adabari, over the Nilachal flyover at Maligaon, past the Kamakhya gate and the river at Bharalumukh, over the rainbow bridge and the narrow flyover with its steel truss at Athgaon to Paltan Bazar. You start beside the Amingaon flyover: that one is one-way, so you drive over it on the way back. Pick one of six cars or the motorcycle on the start screen; your choice is remembered. The first tap or key also opens full screen.
 
 - `game/` is the Godot project, `web/` the page around it, `tools/` generates everything in `game/assets/`
-- `tools/build.sh <godot>` exports the web build to `build/`: the game itself plus six map packs (`w0.pck` to `w5.pck`) that download while you drive
+- `tools/build.sh <godot>` exports the web build to `build/`: the game itself plus nine map packs (`w0.pck` to `w8.pck`) that download while you drive
 - `tools/deploy.sh` puts that build on the `gh-pages` branch for GitHub Pages
-- Test drive: `godot --headless --fixed-fps 60 --path game -- --drive-test`, or one part of it with `--drive-test=south:0-0.5`; `--car=dmax` picks the car
+- Test drive: `godot --headless --fixed-fps 60 --path game -- --drive-test`, or one part of it with `--drive-test=south:0-0.5` (`south`, `north`, and `east`, `west` on AT Road; `join` tries the turn-off); `--car=dmax` picks the car
 
 ## How the world is made
 - `tools/nh27.py` describes the road station by station, every 50 m: flyovers, medians, barriers, railings, verges, billboards, gantries, standing water. It was written by looking at street-level photos. No photos are stored here or used as textures, and apart from place names and the smart city panel on the buses, the signs and hoardings in the game are invented.
@@ -20,6 +20,8 @@ So far: National Highway 27 in Guwahati, 22 km each way, from Amingaon over the 
 - `tools/temple.py` is the Purva Tirupati Balaji temple beside ISBT (closed to cars), `tools/hubs.py` the veterinary playground and the mini ISBT at Khanapara plus the bays at Khanapara and Jalukbari where buses wait for passengers
 - `tools/junctions.py` lays out every road junction from the map, also the ones below the flyovers, and fills the space under the flyovers with parked vehicles, dust, rubbish (`tools/litter.py`) and street vendors (`tools/hawkers.py`)
 - `tools/jalukbari.py` lays out the Jalukbari interchange (flyover, ramps, loops, the roads below) from a survey of points every 25 m (`tools/jalukbari.json`); `tools/jaluk_scene.py` furnishes it with the painted walls, the memorial, ponds, the railway underpass, shops, parked trucks, mud and rubbish, using the helpers in `tools/jaluk_kit.py`
+- AT Road is a second run of the same builder (`ROAD=at python tools/world.py prep …`), with stations from 1000 on. `tools/corridor_at.py` makes its centre line and carriageways from the survey points (`corridor_at.json`), `tools/seam.py` fits it to the slip roads at Jalukbari, `tools/atroad.py` describes it station by station like `nh27.py`, `tools/at_ground.py` shapes the ground, and `tools/at_scene.py` builds the flyovers, railway bridges, the rainbow bridge, footbridges, markets and the railway station with the parts in `tools/street.py`. `tools/fronts.py` lines the streets with houses that have shops, balconies and signs (`tools/textures_fronts.js`, all names invented); `tools/textures_at.js` draws the murals, painted piers and direction signs
+- `tools/join.py` puts the two roads together: one list of sections, the links between the carriageways (`world.json`), the routes of the traffic
 - `tools/way.py` works out where the tarmac is, as small distance tiles; `game/way.gd` reads them and `game/car.gd` keeps the player within 10 ft of the road with them; dividers without a wall or railing can be crossed
 - `tools/fetch_map.py` and `tools/fetch_terrain.sh` download the open map data
 - `game/herd.gd` draws everything that stands about in large numbers (trees, parked vehicles, bystanders): one group per kind and level of detail, refilled a few times a second with what is near and in view

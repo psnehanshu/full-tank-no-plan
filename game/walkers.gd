@@ -1,6 +1,6 @@
 extends Node3D
 # People who want to get across the highway: they wait at the edge in ones, twos and threes, look for a gap, lift a hand, hurry, stop halfway at the median and go on. The traffic brakes and steers round them. Whoever is hit tumbles, sits up and is fine.
-var main; var v := []; var groups := []; var on := {"south": [], "north": []}   # on: who stands on which carriageway, as the traffic sees it
+var main; var v := []; var groups := []; var on := {"south": [], "north": [], "east": [], "west": []}   # on: who stands on which carriageway, as the traffic sees it
 var rng := RandomNumberGenerator.new(); var tick := 0; var crossed := 0; var knocked := 0; var crowd := []   # crowd: the ones who only stand about, see stream.gd
 const Tumble := preload("res://tumble.gd")
 const WHO := ["m014", "f005", "m012", "m017", "f008", "m019", "f005", "m014", "m012", "m017", "m019", "f008", "f008"]; const PARTY := [1, 2, 3, 1, 2, 1, 2, 1]
@@ -23,7 +23,7 @@ func _ready() -> void:
 			l.who.append(w); v.append(w); i += 1
 
 func survey(k: String, s: float) -> Dictionary:   # the way across from this place, empty if nobody could walk there
-	var o: String = "north" if k == "south" else "south"
+	var o: String = main.OPP[k]
 	if main.lifts[k][clampi(int(s / main.step), 0, main.lifts[k].size() - 1)] > .8: return {}
 	var kb: Vector2 = main.kerb(k, s); var a0: float = main.lane(k, s, 0) - 2.7
 	if kb.x < INF: a0 = minf(a0, kb.x - .35)
@@ -121,7 +121,9 @@ func note(m: Dictionary) -> void:   # tell the traffic
 func _physics_process(dt: float) -> void:
 	var c: Node3D = main.car
 	if c.held: return
-	tick += 1; on.south = []; on.north = []; var cv: Vector3 = Vector3(-sin(c.yaw), 0, -cos(c.yaw)) * c.speed; var inv := c.global_transform.affine_inverse(); var free := -1
+	tick += 1
+	for q in on: on[q] = []
+	var cv: Vector3 = Vector3(-sin(c.yaw), 0, -cos(c.yaw)) * c.speed; var inv := c.global_transform.affine_inverse(); var free := -1
 	for i in groups.size():
 		var g: Dictionary = groups[i]
 		if not g.on:

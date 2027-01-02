@@ -163,7 +163,7 @@ def section(k):
             if near(T,R,C):rows.append([len(box)+1000+len(rows),m,i,*mid,yaw,*hs]);cnt[nm]=cnt.get(nm,0)+1
     a=np.array(rows,np.float32).reshape(-1,10);_,a[:,0]=np.unique(a[:,0],return_inverse=True);a=a[np.argsort(a[:,0],kind='stable')];store(k,a)
     return k,len(a),ng,cnt
-q_=np.fromfile(A+'route.bin',np.float32);WAY=json.load(open(A+'world.json'))['n'];WAY=cKDTree(q_.reshape(-1,7)[:WAY['south'],[0,2]])
+q_=np.fromfile(A+'route.bin',np.float32);WAY=json.load(open(A+'world.json'))['n'];q_=q_.reshape(-1,7);_e=WAY['south']+WAY['north'];WAY=cKDTree(np.vstack([q_[:WAY['south']],q_[_e:_e+WAY['east']]])[:,[0,2]])
 models()
 if __name__=='__main__':
     n=json.load(open(A+'world.json'))['sections'];a,b=map(int,sys.argv[2].split('-')) if len(sys.argv)>2 and '-' in sys.argv[2] else (0,n-1)

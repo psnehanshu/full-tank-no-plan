@@ -1,10 +1,10 @@
 extends SceneTree
-# Packs the road sections, ten to a file, and assets/more (x.pck: later vehicles and their riders) next to the web build; GitHub and the artifact host take no file over 32 MB. usage: godot --headless --path game -s ../tools/pack.gd -- <out dir>
+# Packs the road sections, eight to ten in a file, and assets/more (x.pck: later vehicles and their riders) next to the web build; GitHub and the artifact host take no file over 32 MB. usage: godot --headless --path game -s ../tools/pack.gd -- <out dir>
 func _init() -> void:
-	var out: String = OS.get_cmdline_user_args()[0]; var n: int = JSON.parse_string(FileAccess.get_file_as_string("res://assets/world.json")).sections; var per: int = preload("res://stream.gd").PER_PACK
-	for p in ceili(n / float(per)):
+	var out: String = OS.get_cmdline_user_args()[0]; var n: int = JSON.parse_string(FileAccess.get_file_as_string("res://assets/world.json")).sections; var st := preload("res://stream.gd")
+	for p in st.pack_of(n - 1) + 1:
 		var k := PCKPacker.new(); k.pck_start("%s/w%d.pck" % [out, p]); var c := 0
-		for i in range(p * per, mini(n, (p + 1) * per)):
+		for i in range(n).filter(func(q): return st.pack_of(q) == p):
 			var b := "res://assets/sec/s%02d" % i
 			for e in [".json", ".bin", "r.bin", "v.bin"]: k.add_file(b + e, b + e); c += 1
 			for w in 90:   # a, a1, a2 ... b, b1 ... c

@@ -24,7 +24,7 @@ func lay(i: int, p: Vector3, n: Vector3, up: Vector3, size: Vector2, c: Color) -
 	var y := (up - n * up.dot(n)).normalized(); mm.set_instance_transform(i, Transform3D(Basis(y.cross(n) * size.x, y * size.y, n), p + n * .004)); mm.set_instance_color(i, c)
 
 func fill(key: Vector3i) -> bool:   # one stretch of road, always with the same result
-	var k: String = ["south", "north"][key.x]; var g := RandomNumberGenerator.new(); g.seed = key.y * 7919 + key.x * 104729 + 17; var ids := []; var s0 := key.y * CELL; var fw: Vector3 = main.dir_at(k, int(s0 / main.step)); var right := fw.cross(Vector3.UP).normalized()
+	var k: String = main.WAYS[key.x]; var g := RandomNumberGenerator.new(); g.seed = key.y * 7919 + key.x * 104729 + 17; var ids := []; var s0 := key.y * CELL; var fw: Vector3 = main.dir_at(k, int(s0 / main.step)); var right := fw.cross(Vector3.UP).normalized()
 	if not ray(main.at(k, s0) + Vector3.UP, main.at(k, s0) + Vector3.DOWN * 2): return false   # not loaded yet
 	var take := func() -> int:
 		if free.is_empty(): return -1
@@ -67,11 +67,11 @@ func _physics_process(_dt: float) -> void:
 	if c.held: return
 	if tick % 12 == 0:
 		var want := {}; todo.clear()
-		for x in 2:
-			var a: Array = c.along(["south", "north"][x])
+		for x in 4:
+			var a: Array = c.along(main.WAYS[x])
 			if a[1] > 3600: continue
 			for y in range(int((a[0] - REACH) / CELL), int((a[0] + REACH) / CELL) + 1):
-				if y >= 0 and y * CELL < main.routes[["south", "north"][x]].size() * main.step - 12: want[Vector3i(x, y, 0)] = true
+				if y >= 0 and y * CELL < main.routes[main.WAYS[x]].size() * main.step - 12: want[Vector3i(x, y, 0)] = true
 		for k in cells.keys():
 			if not want.has(k):
 				for i in cells[k]: mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0, -500, 0))); free.append(i)

@@ -4,7 +4,12 @@ var main; var cells := {}; var todo := []; var tick := 0
 const CELL := 80.0; const REACH := 330.0
 const BUSY := [[-3, 16, .9], [55, 64, .6], [140, 156, 1.0], [168, 190, 1.0], [226, 240, .9], [262, 270, .6], [338, 352, .9], [360, 374, 1.0]]   # survey stations of junctions and markets
 const SIZE := {0: Vector2(1.75, 3.9), 1: Vector2(.7, 1.9), 2: Vector2(1.8, 4.4), 3: Vector2(1.8, 5.0), 4: Vector2(1.37, 2.8), 5: Vector2(1.1, 2.8), 6: Vector2(1.75, 4.6), 7: Vector2(2.5, 8.6), 8: Vector2(2.5, 10.2), 9: Vector2(2.5, 8.8)}   # by index in main.PARK
-var still := {"south": [], "north": []}   # what the traffic has to steer round
+var still := {"south": [], "north": [], "east": [], "west": []}   # what the traffic has to steer round
+var rows := {}           # along AT Road they are part of the world: all of them in order, [distance, offset, length, width], see tools/join.py
+
+func _ready() -> void:
+	rows = JSON.parse_string(FileAccess.get_file_as_string("res://assets/rows.json"))
+	for k in rows: rows[k] = rows[k].map(func(a): return {"k": k, "s": a[0], "off": a[1], "want": a[1], "fwd": a[1], "v": 0.0, "len": a[2], "wd": a[3], "f": {}, "still": true})
 
 func ray(a: Vector3, b: Vector3) -> Dictionary: return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 1))
 
@@ -13,6 +18,9 @@ func _physics_process(_dt: float) -> void:
 	if c.held: return
 	if tick % 20 == 1:
 		var want := {}; todo.clear()
+		for k in rows:
+			var a: Array = c.along(k); var l: Array = rows[k]; var by := func(o, s): return o.s < s
+			still[k] = [] if a[1] > 160000 else l.slice(l.bsearch_custom(a[0] - 450, by), l.bsearch_custom(a[0] + 450, by))
 		for x in 2:
 			var k: String = ["south", "north"][x]; var a: Array = c.along(k)
 			if a[1] > 6400: continue

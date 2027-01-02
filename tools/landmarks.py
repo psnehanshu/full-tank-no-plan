@@ -1,7 +1,7 @@
 """The places that deserve more than the generic road builder: both Saraighat bridges, the Jalukbari interchange gardens, the
 inter-state bus terminal with its surroundings, and the Khanapara junction.  Positions are (station, metres left of the middle).
 Shapes were read off street-level photos; names of businesses are left out or invented."""
-import math,sys,numpy as np,shapely
+import json,os,math,sys,numpy as np,shapely
 from types import SimpleNamespace as NSp
 from nh27 import K,TRUSS,SPAN_L,SPAN_R
 import places,temple,hubs,approach,amingaon,jalukbari
@@ -51,8 +51,14 @@ def over(g,P,gz):   # the line on its embankment beside the Jalukbari interchang
     J=g.JK['rail'];j=int(np.hypot(*(P.X-J.C).T).argmin());q=np.abs(P.s-P.s[j]);top=J.z+J.top+.35;z=g.g1(np.maximum(top-np.maximum(q-40,0)*.012,gz+.35),4);z=np.where(q<20,top,z);v=z-gz;kp=q<620;run=1.45*v
     for k,R in g.JK.items():
         if k in('R06','R07','R17'):run=np.minimum(run,np.maximum(.5,R.K.query(P.X)[0]-R.w-3.6))
-    for sd in(1,-1):a,b=((sd*2.6,z-.3),(sd*(2.6+run),gz-.6));a,b=(b,a) if sd>0 else (a,b);g.rib(P,'rl','ground',*a,*b,kp&(q>12.5),(0,1),4.,(.34,.42,.22),1)
-    g.rib(P,'rl','ground',2.6,z-.3,-2.6,z-.3,kp&(q>12.5),(0,1),4.,(.50,.47,.42),1);g.rib(P,'rl','rail',1.5,z,-1.5,z,kp,(0,1),3.,step=1)
+    bank=kp&(q>12.5);f=os.path.join(os.path.dirname(os.path.abspath(__file__)),'join.json')
+    if os.path.exists(f):
+        from scipy.spatial import cKDTree
+        w=json.load(open(f));X=[]
+        for n in'ew':x=np.array(w[n])[:,:2];t=np.gradient(x,axis=0);t/=np.linalg.norm(t,axis=1)[:,None];X.append(x+np.c_[-t[:,1],t[:,0]]*2.6)   # the left opening, where everybody drives
+        d=cKDTree(np.vstack(X)).query(P.X)[0];run=np.minimum(run,np.maximum(.3,d-4.9));bank&=d>4.6   # the bank stays off the lanes to AT Road
+    for sd in(1,-1):a,b=((sd*2.6,z-.3),(sd*(2.6+run),gz-.6));a,b=(b,a) if sd>0 else (a,b);g.rib(P,'rl','ground',*a,*b,bank,(0,1),4.,(.34,.42,.22),1)
+    g.rib(P,'rl','ground',2.6,z-.3,-2.6,z-.3,bank,(0,1),4.,(.50,.47,.42),1);g.rib(P,'rl','rail',1.5,z,-1.5,z,kp,(0,1),3.,step=1)
     if J.zr is None:J.zr=np.interp(J.P.s-J.s0,P.s-P.s[j],z)
 # ---------- Saraighat
 def saraighat(g):

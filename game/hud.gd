@@ -4,13 +4,13 @@ var root: Control; var spd: Label; var msg: Label; var sub: Label; var map: Cont
 var pts := {}; var font: Font; var pad: Control; var rear: Control
 var fingers := {}       # finger index -> {role, o: where it landed, p: where it is}
 var touchy := OS.has_feature("web_android") or OS.has_feature("web_ios") or OS.has_feature("mobile")
-const PLACES := [[-68, "Amingaon", Vector2(12, 2)], [-34, "Saraighat", Vector2(12, 2)], [7, "Jalukbari", Vector2(12, 0)], [149, "Garchuk", Vector2(-34, -12)], [176, "ISBT", Vector2(-20, 26)], [232, "Lokhra", Vector2(-26, -12)], [346, "Basistha", Vector2(-58, -12)], [370, "Khanapara", Vector2(-78, 26)]]   # survey station, name, where the label sits
+const PLACES := [[-68, "Amingaon", Vector2(12, 2)], [-34, "Saraighat", Vector2(12, 2)], [7, "Jalukbari", Vector2(12, 0)], [149, "Garchuk", Vector2(-34, -12)], [176, "ISBT", Vector2(-20, 26)], [232, "Lokhra", Vector2(-26, -12)], [346, "Basistha", Vector2(-58, -12)], [370, "Khanapara", Vector2(-78, 26)], [1045, "Maligaon", Vector2(-34, -10)], [1116, "Bharalumukh", Vector2(-106, -4)], [1173, "Paltan Bazar", Vector2(8, 8)]]   # survey station, name, where the label sits
 const HORN := 58.0       # radius of the horn button
 var mouse_horn := false
 var picks := {}; var down := Vector2.INF   # labels of the start screen; where a finger or the mouse went down on it
 var veil := ""; var done := 0.0; var back := 0.0; var note := ""; var noted := 0.0; var word := ""; var heard := 0.0; var keyed := false
-var idle := 0.0; var told := 0.0; var here := ""; var ended := false; var stay := false   # seconds standing still; how long the big text has been up; the place we are in; Khanapara has been announced; its text stays until the player drives on
-const STOPS := [[-72, -62, "আমিনগাঁও", "Amingaon"], [-50, -17, "শৰাইঘাট", "Saraighat bridge"], [1, 14, "জালুকবাৰী", "Jalukbari"], [145, 153, "গড়চুক", "Garchuk"], [171, 187, "আই এছ বি টি", "ISBT"], [227, 237, "লখৰা", "Lokhra"], [306, 314, "গেমছ ভিলেজ", "Games Village"], [342, 350, "বশিষ্ঠ", "Basistha"], [366, 390, "খানাপাৰা", "Khanapara"]]   # from station, to station, names
+var idle := 0.0; var told := 0.0; var here := ""; var lately := {}; var ended := ""; var stay := false   # seconds standing still; how long the big text has been up; the place we are in; Khanapara has been announced; its text stays until the player drives on
+const STOPS := [[-72, -62, "আমিনগাঁও", "Amingaon"], [-50, -17, "শৰাইঘাট", "Saraighat bridge"], [1, 14, "জালুকবাৰী", "Jalukbari"], [985, 999, "জালুকবাৰী", "Jalukbari"], [1009, 1018, "আদাবাৰী", "Adabari"], [1037, 1052, "মালিগাঁও", "Maligaon"], [1071, 1080, "কামাখ্যা গেট", "Kamakhya Gate"], [1109, 1119, "ভৰলুমুখ", "Bharalumukh"], [1128, 1138, "আঠগাঁও", "Athgaon"], [1142, 1150, "ফাঁচীবজাৰ", "Fancy Bazar"], [1168, 1177, "পল্টন বজাৰ", "Paltan Bazar"], [145, 153, "গড়চুক", "Garchuk"], [171, 187, "আই এছ বি টি", "ISBT"], [227, 237, "লখৰা", "Lokhra"], [306, 314, "গেমছ ভিলেজ", "Games Village"], [342, 350, "বশিষ্ঠ", "Basistha"], [366, 390, "খানাপাৰা", "Khanapara"]]   # from station, to station, names
 const REACH := 110.0    # sideways thumb travel for full steering
 
 func lab(sz: int, pos: Vector2, preset: int, al := HORIZONTAL_ALIGNMENT_LEFT, p: Control = null) -> Label:
@@ -25,10 +25,11 @@ func _ready() -> void:
 	spd = lab(54, Vector2(24, 8), Control.PRESET_TOP_LEFT)
 	map = Control.new(); map.size = Vector2(340, 214); map.mouse_filter = Control.MOUSE_FILTER_IGNORE; map.draw.connect(_draw_map); root.add_child(map)
 	var lo := Vector2.INF; var hi := -Vector2.INF
-	for p in main.routes.south: lo = lo.min(Vector2(p.x, p.z)); hi = hi.max(Vector2(p.x, p.z))
+	for p in main.routes.south + main.routes.east: lo = lo.min(Vector2(p.x, p.z)); hi = hi.max(Vector2(p.x, p.z))
 	var k: float = minf(300 / (hi.x - lo.x), 158 / (hi.y - lo.y))
-	pts = {"lo": lo, "k": k, "l": PackedVector2Array()}
-	for i in range(0, main.routes.south.size(), 24): pts.l.append(mp(main.routes.south[i]))
+	pts = {"lo": lo, "k": k, "l": PackedVector2Array(), "e": PackedVector2Array()}
+	for a in [["l", "south"], ["e", "east"]]:
+		for i in range(0, main.routes[a[1]].size(), 24): pts[a[0]].append(mp(main.routes[a[1]][i]))
 	rear = preload("res://mirror.gd").new(); rear.main = main; rear.car = car; root.add_child(rear)
 	start = Control.new(); start.set_anchors_preset(Control.PRESET_FULL_RECT); start.mouse_filter = Control.MOUSE_FILTER_IGNORE; start.draw.connect(_draw_start); root.add_child(start)
 	msg = lab(64, Vector2(0, -210), Control.PRESET_CENTER, HORIZONTAL_ALIGNMENT_CENTER)
@@ -135,9 +136,9 @@ func _draw_pad() -> void:   # left half: race above, brake below.  right half: a
 func mp(p: Vector3) -> Vector2: return (Vector2(p.x, p.z) - pts.lo) * pts.k + Vector2(20, 24)
 
 func _draw_map() -> void:
-	map.draw_style_box(_bg(), Rect2(Vector2.ZERO, map.size)); map.draw_polyline(pts.l, Color(.95, .8, .2), 4, true)
+	map.draw_style_box(_bg(), Rect2(Vector2.ZERO, map.size)); map.draw_polyline(pts.e, Color(.93, .62, .22), 4, true); map.draw_polyline(pts.l, Color(.95, .8, .2), 4, true)
 	for a in PLACES:
-		var c := mp(main.at("south", main.s_of("south", a[0]), 0)); map.draw_circle(c, 5, Color(.2, .9, .45) if a[0] == 370 else Color.WHITE); var t: Vector2 = c + a[2]
+		var w := "east" if a[0] > 900 else "south"; var c := mp(main.at(w, main.s_of(w, a[0]), 0)); map.draw_circle(c, 5, Color(.2, .9, .45) if a[0] in [370, 1173] else Color.WHITE); var t: Vector2 = c + a[2]
 		map.draw_string_outline(font, t, a[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 19, 5, Color(0, 0, 0, .6)); map.draw_string(font, t, a[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(1, 1, 1, .95))
 	map.draw_circle(mp(car.global_position), 7, Color.WHITE); map.draw_circle(mp(car.global_position), 5, Color(.85, .1, .1))
 
@@ -145,7 +146,7 @@ func _bg(k := .42) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new(); s.bg_color = Color(0, 0, 0, k); s.set_corner_radius_all(12); return s
 
 func _leave() -> void:   # back to the start screen
-	car.restart(); car.started = false; car.auto = false; car.engine.stop(); fingers.clear(); car.touch = {"gas": false, "brake": false, "steer": 0.0}; down = Vector2.INF; ended = false; stay = false; here = ""; _title()
+	car.restart(); car.started = false; car.auto = false; car.engine.stop(); fingers.clear(); car.touch = {"gas": false, "brake": false, "steer": 0.0}; down = Vector2.INF; ended = ""; stay = false; here = ""; lately = {}; _title()
 	if OS.has_feature("web"): JavaScriptBridge.eval("document.body.classList.remove('driving')")
 
 func _notification(w: int) -> void:   # Android's back button or gesture
@@ -193,15 +194,16 @@ func _go() -> void:
 	if OS.has_feature("web"): JavaScriptBridge.eval("document.body.classList.add('driving')")   # the page hides the link to the credits
 
 func _announce(dt: float) -> void:   # the name of each place on the way, big, for a moment
-	var st: float = main.sta_of("south", car.s_along); told += dt
-	if car.finished and not ended:
-		ended = true; stay = true; here = "Khanapara"; told = 0.0; msg.text = "খানাপাৰা!"; sub.text = "%d:%02d from Amingaon, %d bumps\nDrive on, or turn around and come back" % [int(car.time) / 60, int(car.time) % 60, car.hits]
-	elif not car.finished: ended = false; stay = false
+	var st: float = main.sta_of(car.road, car.s_along); told += dt; for k in lately: lately[k] += dt
+	if car.goal != ended and car.goal:   # Khanapara or Paltan Bazar
+		ended = car.goal; stay = true; here = ended; told = 0.0; lately[here] = 0.0; msg.text = {"Khanapara": "খানাপাৰা!", "Paltan Bazar": "পল্টন বজাৰ!"}[ended]; sub.text = "%d:%02d from Amingaon, %d bumps\nDrive on, or turn around and come back" % [int(car.time) / 60, int(car.time) % 60, car.hits]
+	elif not car.goal: ended = ""; stay = false
 	if stay and told > 5 and absf(car.speed) > 2: stay = false; told = 99.0
-	for p in STOPS:
-		if p[3] == here:
-			if st < p[0] - 3 or st > p[1] + 3: here = ""   # gone: next time it is announced again
-		elif st > p[0] and st < p[1] and not stay and (p[3] != "Khanapara" or car.finished): here = p[3]; told = 0.0; msg.text = p[2]; sub.text = p[3]
+	if here:
+		if not STOPS.any(func(p): return p[3] == here and st > p[0] - 3 and st < p[1] + 3): here = ""   # gone: next time it is announced again
+	elif not stay:
+		for p in STOPS:
+			if st > p[0] and st < p[1] and lately.get(p[3], 99.0) > 60 and (not p[3] in ["Khanapara", "Paltan Bazar"] or car.goal): here = p[3]; lately[here] = 0.0; told = 0.0; msg.text = p[2]; sub.text = p[3]; break
 	var a := move_toward(msg.modulate.a, 1.0 if stay or told < 3.5 and here else 0.0, dt * 2); msg.modulate.a = a; sub.modulate.a = a
 
 func _process(dt: float) -> void:
@@ -226,6 +228,6 @@ func _process(dt: float) -> void:
 		if tg != null: main.glass.probe = int(tg)
 		if JavaScriptBridge.eval("var t=window.ta;window.ta=null;t"): car.traffic.amb_in = 0.0   # tests: an ambulance, please
 		var ts = JavaScriptBridge.eval("var t=window.tps;window.tps=null;t")   # the same by survey station, for the way out
-		if ts != null: car.place("south", main.s_of("south", float(ts)))
+		if ts != null: var k := "east" if float(ts) > 900 else "south"; car.place(k, main.s_of(k, float(ts)))
 		var cv = JavaScriptBridge.eval("var t=window.cv;window.cv=null;t?t.join(','):null")   # debug: look at the world from a fixed point
 		if cv != null: car.peek = Array(str(cv).split_floats(","))

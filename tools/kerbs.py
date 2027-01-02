@@ -1,9 +1,9 @@
 """Finds the kerbs next to both carriageways in the finished road sections, so that the game knows where they are: python tools/kerbs.py game/assets
--> kerbs.bin: for south, then north, every 4 m along: offset of the left kerb's face, its height, the same on the right (int16, centimetres; 32767 = no kerb)"""
+-> kerbs.bin: for south, north, east, west, every 4 m along: offset of the left kerb's face, its height, the same on the right (int16, centimetres; 32767 = no kerb)"""
 import sys,json,glob,struct,numpy as np
 from scipy.spatial import cKDTree
 A=sys.argv[1];W=json.load(open(f'{A}/world.json'));b=np.fromfile(f'{A}/route.bin','<f4').reshape(-1,7);R={};o=0
-for k in('south','north'):n=int(W['n'][k]);R[k]=b[o:o+n];o+=n
+for k in W['n']:n=int(W['n'][k]);R[k]=b[o:o+n];o+=n
 P=[]
 for f in sorted(glob.glob(f'{A}/sec/s*.glb')):
     d=open(f,'rb').read();n=struct.unpack('<I',d[12:16])[0];j=json.loads(d[20:20+n]);B=d[28+n:]

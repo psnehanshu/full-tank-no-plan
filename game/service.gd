@@ -1,19 +1,26 @@
 extends Node3D
 # Slow traffic on the service roads on both sides of the highway: it goes both ways, keeps left, squeezes past what stands about, stops for passengers and turns round where the road ends.
 var main; var traffic; var v := []; var rng := RandomNumberGenerator.new(); var tick := 0; var here := 0; var n := 0
+var sets := []; var road := "south"   # the same for each road
 var line := [PackedVector3Array(), PackedVector3Array()]; var side_ := [PackedVector3Array(), PackedVector3Array()]; var open_ := [PackedByteArray(), PackedByteArray()]   # left and right of the highway when driving to Khanapara, a point every 4 m
 const MIX := ["erick", "npc_speed400", "bauto", "scooter", "npc_maruti", "gogo", "bike2", "erick", "npc_alto", "bauto", "npc_ntorq", "van", "gogo", "npc_dmax"]
 const STEP := 4.0; const NEAR := 60.0; const REACH := 290.0
 const LANE := [1.75, 1.45, 1.35]; const PACE := [[7.0, 10.5], [5.0, 7.5], [6.0, 9.5]]; const PULL := [3.5, 2.0, 2.6]   # by kind of driver
 
 func _ready() -> void:
-	rng.seed = 91; var f := FileAccess.get_file_as_bytes("res://assets/service.bin").to_float32_array(); n = f.size() / 8; var o := 0   # see the end of tools/world.py
-	for s in 2:
-		for i in n: line[s].append(Vector3(f[o], f[o + 1], f[o + 2])); open_[s].append(int(f[o + 3] > .5)); o += 4
-		for i in n: side_[s].append((line[s][mini(i + 1, n - 1)] - line[s][maxi(i - 1, 0)]).normalized().cross(Vector3.UP).normalized())
+	rng.seed = 91; var f := FileAccess.get_file_as_bytes("res://assets/service.bin").to_float32_array(); var o := 0   # see the end of tools/world.py
+	for m in main.data.service:
+		n = int(m); line = [PackedVector3Array(), PackedVector3Array()]; side_ = [PackedVector3Array(), PackedVector3Array()]; open_ = [PackedByteArray(), PackedByteArray()]
+		for s in 2:
+			for i in n: line[s].append(Vector3(f[o], f[o + 1], f[o + 2])); open_[s].append(int(f[o + 3] > .5)); o += 4
+			for i in n: side_[s].append((line[s][mini(i + 1, n - 1)] - line[s][maxi(i - 1, 0)]).normalized().cross(Vector3.UP).normalized())
+		sets.append([n, line, side_, open_])
+	change("south")
 	for i in MIX.size():
 		var r: Dictionary = traffic.make(MIX[i], 200 + i); var p: Array = PACE[r.kind]
 		r.merge({"k": "", "side": i % 2, "d": 1 if i % 4 < 2 else -1, "vm": rng.randf_range(p[0], p[1]), "lane": LANE[r.kind], "pass": 0.0, "turn": -1.0, "gap": 999.0, "gv": 0.0, "wait": 0.0, "live": false}, true); v.append(r)
+
+func change(r: String) -> void: road = r; var q: Array = sets[0 if r == "south" else 1]; n = q[0]; line = q[1]; side_ = q[2]; open_ = q[3]; here = 0
 
 func point(s: int, a: float, off: float) -> Vector3:
 	var f := clampf(a / STEP, 0, n - 1.001); var i := int(f); return line[s][i].lerp(line[s][i + 1], f - i) + side_[s][i].lerp(side_[s][i + 1], f - i) * off
@@ -39,7 +46,7 @@ func locate() -> void:   # the player's place along the highway
 func spread(r: Dictionary, near_too: bool) -> void:   # a new start, out of sight if possible
 	traffic.get_up(r); r.live = false
 	for tr in 8:
-		var s := rng.randi() % 2; var a := here * STEP + (rng.randf_range(35, REACH - 20) if near_too else rng.randf_range(205, REACH - 10)) * (1 if rng.randf() < .7 == (main.car.near_route == "south") else -1)
+		var s := rng.randi() % 2; var a := here * STEP + (rng.randf_range(35, REACH - 20) if near_too else rng.randf_range(205, REACH - 10)) * (1 if rng.randf() < .7 == (main.car.near_route == main.car.road) else -1)
 		if not clear(s, a, 26): continue
 		if v.any(func(o): return o != r and o.live and o.side == s and absf(o.s - a) < 14): continue
 		r.live = true; r.side = s; r.s = a; r.d = 1 if rng.randf() < .5 else -1; r.v = r.vm * .8; r.off = -r.d * r.lane; r.lv = 0.0; r.pass = 0.0; r.turn = -1.0; r.gap = 999.0; r.wait = 0.0; put(r); r.b.reset_physics_interpolation(); break
@@ -76,6 +83,9 @@ func think(r: Dictionary) -> void:   # what is in the way, and is there room to 
 func _physics_process(dt: float) -> void:
 	if main.car.held: return
 	tick += 1
+	if main.car.road != road and line[0][here].distance_squared_to(main.car.global_position) > 48400:   # out of sight
+		change(main.car.road)
+		for r in v: traffic.get_up(r); r.live = false; r.b.visible = false; r.b.collision_layer = 0
 	if tick % 6 == 1: locate()
 	for j in v.size():
 		var r: Dictionary = v[j]; var away: float = absf(r.s - here * STEP)

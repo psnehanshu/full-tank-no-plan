@@ -11,7 +11,9 @@ def two(m,v,f,uv=None,c=(1,1,1)):   # faces seen from both sides, where the mate
     v=np.asarray(v,float).reshape(-1,3);f=np.asarray(f);n=len(v);m.add(np.r_[v,v],np.r_[f,f[:,::-1]+n],None if uv is None else np.r_[np.asarray(uv,float),np.asarray(uv,float)],np.r_[c,c] if np.ndim(c)==2 else c)
 class Seg:   # one surveyed road
     def __init__(s,g,n):
-        import jalukbari as JB;s.g=g;s.n=n;s.v=None;s.edge=n in('HE','HW','GE','GW')
+        import jalukbari as JB;s.g=g;s.n=n;s.v=None;s.edge=n in('HE','HW','GE','GW','HM','GM')
+        if s.edge and n[1]=='M':s.dr=1;s.P=g.H;s.key=g.sta;s.c=np.zeros(g.H.n);s.up=n[0]=='H';s.z=g.dz[1] if s.up else g.hz-.03;s.w=99.;s.lim=99.;return   # the middle of the road
+        s.lim=1.3
         if s.edge:s.dr=sd=1 if n[1]=='E' else -1;s.P=g.H;s.key=g.sta;s.c=sd*g.ED[sd];s.up=n[0]=='H';s.z=g.dz[sd] if s.up else g.hz-.03;s.w=.9;return
         X=JB.PT[n];s.N=len(X)
         if n in SIDE or n in DECK:
@@ -25,7 +27,7 @@ class Seg:   # one surveyed road
     def at(s,n,o=0.,d=0.,k=None):   # o metres to the left of the middle, d metres further on
         P=s.P;v=s.k_(n) if k is None else k;j=float(np.interp(v,s.key,np.arange(P.n)));j=float(np.interp(np.interp(j,np.arange(P.n),P.s)+d*s.dr,P.s,np.arange(P.n)));i=int(min(j,P.n-2));f=j-i;mix=lambda a:a[i]*(1-f)+a[i+1]*f;l=P.L[i]*(1-f)+P.L[i+1]*f
         p=mix(P.X)+l*(mix(s.c)+s.dr*o);t=(P.T[i]*(1-f)+P.T[i+1]*f)*s.dr;z=float(mix(s.z));high=s.up or s.v is not None and s.v[i]>.3
-        if s.edge:z=z if s.up and o<1.3 else float(s.g.J['F'](p)[0])+.03
+        if s.edge:z=z if s.up and o<s.lim else float(s.g.J['F'](p)[0])+.03
         elif abs(o)>s.w+.4 and not(high and abs(o)<s.w+1.3):
             b=getattr(P,'bank',{}).get(1 if o*s.dr>0 else -1);z=float(s.g.J['F'](p)[0])+.03
             if b is not None:

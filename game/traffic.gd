@@ -67,7 +67,7 @@ func make(k: String, i: int) -> Dictionary:   # one vehicle with its people
 		for j in far.mesh.get_surface_count(): if far.mesh.surface_get_material(j) == main.mats.tankskin: far.set_surface_override_material(j, ov.tankskin)
 	for x in m.find_children("*", "MeshInstance3D", true, false): x.visibility_range_end = NEAR
 	if q[4] == 3 and k != "cbus": main.fx_exhaust(b, Vector3(.9, .6, 4.4 if k == "truck" else 5.2))
-	var r := {"b": b, "k": "south" if i % 5 < 3 else "north", "t": k, "s": 0.0, "v": 0.0, "vm": q[0] * rng.randf_range(.85, 1.15), "len": q[1], "wd": q[2], "way": w, "kind": q[4],
+	var r := {"b": b, "k": main.car.near_route if i % 5 < 3 else main.OPP[main.car.near_route], "t": k, "s": 0.0, "v": 0.0, "vm": q[0] * rng.randf_range(.85, 1.15), "len": q[1], "wd": q[2], "way": w, "kind": q[4],
 		"n": i, "l0": 0.0, "lw": 7.0, "l1": 0.0, "lw1": 7.0, "p": 0.0, "tp": 0.0, "hp": 0.0, "lv": 0.0, "off": 0.0, "fwd": 0.0, "want": 0.0, "hot": q[4] in [0, 2] and rng.randf() < .55, "home": 0.0, "nb": [], "fl": -NEVER, "fr": NEVER, "gap": 999.0, "gv": 0.0,
 		"out": false, "park": 0.0, "ang": 0.0, "pat": rng.randf_range(1, 4), "hn": 0, "ht": 0.0, "pit": rng.randf_range(.92, 1.09), "behind": false, "give": false, "w": m.find_children("*_w*", "MeshInstance3D", true, false), "wr": .30 if two else .25 if q[4] == 1 else .4, "rd": seat(b, k) if two else [], "drv": crew(b, k) if SEATS.has(k) else null, "f": {}}
 	if OWN.has(k): r.wr = r.w[0].position.y
@@ -135,7 +135,9 @@ func put(r: Dictionary) -> void:
 func fill() -> void:   # everybody spread out around the player
 	look(); var c: Node3D = main.car; var done := []
 	for r in v:
-		get_up(r); var n: float = main.routes[r.k].size() * main.step; var at: float = c.along(r.k)[0]; var here: bool = r.k == c.near_route
+		get_up(r)
+		if r.k != c.near_route and r.k != main.OPP[c.near_route]: r.k = c.near_route if r.n % 5 < 3 else main.OPP[c.near_route]
+		var n: float = main.routes[r.k].size() * main.step; var at: float = c.along(r.k)[0]; var here: bool = r.k == c.near_route
 		for tr in 30:
 			var d := rng.randf_range(-BEHIND + 30, AHEAD - 20) if here else rng.randf_range(-AHEAD + 20, GONE - 10); r.s = at + d
 			if r.s < 12 or r.s > n - 60 or here and absf(d) < 16 + r.len: continue
@@ -408,7 +410,7 @@ func think(r: Dictionary) -> void:   # a few times a second: who is around, is t
 	r.ang = r.ang + (.45 if now else .25) if held else maxf(0, r.ang - .15)
 	if r.ang > r.pat or (now and r.v > me.v + 3 and rng.randf() < .35) or rng.randf() < .004:
 		toot(r, 2 if rng.randf() < .3 else 1, rng.randf() < .08); r.ang = 0.0; r.pat = rng.randf_range(1.2, 6)
-	if r.kind == 1 and rng.randf() < .0016: r.park = rng.randf_range(5, 11)   # someone wants to get in, right here
+	if r.kind == 1 and w > 3.0 and rng.randf() < .0016: r.park = rng.randf_range(5, 11)   # someone wants to get in, right here
 
 func ambulance(dt: float, ps: Dictionary) -> void:   # comes from behind or on the other side every now and then
 	if amb.k != "":
@@ -416,10 +418,25 @@ func ambulance(dt: float, ps: Dictionary) -> void:   # comes from behind or on t
 	if amb.b.visible: v.erase(amb); amb.b.visible = false; amb.b.collision_layer = 0; sirens.l.stop(); sirens.r.stop(); amb_in = rng.randf_range(75, 170)
 	amb_in -= dt if main.car.started else 0.0
 	if amb_in > 0 or me.k == "": return
-	var k: String = me.k if rng.randf() < .7 else "north" if me.k == "south" else "south"; var t: float = ps[k] - (rng.randf_range(170, 210) if k == me.k else 330.0); amb_in = 2.0
+	var k: String = me.k if rng.randf() < .7 else main.OPP[me.k]; var t: float = ps[k] - (rng.randf_range(170, 210) if k == me.k else 330.0); amb_in = 2.0
 	if t < 20 or t > main.routes[k].size() * main.step - 500 or v.any(func(o): return o.k == k and absf(o.s - t) < 11): return
 	amb.k = k; amb.s = t; amb.v = 20.0; amb.hp = .86; amb.p = .86; amb.tp = .86; amb.lv = 0.0; amb.nb = []; amb.gap = 999.0; amb.gv = 0.0; amb.out = false; amb.park = 0.0; amb.behind = false; amb.fl = -NEVER; amb.fr = NEVER; amb.home = 9.0; measure(amb, 1); put(amb); amb.want = amb.off
 	v.append(amb); amb.b.visible = true; amb.b.collision_layer = 12; amb.b.reset_physics_interpolation(); sirens.v = -29.0 + main.car.LOUD; place_horn(sirens); sirens.l.play(); sirens.r.play()
+
+func merging(r: Dictionary) -> bool:   # is someone in the way where the ramp comes up to the highway?
+	var l: Dictionary = main.links[r.k]; var d: float = l.s - r.s
+	if r.k != "west" or d < 0 or d > 60: return false
+	for o in v + [me]:
+		if o.k == l.b and o.s > l.t - d - 22 and o.s < l.t - d + 9 and o.off < main.lane(l.b, l.t, 0) + 1.9: return true
+	return false
+
+func change(r: Dictionary) -> void:   # from the ramp onto the highway; and some of those on the left of the highway take the slip road to AT Road
+	var l: Dictionary = main.links[r.k]; var x: float = r.off
+	if r.k == "south":
+		x -= main.lane("south", l.s, 0)
+		if (r.n * 7 + int(r.s) + tick / 60) % 5 > 2 or absf(x) > 1.4 or r.kind == 3 and r.t != "cbus": return
+	else: x += main.lane(l.b, l.t, 0)
+	r.s = l.t + r.s - l.s; r.k = l.b; measure(r, 1); r.p = (x - r.l0) / r.lw; r.tp = r.hp; r.out = true; r.off = x; r.want = x; r.nb = []; r.fl = -NEVER; r.fr = NEVER; r.behind = false
 
 func top(r: Dictionary) -> float:   # those in a hurry will not stay behind the player
 	return clampf(me.v + 5, r.vm, 30) if r.hot and me.k == r.k and r.s < me.s + 25 and r.s > me.s - 260 and me.v > 4 else r.vm
@@ -427,7 +444,9 @@ func top(r: Dictionary) -> float:   # those in a hurry will not stay behind the 
 func _physics_process(tick_: float) -> void:
 	var c: Node3D = main.car
 	if c.held: return
-	look(); var ps := {"south": c.along("south")[0], "north": c.along("north")[0]}; tick += 1; ambulance(tick_, ps)
+	look(); var ps := {}; var twin: String = main.OPP[c.near_route]; tick += 1
+	for k in main.WAYS: ps[k] = c.along(k)[0]
+	ambulance(tick_, ps)
 	for j in v.size():
 		var r: Dictionary = v[j]; var dt := tick_; var away: float = absf(r.s - ps[r.k])
 		if r.hn > 0:
@@ -467,9 +486,12 @@ func _physics_process(tick_: float) -> void:
 		if r.home < 0: mood(r)
 		var vm := top(r) * (.85 if r.give else 1.0); var keep: float = (1.2 if r.kind == 0 else 2.0) + r.v * r.way[5]; var want := 0.0
 		if r.park > 0: r.park -= dt; vm = 5.0 if absf(r.off - r.want) > .5 else 0.0
+		if main.caps.has(r.k): vm = minf(vm, main.cap(r.k, r.s))
+		if main.links.has(r.k) and merging(r): vm = minf(vm, 5.0)
 		want = clampf(r.gv + (sqrt(9.0 * (gap - keep)) if gap > keep else gap - keep), 0, vm) if gap < 200 else vm
 		if want < 1.6 and r.park <= 0 and absf(r.want - r.off) > .4 and gap > .7: want = 1.6   # inch round it
-		r.v = move_toward(r.v, want, (r.way[6] if want > r.v else hard) * dt); r.s += r.v * dt
+		r.v = move_toward(r.v, want, (r.way[6] if want > r.v else hard) * dt); var s0: float = r.s; r.s += r.v * dt
+		if main.links.has(r.k) and s0 < main.links[r.k].s and r.s >= main.links[r.k].s: change(r)
 		var most := minf(r.way[0], .10 + r.v * .17); r.lv = move_toward(r.lv, clampf((r.want - r.off) * 1.5, -most, most), 4.5 * dt)
 		var fl: float = r.fl; var fr: float = r.fr
 		if me.k == r.k and absf(me.s - r.s) < (me.len + r.len) / 2 + .6:
@@ -490,8 +512,8 @@ func _physics_process(tick_: float) -> void:
 		r.behind = r.k == me.k and (r.s < me.s - 3 or r.behind and r.s <= me.s + 6) and absf(r.s - me.s) < 90
 		if r.t == "amb":
 			if r.s > n - 10 or absf(d) > 440: r.k = ""; continue
-		elif r.s > n - 8 or d > (AHEAD if r.k == c.near_route else GONE) or d < -(AHEAD if r.k != c.near_route else BEHIND + 65 if r.hot else BEHIND):
-			r.k = c.near_route if v.filter(func(o): return o.k == c.near_route).size() < MANY * .64 else "north" if c.near_route == "south" else "south"; n = main.routes[r.k].size() * main.step; var same: bool = r.k == c.near_route
+		elif r.s > n - 8 or r.k != c.near_route and r.k != twin and r.b.global_position.distance_squared_to(c.global_position) > 57600 or r.k == twin and d > GONE or r.k == c.near_route and d > AHEAD or d < -(AHEAD if r.k == twin else BEHIND + 65 if r.hot else BEHIND) and (r.k == twin or r.k == c.near_route):
+			r.k = c.near_route if v.filter(func(o): return o.k == c.near_route).size() < MANY * .64 else twin; n = main.routes[r.k].size() * main.step; var same: bool = r.k == c.near_route
 			for tr in 10:
 				var ahead := rng.randf_range(290, 425); var t: float = ps[r.k] + (ahead if same else -ahead)
 				if same and rng.randf() < (.75 if r.hot and me.v > 6 else clampf((r.vm - me.v) / 10 + .1, 0, .9)): t = ps[r.k] - rng.randf_range(185, 290 if r.hot else 225)   # comes up from behind

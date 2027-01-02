@@ -157,4 +157,4 @@ def build(g,LM):
         a=y0-math.radians(brg);p=x.p+np.array([math.cos(a),math.sin(a)])*dist;z=float(g.samp(g.ter,*p));s_=LM.Site(g,-4.24,9.3);s_.o=p;s_.z=z;s_.k=k;h=fl*3.1;s_.wall(-w/2,w/2,-d/2,d/2,-1,h,mt,col) if mt!='bare' else [s_.box(0,0,3.1*q,w,d,.35,col=col) for q in range(fl+1)]+[s_.box(u,v_,0,.8,.8,h,col=col) for u in np.linspace(-w/2+.6,w/2-.6,7) for v_ in(-d/2+.6,d/2-.6)]
         s_.box(0,0,h,w*.4,d*.4,3.,col=col);return s_,h
     for b,q,w,d,fl,c in((-52,790,26,18,19,(.70,.72,.76)),(-49.4,770,24,18,20,(.74,.75,.78)),(-46.8,800,28,18,18,(.70,.72,.76)),(-44.2,780,22,18,19,(.76,.77,.79)),(-41.8,810,26,18,17,(.72,.73,.77))):tower(b,q,w,d,fl,c)
-    s,h=tower(-31.5,760,74,24,11,(.60,.59,.57),'bare');s.box(10,0,0,1.6,1.6,h+17,'steel',(.72,.55,.20));s.box(22,0,h+15.5,56,1.2,1.4,'steel',(.72,.55,.20))
+    s,h=tower(-37,985,74,24,11,(.60,.59,.57),'bare');s.box(10,0,0,1.6,1.6,h+17,'steel',(.72,.55,.20));s.box(22,0,h+15.5,56,1.2,1.4,'steel',(.72,.55,.20))

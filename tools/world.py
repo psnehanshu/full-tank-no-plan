@@ -1,16 +1,21 @@
 """Builds the world from the surveyed corridor (corridor.json + nh27.py), Overture roads/buildings and terrain tiles, and
 exports it through Blender as one GLB plus one binary instance list per 400 m section.
 usage: python world.py <data dir> <terrain dir> <out dir> prep          once: ground, building plots, side roads
-       python world.py <data dir> <terrain dir> <out dir> <part> <parts>   every parts-th section; parts can run side by side"""
+       python world.py <data dir> <terrain dir> <out dir> <part> <parts>   every parts-th section; parts can run side by side
+With ROAD=at in the environment the same is done for AT Road (corridor_at.json + atroad.py + at_scene.py), after the highway's prep."""
 import cut,os,sys,json,math,pickle,numpy as np,shapely,shapely.affinity,shapely.ops,pyarrow.parquet as pq,pyarrow.compute as pc_
 from pyproj import Transformer
 from PIL import Image,ImageDraw
 from scipy.ndimage import gaussian_filter,gaussian_filter1d,map_coordinates,median_filter,distance_transform_edt
 from scipy.spatial import cKDTree
-HERE=os.path.dirname(os.path.abspath(__file__));sys.path.insert(0,HERE);import nh27 as N
+HERE=os.path.dirname(os.path.abspath(__file__));sys.path.insert(0,HERE);import seam
+AT=os.environ.get('ROAD')=='at'
+if AT:import atroad as N
+else:import nh27 as N
+K0=seam.FIRST if AT else 0   # number of the first section in the files
 D,TD,OUT=sys.argv[1:4];PREP=sys.argv[4]=='prep';WAY=sys.argv[4]=='way';PART,PARTS=(0,1) if PREP or WAY else (int(sys.argv[4]),int(sys.argv[5]))
 rng=np.random.default_rng(27);T=Transformer.from_crs(4326,32646,always_xy=True);inv=Transformer.from_crs(32646,4326,always_xy=True)
-J=json.load(open(HERE+'/corridor.json'));O=np.round(np.mean(J['mid'],0),1);Z0=52.;SP=4.;SW=3.1;CH=100   # sample step, half width of a service road, samples per section
+J=json.load(open(HERE+('/corridor_at.json' if AT else '/corridor.json')));O=seam.O;Z0=52.;SP=4.;SW=3.1;CH=100   # sample step, half width of a service road, samples per section
 g1=lambda a,s,**k:gaussian_filter1d(a,s,**{'mode':'nearest',**k})
 utm=lambda c:np.array(T.transform(*np.asarray(c)[:,:2].T)).T-O
 def table(f,cols=None):   # rows whose box touches the corridor
@@ -21,8 +26,8 @@ X_=np.array(J['mid'])
 class Path:
     def __init__(s,X):
         s.X=np.asarray(X,float);s.n=len(s.X);s.s=np.r_[0,np.cumsum(np.hypot(*np.diff(s.X,axis=0).T))];t=np.gradient(s.X,axis=0);t/=np.linalg.norm(t,axis=1)[:,None];s.T=t;s.L=np.c_[-t[:,1],t[:,0]]
-H=Path(X_-O);st=np.array(J['st']);sta=1+np.interp(H.s,st,np.arange(len(st)))
-sta=np.where(H.s<st[0],1+(H.s-st[0])/50,np.where(H.s>st[-1],len(st)+(H.s-st[-1])/50,sta))
+H=Path(X_-O);st=np.array(J.get('st',[0,1]));sta=1+np.interp(H.s,st,np.arange(len(st)))
+sta=J['base']+H.s/50 if AT else np.where(H.s<st[0],1+(H.s-st[0])/50,np.where(H.s>st[-1],len(st)+(H.s-st[-1])/50,sta))
 within=lambda r:np.any([(sta>=a[0])&(sta<=a[1]) for a in r],0) if len(r) else np.zeros(H.n,bool)
 has=lambda R,w:within([a[:2] for a in R if w in a[2].split()])
 lerp=lambda q:np.interp(sta,*np.array(q,float).T)
@@ -30,13 +35,14 @@ KT=cKDTree(H.X)
 def lat(p):   # nearest sample, signed distance from the middle, distance
     p=np.atleast_2d(p);d,i=KT.query(p);return i,((p-H.X[i])*H.L[i]).sum(1),d
 # ---------- ground raster on a 10 m local grid
-ST=10.;x0,x1=math.floor(H.X[:,0].min()/100-26)*100,math.ceil(H.X[:,0].max()/100+26)*100;y0,y1=math.floor(H.X[:,1].min()/100-26)*100,math.ceil(H.X[:,1].max()/100+26)*100
+ST=10.;x0,x1=math.floor(seam.NX[:,0].min()/100-26)*100,math.ceil(seam.NX[:,0].max()/100+26)*100;y0,y1=math.floor(seam.NX[:,1].min()/100-26)*100,math.ceil(seam.NX[:,1].max()/100+26)*100
 gx=np.arange(x0,x1+1,ST);gy=np.arange(y0,y1+1,ST)
 def samp(F,x,y):
     x=np.asarray(x,float);r=map_coordinates(F,[(np.atleast_1d(y)-y0)/ST,(np.atleast_1d(x)-x0)/ST],order=1,mode='nearest')
     return r if x.ndim else float(r[0])
-CACHE=OUT+'/prep.pkl'
-if PREP:
+CACHE=OUT+('/prep_at.pkl' if AT else '/prep.pkl')
+if PREP and AT:import at_ground;P_=at_ground.make(globals());hz=P_['hz']   # the highway's ground with a bed for this road
+elif PREP:
     XX,YY=np.meshgrid(gx,gy);lo,la=inv.transform(XX+O[0],YY+O[1]);n=2**14*256;tx=(lo+180)/360*n;ty=(1-np.arcsinh(np.tan(np.radians(la)))/math.pi)/2*n;a0,a1,b0,b1=int(tx.min()//256),int(tx.max()//256),int(ty.min()//256),int(ty.max()//256)
     M=np.vstack([np.hstack([np.asarray(Image.open(f'{TD}/{a}_{b}.png').convert('RGB')).astype(np.float32) for a in range(a0,a1+1)]) for b in range(b0,b1+1)]);M=M[...,0]*256+M[...,1]+M[...,2]/256-32768
     lw=median_filter(M[::3,::3],7).repeat(3,0).repeat(3,1)[:M.shape[0],:M.shape[1]];bad=(M<36)|(M>520)|(np.abs(M-lw)>45);print('bad elevation pixels',int(bad.sum()),'of',bad.size);M=M[tuple(distance_transform_edt(bad,return_distances=False,return_indices=True))]
@@ -72,17 +78,20 @@ if PREP:
     fl_=np.clip((d-60)/80,0,1)[...,None];col=np.clip(col*(1-.45*fl_)+np.array([.34,.46,.21])*.45*fl_,0,1);col=col*(1-high)+np.array([.055,.075,.03])*high;sand=np.maximum(np.clip(gaussian_filter(river,2)*3,0,1)*.7,np.clip(gaussian_filter(lake,1)*2.4,0,1)*.45)[...,None];col=col*(1-sand)+np.array([.60,.56,.42])*sand
     import hubs;hubs.level(ter,col,gx,gy,O,H,sta)
     P_={k:np.asarray(v,np.float32) for k,v in dict(ter=ter,d=d,col=col,slope=slope,noise=noise,river=np.maximum(river,lake),lake=lake).items()};P_|=dict(ii=ii.astype(np.int32),hz=hz);print('ground',ter.shape,'%.0f..%.0f m'%(ter.min()+Z0,ter.max()+Z0))
-else:P_=pickle.load(open(CACHE,'rb'));hz=P_['hz']
+else:
+    P_=pickle.load(open(CACHE,'rb'));hz=P_['hz']
+    if not AT and os.path.exists(OUT+'/ground.npz'):   # what AT Road did to the ground; it also takes over the houses and side roads that are nearer to it
+        q=np.load(OUT+'/ground.npz');P_['ter'],P_['col']=q['ter'],q['col'];P_['dall']=np.minimum(P_['d'],q['d']);P_['blds']=[b for b in P_['blds'] if not seam.at(b['pc'])[0]];P_['roads']=[(X,ok&~seam.at(X),*z) for X,ok,*z in P_['roads']]
 ter,d,col,slope,noise,river,lake=(P_[k] for k in('ter','d','col','slope','noise','river','lake'));zw=N.WATERZ-Z0;zl=N.LAKEZ-Z0
 # ---------- widths and heights of the two carriageways (index 1: L, -1: R)
-W_={1:g1(lerp(N.WIDTH_L),5),-1:g1(lerp(N.WIDTH_R),5)};wb=np.clip((-.5-sta)/3,0,1);ap=np.array(J['apart'])
+W_={1:g1(lerp(N.WIDTH_L),5),-1:g1(lerp(N.WIDTH_R),5)};wb=np.clip((-.5-sta)/3,0,1);ap=np.array(J.get('apart',np.zeros(H.n)))
 mi={sd:g1(lerp(N.MEDIAN),3)*(1-wb)+wb*np.maximum(.5,g1(ap,6)/2-W_[sd]/2) for sd in(1,-1)};SH={1:lerp(N.SHOULDER_L),-1:lerp(N.SHOULDER_R)};ED={sd:mi[sd]+W_[sd]+SH[sd] for sd in(1,-1)}   # ED: outer edge, shoulder included
 lift={}
 for sd,L_,DK in((1,N.LIFT_L,N.DECK_L),(-1,N.LIFT_R,N.DECK_R)):l=g1(np.where(sta<-5,np.maximum(lerp(DK)-Z0-hz,0),lerp(L_)),6);w=np.clip((-6-sta)/2,0,1);l=l*(1-w)+w*np.maximum(g1(lerp(DK),6)-Z0-hz,0);l[l<.12]=0;lift[sd]=l   # beside the river the deck is smoothed, not its height above the steep banks
 dz={sd:hz+lift[sd] for sd in(1,-1)};up={sd:lift[sd]>.3 for sd in(1,-1)}
 pick=lambda A,i,of:np.where(np.asarray(of)>0,A[1][i],A[-1][i])
 svL,svR=within(N.SERVICE_L),within(N.SERVICE_R)
-SL=np.maximum(g1(np.where(svL,np.maximum(np.array(J['svL']),ED[1]+7.2),ED[1]+7.2),8),ED[1]+6.6);SR_=np.maximum(g1(np.maximum(np.array(J['svR']),ED[-1]+7.2),8),ED[-1]+6.6)
+SL=np.maximum(g1(np.where(svL,np.maximum(np.array(J.get('svL',SH[1]*0)),ED[1]+7.2),ED[1]+7.2),8),ED[1]+6.6);SR_=np.maximum(g1(np.maximum(np.array(J.get('svR',SH[1]*0)),ED[-1]+7.2),8),ED[-1]+6.6)
 for sd,q in N.SERVICE_AT:q=np.array(q);A=SL if sd>0 else SR_;m=(sta>=q[0,0])&(sta<=q[-1,0]);A[m]=np.interp(sta[m],*q.T)   # surveyed places
 SV={1:svL,-1:svR};SO={1:SL,-1:SR_};BANK={1:within(N.BANK_L)&up[1],-1:within(N.BANK_R)&up[-1]};SPAN={1:within([N.SPAN_L]),-1:within([N.SPAN_R])};RUN=1.7   # embankments fall 1 in RUN
 plot=lambda sd:np.where(SV[sd],SO[sd]+SW+1.6,ED[sd]+3.5+np.where(BANK[sd],lift[sd]*RUN+2,0))   # where building plots start
@@ -91,14 +100,16 @@ WD=dict(trunk=8.6,trunk_link=6,primary=8,primary_link=6,secondary=7,secondary_li
 JS=np.array([3.7,2.6])   # around Jalukbari the map sits this much south-west of the survey
 if PREP:
     ramps=[];rails=[];roads=[];loop=[];water=samp;LM_EDGE=33.
+    if AT:import at_scene as LM_
     for r in table('segment').to_pylist():
         c=r['class'];lv=max([x['value'] for x in(r['level_rules'] or []) if x.get('value') is not None] or [0]);nm=(r['names'] or {}).get('primary') or '';X=utm(shapely.from_wkb(r['geometry']).coords)
         if len(X)<2:continue
         ds,i=KT.query(X);jb=(sta[i].mean()<16)&(sta[i].mean()>-14)
         if r['subtype']=='rail':
-            if ds.min()<700:rails.append((X,c))
+            if ds.min()<700 and not(AT and c=='unknown'):rails.append((X,c))
             continue
         if r['subtype']!='road' or ds.min()>470:continue
+        if AT and (not seam.at(X).any() or LM_.taken(X,c)):continue
         if c in('trunk','trunk_link') and lv>0:
             if 'Ramp' in nm or (jb and np.median(ds)>30):ramps.append(X+JS)
             continue
@@ -117,24 +128,26 @@ if PREP:
         if s[-1]<6:continue
         q=np.linspace(0,s[-1],max(2,int(s[-1]/6)));X=np.c_[np.interp(q,s,X[:,0]),np.interp(q,s,X[:,1])];i,of,dd=lat(X)
         og=within(N.OPENINGS)|SPAN[1]&SPAN[-1];edge=np.where(pick(SV,i,of),pick(SO,i,of)+SW+.5,pick(ED,i,of)+1);tx=np.gradient(X,axis=0);tx/=np.maximum(np.linalg.norm(tx,axis=1),1e-6)[:,None];ok=(dd<450)&((np.abs(of)>edge)|(og[i]&(np.abs((tx*H.L[i]).sum(1))>.62)))&(samp(river,*X.T)<.25)   # below the flyovers only what really crosses
+        if AT:ok&=seam.at(X)
         if ok.any():roads.append((X,ok,q,WD[c],c))
     RP=[]
     m=shapely.ops.linemerge([shapely.LineString(x) for x in ramps]);RP=[shapely.get_coordinates(g) for g in(m.geoms if hasattr(m,'geoms') else [m])]
     real=[x for x,c_ in rails if c_!='unknown'];rails=[x for x,_ in rails];P_['tracks']=[shapely.get_coordinates(g) for g in (lambda m:m.geoms if hasattr(m,'geoms') else [m])(shapely.ops.linemerge([shapely.LineString(x) for x in real]))]   # metro lines are on the map, but not built yet
     RL=[shapely.get_coordinates(g) for g in (lambda m:m.geoms if hasattr(m,'geoms') else [m])(shapely.ops.linemerge([shapely.LineString(x) for x in rails]))]
-    loop=shapely.ops.linemerge(loop);P_|=dict(ramps=RP,rails=RL,roads=roads,loop=shapely.get_coordinates(loop));print('loop',loop.geom_type,int(loop.length));print('ramps',[int(shapely.LineString(x).length) for x in RP],'rails',[int(shapely.LineString(x).length) for x in RL],'side roads',len(roads))
+    loop=shapely.LineString([(9e5,9e5),(9e5,9e5+9)]) if AT else shapely.ops.linemerge(loop);P_|=dict(ramps=RP,rails=RL,roads=roads,loop=shapely.get_coordinates(loop));print('loop',loop.geom_type,int(loop.length));print('ramps',[int(shapely.LineString(x).length) for x in RP],'rails',[int(shapely.LineString(x).length) for x in RL],'side roads',len(roads))
 RP=[shapely.LineString(x) for x in P_['ramps']];roads=P_['roads'];PK=cKDTree(np.vstack([shapely.get_coordinates(shapely.segmentize(l,6)) for l in RP+[shapely.LineString(P_['loop'])]]));RK=cKDTree(np.vstack([shapely.get_coordinates(shapely.segmentize(shapely.LineString(x),6)) for x in P_['rails']]))
 SK=cKDTree(np.vstack([x[ok] for x,ok,*_ in roads if ok.any()]))
 # ---------- building plots: position (pushed clear of the service road), floors, look
 walls=np.array([[.93,.90,.82],[.90,.85,.75],[.96,.95,.92],[.86,.89,.88],[.92,.82,.75],[.88,.88,.87],[.95,.89,.72],[.82,.87,.92],[.88,.80,.78],[.86,.90,.82],[.95,.94,.92],[.80,.79,.76]])
 tins=np.array([[.58,.34,.28],[.72,.72,.71],[.68,.67,.65],[.58,.50,.44],[.48,.56,.64],[.78,.76,.72],[.44,.54,.48]])
+if AT:import at_scene as LM
+else:import landmarks as LM
 if PREP:
-    import landmarks as LM
     LD=np.array([[a[0]-O[0],a[1]-O[1]] for a in J.get('land',[])]).reshape(-1,2);LK=cKDTree(LD) if len(LD) else None;used=set();BL=[];moved=0
     cl=[shapely.Polygon([H.X[int(np.clip(np.searchsorted(sta,a),0,H.n-1))]+H.L[int(np.clip(np.searchsorted(sta,a),0,H.n-1))]*o for a,o in q]) for q in LM.CLEAR]
     for w in table('building',['geometry','num_floors','bbox']).to_pylist():
         g=shapely.from_wkb(w['geometry']);g=max(g.geoms,key=lambda q:q.area) if g.geom_type=='MultiPolygon' else g;c=utm(g.exterior.coords)[:-1];pc=c.mean(0);pr=(c.sum(0)+c[0])/(len(c)+1);dc,ic=KT.query(pc)
-        if dc>430 or len(c)<3:continue
+        if dc>430 or len(c)<3 or AT and not seam.at(pc)[0]:continue
         pg=shapely.Polygon(c)
         if not pg.is_valid:continue
         pg=pg.simplify(.6);c=np.array(shapely.geometry.polygon.orient(pg).exterior.coords)[:-1];ar=pg.area;q=shapely.get_coordinates(shapely.segmentize(pg.exterior,3));ii_,of,_=lat(q);i0,o0,_=lat(pc);i0=int(i0[0]);sd=1 if o0[0]>0 else -1;lim=plot(sd)[i0]
@@ -149,12 +162,14 @@ if PREP:
         ty=land[3] if land else None;tc=walls[rng.integers(len(walls))]*rng.uniform(.88,1.02)
         for a_,b_,p_,q_,f_,c_,t_ in LM.places.FLATS:
             if not land and a_<sta[i0]<b_ and p_<o0[0]<q_ and ar>280:fl=max(fl,f_);ty=t_;tc=np.array(c_)*rng.uniform(.95,1.02)
-        if not land and near<60 and fl>=3 and rng.random()<.12:ty,tc='frame',np.array([.66,.66,.65])
+        if not land and near<60 and fl>=3 and rng.random()<(.03 if AT else .12):ty,tc='frame',np.array([.66,.66,.65])
         elif not land and near<40 and fl>=3 and rng.random()<.14:ty='glass';tc=np.array([[.62,.70,.72],[.35,.36,.38],[.55,.40,.34],[.80,.82,.80]][rng.integers(4)])
         if land or ty in('frame','glass'):tc=np.array(land[4] if land else tc);tc=.12+.88*tc if ty not in('glass','show') else .45+.55*tc
         BL.append(dict(c=c,pc=pc,ar=ar,fl=fl,near=near,i0=i0,sd=sd,ty=ty,tc=tc,shop=(ty=='flats' and near<30) if ty else near<26 and rng.random()<.72,sec=i0//CH,seed=len(BL)))
     nob=[shapely.Polygon([H.X[int(np.searchsorted(sta,a))]+H.L[int(np.searchsorted(sta,a))]*o for a,o in q]).buffer(0) for q in LM.approach.NOBUILD+LM.amingaon.NOBUILD];BL=[b for b in BL if not any(k.intersects(shapely.Polygon(b['c']).buffer(0)) for k in nob)]
-    print('buildings',len(BL),'moved off the service road',moved,'landmarks placed',len(used),'of',len(LD),'missing',[tuple(np.round(J['land'][k][:2])) for k in range(len(LD)) if k not in used][:12]);P_['blds']=BL;import jalukbari;jalukbari.prep(globals())
+    print('buildings',len(BL),'moved off the service road',moved,'landmarks placed',len(used),'of',len(LD),'missing',[tuple(np.round(J['land'][k][:2])) for k in range(len(LD)) if k not in used][:12]);P_['blds']=BL
+    if AT:LM.prep(globals())
+    else:import jalukbari;jalukbari.prep(globals())
     pickle.dump(P_,open(CACHE,'wb'));print('marks',H.s[-1],'sections',(H.n-2)//CH+1);sys.exit()
 BL=P_['blds'];cent=np.array([[*b['pc'],math.sqrt(b['ar'])*.7] for b in BL]);BK=cKDTree(cent[:,:2])
 import bpy
@@ -171,7 +186,7 @@ def tri(q):q=np.asarray(q);return np.vstack([q[:,[0,1,2]],q[:,[0,2,3]]])
 import way
 if WAY:   # where one may drive, once all parts are built
     from scipy.ndimage import gaussian_filter
-    low=gaussian_filter(ter,10/ST);way.make(OUT,lambda x,y:samp(low,x,y),lambda p:np.minimum(KT.query(p)[1]//CH,NS-1));sys.exit()
+    low=gaussian_filter(ter,10/ST);ka=seam.FIRST;way.make(OUT,lambda x,y:samp(low,x,y),lambda p:np.where(seam.at(p),ka+np.minimum(seam.KA.query(p)[1]//CH,(len(seam.AX)-2)//CH),np.minimum(KT.query(p)[1]//CH,NS-1)),[int(v) for v in sys.argv[7].split(',')] if len(sys.argv)>7 else None);sys.exit()
 FILE={}
 def emit(name,parts,smooth=False,file=0):
     """parts: {material:Me}; file: section number or 'base'"""
@@ -192,19 +207,20 @@ sec_of=P_['ii']//CH
 def cells(I,Jx,step,dz_,m,c=None):
     q=np.array([(i,j) for i,j in zip(I,Jx)]);k=np.stack([q,q+[0,step],q+[step,step],q+[step,0]],1).reshape(-1,2);u,iv=np.unique(k,axis=0,return_inverse=True);y,x=u.T
     m.add(np.c_[gx[x],gy[y],ter[y,x]+(dz_[y,x] if isinstance(dz_,np.ndarray) else dz_)],tri(iv.reshape(-1,4)),np.c_[gx[x],gy[y]]/12,col[y,x])
-e2=(np.array(d.shape)//2)*2;d2=d[:e2[0]:2,:e2[1]:2];s2=sec_of[:e2[0]:2,:e2[1]:2];lim2=np.where(within([(-1.5,15)])[P_['ii'][:e2[0]:2,:e2[1]:2]],300.,150.)   # at Jalukbari one can drive further away from the highway
+e2=(np.array(d.shape)//2)*2;d2=d[:e2[0]:2,:e2[1]:2];s2=sec_of[:e2[0]:2,:e2[1]:2];lim2=np.where(within(N.WIDE if AT else [(-1.5,15)])[P_['ii'][:e2[0]:2,:e2[1]:2]],300.,150.)   # at Jalukbari one can drive further away from the highway
+my2=seam.at(np.c_[np.meshgrid(gx[:e2[1]:2],gy[:e2[0]:2])[0].ravel(),np.meshgrid(gx[:e2[1]:2],gy[:e2[0]:2])[1].ravel()]).reshape(d2.shape)==AT;s2=np.where(my2,s2,-1)
 for k in range(NS):   # 10 m cells with collisions beside the road, 20 m cells behind the houses
     if not mine(k):continue
     a,b=np.where((s2==k)&(d2<lim2));I=np.r_[a*2,a*2+1,a*2,a*2+1];Jx=np.r_[b*2,b*2,b*2+1,b*2+1];ok=(I<d.shape[0]-1)&(Jx<d.shape[1]-1);m=Me();cells(I[ok],Jx[ok],1,0,m);emit(f'terrain_{k}-col',{'ground':m},True,k)
     a,b=np.where((s2==k)&(d2>=lim2)&(d2<480));ok=(a*2+2<d.shape[0])&(b*2+2<d.shape[1]);m=Me();cells(a[ok]*2,b[ok]*2,2,0,m);emit(f'terrain_{k}b',{'ground':m},True,k)
-if PART==0:
+if PART==0 and not AT:
     if os.path.isdir(TD+'11'):   # the ranges on the horizon, from coarse tiles, outside the area modelled above
         q=[tuple(map(int,f[:-4].split('_'))) for f in os.listdir(TD+'11') if f.endswith('.png')];a0,a1,b0,b1=min(a for a,b in q),max(a for a,b in q),min(b for a,b in q),max(b for a,b in q)
         E_=np.vstack([np.hstack([np.asarray(Image.open(f'{TD}11/{a}_{b}.png').convert('RGB')).astype(np.float32) for a in range(a0,a1+1)]) for b in range(b0,b1+1)]);E_=gaussian_filter(np.clip(E_[...,0]*256+E_[...,1]+E_[...,2]/256-32768,30,1800),1.2)
         hx,hy=np.arange(x0-13200,x1+13201,400.),np.arange(y0-13200,y1+13201,400.);XX,YY=np.meshgrid(hx,hy);lo,la=inv.transform(XX+O[0],YY+O[1]);n=2**11*256;z=map_coordinates(E_,[(1-np.arcsinh(np.tan(np.radians(la)))/math.pi)/2*n-b0*256,(lo+180)/360*n-a0*256],order=1,mode='nearest')-Z0
         ins=(XX>x0)&(XX<x1)&(YY>y0)&(YY<y1);I,Jx=np.where(~(ins[:-1,:-1]&ins[1:,1:]&ins[1:,:-1]&ins[:-1,1:]));q=np.c_[I,Jx];k=np.stack([q,q+[0,1],q+[1,1],q+[1,0]],1).reshape(-1,2);u,iv=np.unique(k,axis=0,return_inverse=True);y,x=u.T;zz=np.where(ins[y,x],-60,z[y,x]-6);h=np.clip((zz-20)/40,0,1)[:,None];m=Me()
         m.add(np.c_[hx[x],hy[y],zz],tri(iv.reshape(-1,4)),np.c_[hx[x],hy[y]]/12,np.array([.30,.42,.20])*(1-h)+np.array([.05,.07,.03])*h);emit('far_horizon',{'ground':m},True,'base')
-    sp=6;I,Jx=np.mgrid[0:len(gy)-sp:sp,0:len(gx)-sp:sp];lowr=np.where(d<430,-7.,-1.5);blk={}
+    sp=6;I,Jx=np.mgrid[0:len(gy)-sp:sp,0:len(gx)-sp:sp];lowr=np.where(P_.get('dall',d)<430,-7.,-1.5);blk={}
     for i,j in zip(I.ravel(),Jx.ravel()):blk.setdefault((i//150,j//150),[]).append((i,j))
     for (a,b),q in blk.items():m=Me();q=np.array(q);cells(q[:,0],q[:,1],sp,lowr,m);emit(f'far_{a}_{b}',{'ground':m},True,'base')
     sp=12;I,Jx=np.mgrid[0:len(gy)-sp:sp,0:len(gx)-sp:sp];blk={}
@@ -220,7 +236,10 @@ def strip(m,A,B,uA,uB,s,vs,c=(1,1,1)):
     m.add(v,tri(np.c_[i,i+1,i+3,i+2]),np.stack([np.c_[np.full(n,uA),s/vs],np.c_[np.full(n,uB),s/vs]],1),c)
 def runs(b):
     e=np.flatnonzero(np.diff(np.r_[0,b.astype(int),0]));return [(a,z) for a,z in zip(e[::2],e[1::2]) if z-a>1]
-import junctions,jalukbari;JN=junctions.plan(globals());JK=jalukbari.plan(globals(),JN);GARD=[JK['zone']]
+import junctions;JN=junctions.plan(globals())
+if AT:JK=LM.plan(globals(),JN)
+else:import jalukbari;JK=jalukbari.plan(globals(),JN)
+GARD=[JK['zone']]
 OB={}
 def get(ob,k,mt):return OB.setdefault((ob,k),{}).setdefault(mt,Me()) if mine(k) else Me()
 def sec(P,i):return i//CH if P is H else P.sec[min(i,P.n-1)]   # a ramp or railway belongs to the nearest stretch of road
@@ -265,14 +284,14 @@ openg=within(N.OPENINGS);OG={1:openg,-1:openg|within(N.OPEN_R)}
 # ---------- carriageways.  vertex colour: red = standing water, green = clean dark flyover deck (not on the Saraighat bridges: they look like the rest of the road), blue = 1, less where the asphalt is new
 one=np.ones(H.n);wetin=g1(within([(144.6,146.3)]).astype(float),2);C3=lambda r,sd:np.c_[np.clip(r,0,1)*one,deck[sd],one];deck={sd:g1(((lift[sd]>.6)&~BANK[sd]&~SPAN[sd]).astype(float),4) for sd in(1,-1)}
 def edge(sd,E,out,R,sides=True):   # everything along one edge of a carriageway; out: +1 when outwards is to the left
-    op=JK['gap'][sd]&(out==sd);hs=lambda w:has(R,w)&~op;o=lambda v:E+out*v;L,z=lift[sd],dz[sd];jb=hs('jersey')|(up[sd]&~BANK[sd]&~SPAN[sd]&~op);kb=hs('kerb')&~jb
+    op=JK['gap'][sd]&(out==sd);hs=lambda w:has(R,w)&~op;o=lambda v:E+out*v;L,z=lift[sd],dz[sd];ow=hs('own');jb=hs('jersey')|(up[sd]&~BANK[sd]&~SPAN[sd]&~op&~ow);kb=hs('kerb')&~jb
     def rb(ob,mt,o1,z1,o2,z2,*k,**q):(rib(H,ob,mt,o1,z1,o2,z2,*k,**q) if out>0 else rib(H,ob,mt,o2,z2,o1,z1,*k,**q))      # outer point first
     def wall_(oo,zt,zb,mk,mt='wall',c=(.80,.79,.75)):rib(H,'hw',mt,*((oo,zb,oo,zt) if out>0 else (oo,zt,oo,zb)),mk,(0,1),3.,c)
     prof(H,'hw','jersey',o(.34),z,JB,jb);prof(H,'kb','kerb',o(.16),z,KB,kb)
-    u_=up[sd]&~SPAN[sd];bk=(BANK[sd]&~OG[sd]&~within(N.WALLED)&~within(N.MOUTH[sd])) if out==sd else BANK[sd]&~OG[sd];b0=np.where(hs('mesh'),3.2,1.5);rb('kb','slab',o(.66),z+.02,o(.6),z+.02,u_&~bk&~op);wall_(o(.66),z+np.where(op,-.3,.02),hz-.4,u_&~OG[sd]&~bk&~(within(N.MOUTH[sd])&(out==sd)));wall_(o(.66),z+np.where(op,-.3,.02),z-1.5,u_&OG[sd])
+    u_=up[sd]&~SPAN[sd];bk=(BANK[sd]&~OG[sd]&~within(N.WALLED)&~within(N.MOUTH[sd])) if out==sd else BANK[sd]&~OG[sd];b0=np.where(hs('mesh'),3.2,1.5);rb('kb','slab',o(.66),z+.02,o(.6),z+.02,u_&~bk&~op&~ow);wall_(o(.66),z+np.where(op,-.3,.02),hz-.4,u_&~OG[sd]&~bk&~ow&~(within(N.MOUTH[sd])&(out==sd)));wall_(o(.66),z+np.where(op,-.3,.02),z-1.5,u_&OG[sd]&~ow)
     soil=np.repeat(np.array([[.46,.46,.27]]),H.n,0)*(1+.10*g1(rng.normal(size=H.n),2)[:,None]);rb('vg','ground',o(b0+RUN*L),hz-.5,o(b0),z+.05,bk,(0,1),4.,(soil,soil));rb('vg','ground',o(b0),z+.05,o(.1),z,bk,(0,1),4.,(soil,soil))
     m=hs('panel');rb('fc','panel',o(.36),z+.84,o(.36),z+2.25,m,(0,1),4.)
-    m=hs('pipe')|(jb&~op&up[sd]&~hs('panel')&~hs('brack')&~hs('rail')&~(sta>300)&~(sta<-60));prof(H,'fc','steel',o(.34),z+1.18,TUBE,m,c=(.62,.63,.62));every(4.,m,o(.34),z+.86,'stub')
+    m=hs('pipe')|(jb&~AT&~op&up[sd]&~hs('panel')&~hs('brack')&~hs('rail')&~(sta>300)&~(sta<-60));prof(H,'fc','steel',o(.34),z+1.18,TUBE,m,c=(.62,.63,.62));every(4.,m,o(.34),z+.86,'stub')
     m=hs('rail');prof(H,'fc','steel',o(.40),z+1.06,TUBE,m,c=(.16,.17,.16));every(2.6,m,o(.40),z+.80,'stub')
     m=hs('brack')
     for h,x in((1.42,.62),(1.12,.50)):prof(H,'fc','steel',o(x),z+h,[(a*1.35,b*1.35) for a,b in TUBE],m,c=(.63,.54,.44))
@@ -293,22 +312,24 @@ PAV=(('road',13,99,13.5),('road3',11.8,13,12.6),('road2',8.3,11.8,10.),('roadt',
 for sd in(1,-1):
     E=sd*(ED[sd]-SH[sd]);wet=g1(within(N.WATER if sd>0 else N.WATER_R).astype(float),2);A,B_=(sd*ED[sd],E) if sd>0 else (E,sd*ED[sd])
     rib(H,'hw','side',A,dz[sd]-.004,B_,dz[sd]-.004,grow(SH[sd]>.12)&(sta>-48.3),(.03,.44) if sd>0 else (.44,.03),12.,step=1);rib(H,'hw','path',A,dz[sd]-.006,B_,dz[sd]-.006,grow(SH[sd]>.12)&(sta<=-48.2),(0,1),4.,(.92,.95,1.),step=1)   # sand and dust north of the river
+    bare=within(N.SIDE_) if AT else np.zeros(H.n,bool)
+    if AT:a_=(sd*mi[sd],E);u_=(.5,.985);rib(H,'hw','side',*(v for k in((1,0) if sd>0 else (0,1)) for v in(a_[k],dz[sd])),grow(bare),(u_[1],u_[0]) if sd>0 else u_,12.,step=1)   # narrow streets: one surface from side to side, a worn line in the middle
     for mt,lo,hi,rw in PAV:
-        mk=grow((W_[sd]>=lo)&(W_[sd]<hi))
+        mk=grow((W_[sd]>=lo)&(W_[sd]<hi)&~bare)
         for (a,ca),(b,cb) in zip(*(lambda c:(c,c[1:]))([(0,wet),(.1,wet*.9),(.25,0*one),(.67,0*one),(.84,wetin*.8 if sd>0 else 0*one),(1,0*one)])):
             A,B_=(E-sd*a*W_[sd],E-sd*b*W_[sd]);A,B_,ua,ub,ca,cb=(A,B_,a,b,ca,cb) if sd>0 else (B_,A,b,a,cb,ca);rib(H,'hw',mt,A,dz[sd],B_,dz[sd],mk,(ua,ub),12.,(C3(ca,sd),C3(cb,sd)),1)
     E=sd*ED[sd];R=N.LEFT if sd>0 else N.RIGHT;S,sv=sd*SO[sd],SV[sd];jb,kb,rb=edge(sd,E,sd,R)
     # verge, service road and its outer edge
-    dst=np.where((sta<-46)[:,None],np.array([[.92,.95,1.]]),np.array([[.92,.84,.72]]));si,so=S-sd*(SW+.25),S+sd*(SW+.25);gnd=hz-.03;flat=~BANK[sd]&~SPAN[sd];vz=np.where(kb,hz+.15,hz-.02);vi=np.where(kb,E+sd*.30,E+sd*.6);dt=has(R,'dirt')|has(R,'wbeam')&~kb&flat
-    ap_=~(kb|jb|dt)&~up[sd]&flat;ag_=ap_|np.r_[ap_[1:],False]|np.r_[False,ap_[:-1]];UG=(openg|(within([(379.6,382.3)])))&svL&svR;dry=np.array([.47,.49,.31]);mix_=np.where(((sta>185)&kb)[:,None],np.array([.40,.53,.27]),dry)*(1+.10*rng.normal(size=(H.n,1)));mix_=g1(mix_,2,axis=0)
-    vend=np.where(sv,si,E+sd*8.);rb('vg','ground',vend,vz-.02,vi,vz,~ap_&~dt&flat&~UG,(0,1),4.,(mix_,mix_));rb('vg','path',vend,gnd+.02,E,dz[sd]-.01,dt,(0,1),4.,(dst,dst))
+    dst=np.where((sta<-46)[:,None],np.array([[.92,.95,1.]]),np.array([[.92,.84,.72]]));si,so=S-sd*(SW+.25),S+sd*(SW+.25);gnd=hz-.03;flat=~BANK[sd]&~SPAN[sd];vz=np.where(kb,hz+.15,hz-.02);vi=np.where(kb,E+sd*.30,E+sd*.6);dt=has(R,'dirt')|has(R,'wbeam')&~kb&flat;wk=has(R,'walk')|has(R,'own')&AT
+    ap_=~(kb|jb|dt|wk)&~up[sd]&flat;ag_=ap_|np.r_[ap_[1:],False]|np.r_[False,ap_[:-1]];UG=(openg|(within([(379.6,382.3)])))&svL&svR;dry=np.array([.47,.49,.31]);mix_=np.where(((sta>185)&kb)[:,None],np.array([.40,.53,.27]),dry)*(1+.10*rng.normal(size=(H.n,1)));mix_=g1(mix_,2,axis=0)
+    vend=np.where(sv,si,E+sd*8.);rb('vg','ground',vend,vz-.02,vi,vz,~ap_&~dt&flat&~UG&~wk,(0,1),4.,(mix_,mix_));rb('vg','path',vend,gnd+.02,E,dz[sd]-.01,dt,(0,1),4.,(dst,dst))
     rb('sv','side',vend,gnd+.02,E,dz[sd],ag_,(.1,.9),12.)                       # paved mouth where the kerb is broken
     prof(H,'kb','kerb',S-sd*(SW+.12),hz-.02,[(.12,-.04),(.12,.17),(-.12,.17),(-.12,-.04)],sv&kb);rb('sv','side',so,gnd,si,gnd,sv,(0,1),12.)
     rb('sv','path',S+sd*(SW+3.6),gnd-.10,so,gnd+.02,sv,(0,1),4.,(.86,.80,.70));rb('sv','path',S+sd*(SW+6.5),gnd-.55,S+sd*(SW+3.6),gnd-.10,sv,(0,1),4.,(.86,.80,.70))
 # open spans over cross roads: underside, abutments, piers
 free=has(N.MID,'open')
 for sd in(1,-1):
-    a=np.where(free,mi[sd]-.6,0.);b=ED[sd]+.6;mk=up[sd]&OG[sd]&~SPAN[sd];x,y=(a,b) if sd>0 else (-b,-a);rib(H,'hw','slab',x,dz[sd]-1.5,y,dz[sd]-1.5,mk,(0,3),4.,(.55,.55,.53))
+    a=np.where(free,mi[sd]-.6,0.);b=ED[sd]+.6;mk=up[sd]&OG[sd]&~SPAN[sd]&~(within(N.OWN) if AT else False);x,y=(a,b) if sd>0 else (-b,-a);rib(H,'hw','slab',x,dz[sd]-1.5,y,dz[sd]-1.5,mk,(0,3),4.,(.55,.55,.53))
     for u,v in N.OPENINGS+(N.OPEN_R if sd<0 else []):
         i0,i1=np.searchsorted(sta,[u,v]);cw=lambda i:sd*(a[i]+b[i])/2
         for i in(i0,i1):   # abutment wall across the road
@@ -316,7 +337,7 @@ for sd in(1,-1):
                 q=H.X[i]+H.L[i]*cw(i)
                 for hh,cc in((.4,(.50,.44,.37)),(1.1,(.62,.57,.50))):boxm(get('hw',i//CH,'slab'),[*(q-H.T[i]*(-.4 if i==i1 else .4)),hz[i]+hh/2-.05],(b[i]-a[i]+.04,.86-hh*.03,hh),yawT[i],cc)
                 boxm(get('hw',i//CH,'slab'),[*(q-H.T[i]*(-.4 if i==i1 else .4)),(hz[i]+dz[sd][i])/2-.3],(b[i]-a[i],.8,lift[sd][i]+.4),yawT[i],(.74,.73,.69))
-        if i1-i0<14 and not free[i0]:mids=[]
+        if i1-i0<14 and not free[i0] or AT and within(N.OWN)[i0+2]:mids=[]
         else:mids=range(i0+5,i1-3,6)
         for i in mids:
             if lift[sd][i]<2 or 0<sta[i]<16 and not JN.free(H.X[i]+H.L[i]*cw(i))[0]:continue
@@ -357,7 +378,9 @@ for a,b in N.HATCH:decal('hatch',a,b,.4,5.4,6.)
 for a,b in N.GORE:decal('gore',a,b,.3,4.2,6.)
 # ---------- things that repeat along the road
 gl=(lift[1]<.3)&(lift[-1]<.3);fly=has(N.LEFT,'panel');on=(sta>-.5)
-every(30.,gl&(sta>9.5)&~((sta>14.8)&(sta<15.9))&(~pl|wide)&~free&~pit,c0,zc+.1,'lamp',start=6.)
+every(30.,gl&(sta>9.5)&~((sta>14.8)&(sta<15.9))&(~pl|wide)&~free&~pit&~within(N.NOLAMP if AT else []),c0,zc+.1,'lamp',start=6.)
+if AT:
+    for sd in(1,-1):every(44.,within(N.NOLAMP),sd*(ED[sd]+.6),hz,'lamp1',flip=math.pi if sd>0 else 0.,start=9.+22*(sd<0))   # no divider, so they stand on the footpaths
 for sd,sv in((1,svL),(-1,svR)):
     S=sd*SO[sd];every(32.,fly|within([(341.6,352.4),(371.5,386)]),sd*(ED[sd]+.75),dz[sd],'lamp1',flip=math.pi if sd>0 else 0.,start=11.)
     every(34.,gl&sv&(sta>20)&~within([(359,365)]),S-sd*(SW+.9),hz,'lamp1s',flip=0. if sd>0 else math.pi,start=17.);every(90.,(sta<0)&(sta>9),sd*(ED[sd]+1.3),hz,'mast',start=20.+40*(sd<0))
@@ -391,7 +414,6 @@ def face(i,o,z,w,h,mt,to=-1,fw=0.,uv=(0,0,1,1),col=(1,1,1),ob='bb'):   # upright
     if mt in N.ADS:mt,uv=N.ad(mt)
     c=H.X[i]+H.L[i]*o+H.T[i]*fw;r=-H.L[i]*(1 if to<0 else -1);v=[[*(c-r*w/2),z],[*(c+r*w/2),z],[*(c+r*w/2),z+h],[*(c-r*w/2),z+h]]
     get(ob,i//CH,mt).add(v,[[0,1,2],[0,2,3]],[[uv[0],uv[1]],[uv[2],uv[1]],[uv[2],uv[3]],[uv[0],uv[3]]],col)
-import landmarks as LM
 for a,sd,o,w_,h_,b,k,*one in N.BILL:
     i=int(np.searchsorted(sta,a));z=hz[i]-.2;o={'L':(max(o,SL[i]+SW+2.5+w_/2) if a>-20 else o) if o else 0,'R':-max(o,SR_[i]+SW+2.5+w_/2),'M':c0[i],'l':o,'r':-o}[sd]   # l, r: between the highway and the service road
     if sd=='M':pbox(i,o,z,(0,.4,b/2),(.5,.5,b),ob='lm')
@@ -422,7 +444,6 @@ for a,s_,k in N.SIGNS:
     else:pbox(i,o,z,(0,.08*w,1.5),(.09,.09,3.));face(i,o,z+2.3,1.,1.,{'s80':'sign_80','s40':'sign_40','s60':'sign_60','warn':'sign_warn'}[k],to)
 SHC={'red':((.62,.17,.13),'tin'),'blue':((.16,.30,.62),'tin'),'white':((.88,.89,.88),'tin'),'green':((.08,.34,.24),'tin'),'ads':((1,1,1),'adwall')};wl=np.zeros((2,H.n),bool)
 for a,b,sd,k in N.SHEDWALL:c,mt=SHC[k];w=1 if sd=='L' else -1;o=w*(SO[w]+SW+3.9);m=within([(a,b)])&~JN.gap[w];wl[0 if w>0 else 1]|=m;rib(H,'sw',mt,o,hz-.3,o,hz+2.2,m,(0,1),8. if mt=='adwall' else 2.4,c)
-import landmarks as LM
 for j,sd in enumerate((1,-1)):   # plain compound walls between the plots
     i=int(np.searchsorted(sta,1));S=SO[sd]
     while i<H.n-20:
@@ -440,7 +461,7 @@ G=dict(globals());LM.railways(G);LM.build(G);junctions.dress(junctions.NSp(**G),
 for (ob,k),m in list(OB.items()):emit(f"{ob}_{k}{'-col' if ob in('hw','sv','sw','rl','vg','lm','lw','fw','fc') or ob[:2]=='rp' else '-colonly' if ob=='xw' else ''}",m,True,k)
 # ---------- all other roads, draped over the ground
 side={}
-MORE=[];junctions.ways(junctions.NSp(**G),JN,strip,side,Me,MORE);way.dump(OB,MORE,OUT)
+MORE=[];junctions.ways(junctions.NSp(**G),JN,strip,side,Me,MORE);way.dump({(ob,k+K0):m for (ob,k),m in OB.items()},[(k+K0,t) for k,t in MORE],OUT)
 for k,m in side.items():emit(f'side_{k}',m,False,k)
 # ---------- buildings
 def frame(ch,pg,c,nx,l,b,fl,tc,r_):   # building under construction: slabs, columns, some brick infill, green netting
@@ -459,11 +480,20 @@ def frame(ch,pg,c,nx,l,b,fl,tc,r_):   # building under construction: slabs, colu
                 if r<.42 or k==0 and r<.6:hh=r_.choice([1.,2.75,2.75]);ch['brick'].add([[*A,z],[*B_,z],[*B_,z+hh],[*A,z+hh]],[[0,1,2],[0,2,3]],[[0,0],[2,0],[2,hh/2],[0,hh/2]])
         if r_.random()<.35:
             o=np.array([(nx[i]-c[i])[1],-(nx[i]-c[i])[0]])/max(l[i],.1)*.6;z=b+3.2*r_.integers(1,max(2,fl-1));ch['net'].add([[*(c[i]+o),z],[*(nx[i]+o),z],[*(nx[i]+o),b+fl*3.2],[*(c[i]+o),b+fl*3.2]],[[0,1,2],[0,2,3]],[[0,0],[l[i]/3,0],[l[i]/3,fl],[0,fl]])
-FAC=('house','flats','office','shop','tin','slab','plain','glassw','net','brick');BB={}
+JOIN=None
+if os.path.exists(HERE+'/join.json'):q=json.load(open(HERE+'/join.json'));JOIN=cKDTree(np.vstack([np.array(q['e'])[14:,:2],np.array(q['w'])[:-14,:2]]))
+if JOIN is not None:
+    n_=len(BL);BL=[w for w in BL if JOIN.query(w['pc'])[0]>150 or min(JOIN.query(shapely.get_coordinates(shapely.segmentize(shapely.Polygon(w['c']).exterior,3)))[0].min(),99 if not shapely.Polygon(w['c']).contains(shapely.Point(JOIN.data[JOIN.query(w['pc'])[1]])) else 0)>7];print('houses on the way between the roads:',n_-len(BL))
+def off_way(p):   # is the whole vehicle clear of the lanes?
+    w,l={0:(1.75,3.9),1:(.7,1.9),2:(1.8,4.4),3:(1.8,5.),4:(1.37,2.8),5:(1.1,2.8),6:(1.75,4.6),7:(2.5,8.6),8:(2.5,10.2),9:(2.5,8.8),11:(2.5,9.2),12:(1.35,2.6),13:(1.5,3.8)}.get(int(p[5]),(1.4,2.9));y=p[4]
+    q=[[p[1]+a*w/2*math.cos(y)+b*l/2*math.sin(y),-(p[3]-a*w/2*math.sin(y)+b*l/2*math.cos(y))] for a in(-1,0,1) for b in np.linspace(-1,1,7)];return JOIN.query(q)[0].min()>2.95
+FAC=('house','flats','office','shop','tin','slab','plain','glassw','net','brick','fronts');BB={};BX={}
+if AT:import fronts
 for w in BL:
     if not mine(w['sec']):continue
     r_=np.random.default_rng(1000+w['seed']);c,pc,fl,near,ty,tc,shop,ar=(w[k] for k in('c','pc','fl','near','ty','tc','shop','ar'));pg=shapely.Polygon(c);mat={'glass':'glassw','show':'glassw','shed':'slab','office':'office'}.get(ty,'flats' if fl>=3 else 'house')
     b=samp(ter,*c.T).min()-.4;zt=samp(ter,*pc)+3.2*fl;ch=BB.setdefault((w['sec'],near<70),{k:Me() for k in FAC});n=len(c);nx=np.roll(c,-1,0);l=np.hypot(*(nx-c).T)
+    if ty=='front':fronts.draw(globals(),BB.setdefault((w['sec'],'row'),{k:Me() for k in FAC}),BX.setdefault(w['sec'],Me()),w);continue
     if ty=='frame':frame(ch,pg,c,nx,l,b,fl,tc,r_);continue
     for i in range(n):
         if l[i]<.2:continue
@@ -491,9 +521,10 @@ for w in BL:
         if fl>=3:  # rooftop water tank, very common here
             o=np.array(pg.representative_point().coords[0]);a=np.linspace(0,2*np.pi,9)[:-1];ring=o+np.c_[np.cos(a),np.sin(a)]*.9;v=np.vstack([np.c_[ring,np.full(8,top)],np.c_[ring,np.full(8,top+1.8)]]);i=np.arange(8);j=(i+1)%8
             ch['plain'].add(v,np.vstack([tri(np.c_[i,j,j+8,i+8]),np.c_[np.full(6,8),np.arange(9,15),np.arange(10,16)]]),None,(.12,.12,.13))
-for (k,nr),m in BB.items():emit(f"bld_{k}_{'n-col' if nr else 'f'}",m,False,k)
+for (k,nr),m in BB.items():emit(f"bld_{k}_{'row' if nr=='row' else 'n-col' if nr else 'f'}",m,False,k)
+for k,m in BX.items():emit(f'xwr_{k}-colonly',{'plain':m},False,k)
 # ---------- trees, bushes and grass, section by section
-avoid=LM.keep_clear(G);UGA=(openg|within([(379.6,382.3)]))
+avoid=LM.keep_clear(G);city=within(fronts.CITY) if AT else np.zeros(H.n,bool);UGA=(openg|within([(379.6,382.3)]))
 for k in range(NS):
     if not mine(k):continue
     r=np.random.default_rng(5000+k);i0,i1=k*CH,min((k+1)*CH,H.n-1);Q=H.X[i0:i1+1];a,b=Q.min(0)-650,Q.max(0)+650;M=int(np.prod(b-a)*5500e-6);c=a+(b-a)*r.random((M,2));dc,ii_=KT.query(c);c=c[(ii_//CH==k)&(dc>13)&(dc<650)]
@@ -502,7 +533,7 @@ for k in range(NS):
     if not len(c):continue
     ii_,of,dc=lat(c);fL=within([a[:2] for a in N.FOREST if a[2]=='L'])[ii_]&(of>0);fR=within([a[:2] for a in N.FOREST if a[2]=='R'])[ii_]&(of<0);wood=(fL|fR)&(dc<170);bank=pick(BANK,ii_,of)
     ed=np.where(pick(SV,ii_,of),pick(SO,ii_,of)+SW+3.6,pick(ED,ii_,of)+np.where(bank,5.6,2.2));sl=samp(slope,*c.T);db,ib=BK.query(c);ds=SK.query(c)[0];ao=np.abs(of)
-    ok=(ao>ed)&(db>cent[ib,2]+2)&(ds>5.)&(RK.query(c)[0]>9)&(PK.query(c)[0]>7)&(samp(river,*c.T)<.03)&~(SPAN[1][ii_]&SPAN[-1][ii_]&(ao<34))&~avoid(c)&JN.free(c)
+    ok=(ao>ed)&(db>cent[ib,2]+2)&(ds>5.)&(RK.query(c)[0]>9)&(PK.query(c)[0]>7)&(samp(river,*c.T)<.03)&~(SPAN[1][ii_]&SPAN[-1][ii_]&(ao<34))&~avoid(c)&JN.free(c)&(seam.at(c)==AT)
     p=np.where(wood,.95,np.where(bank&(ao<60),.8,np.where(sl>.16,.75,np.where(within(N.LUSH)[ii_]&(dc<420),.72,np.where(ao-ed<30,.60,np.where(dc<190,.50,.32))))));p=np.where(within(N.FIELDS)[ii_]&(of>24)&(of<330),.13,p);ok&=r.random(len(c))<p;c,sl,wood,ii_,of,bank=(x[ok] for x in(c,sl,wood,ii_,of,bank));ao=np.abs(of)
     kd=np.where((sl>.16)|wood,np.where(r.random(len(c))<.93,3,1),r.choice([0,1,2,3,4],len(c),p=[.34,.26,.12,.10,.18]))
     kd=np.where(((sta[ii_]>-21.5)&(sta[ii_]<14.5)|(sta[ii_]<-46.5))&((kd==1)|(kd==2)),r.choice([0,3,4,5,6],len(c),p=[.34,.14,.24,.12,.16]),kd)   # no palms beside this stretch
@@ -512,7 +543,7 @@ for k in range(NS):
         if has(M_,'trees')[i]:q=H.X[i]+H.L[i]*(oc[i]+r.uniform(-.35,.35)*(a_[i]-b_[i]-1));prop('tree0',q,float(at_o(np.full(H.n,((q-H.X[i])@H.L[i])))[i]),r.uniform(0,6.28),r.uniform(.6,.85) if sta[i]>-5 else r.uniform(.8,1.2),k=k)
     for sd,sv,R_ in((1,svL,N.LEFT),(-1,svR,N.RIGHT)):
         S=SO[sd];kb=has(R_,'kerb');n_=2250;i=r.integers(max(5,i0),min(H.n-5,i1),n_);a=r.random(n_)<.40;bk=BANK[sd][i];lo=np.where(a,ED[sd][i]+.5,S[i]+SW+2.8);hi_=np.where(a,S[i]-SW-.5,S[i]+SW+15);hi_=np.where(bk,ED[sd][i]+lift[sd][i]*RUN+4,hi_);lo=np.where(bk,ED[sd][i]+.9,lo);o=lo+(hi_-lo)*r.random(n_);p=H.X[i]+H.L[i]*(sd*o)[:,None]+H.T[i]*r.uniform(-2,2,n_)[:,None]
-        ok=(np.where(a,kb[i]|~sv[i],True))&(r.random(n_)<np.clip(.45+samp(noise,*p.T)*.45,.1,1))&~(SPAN[sd][i]);b,bi=BK.query(p);ok&=(b>cent[bi,2]*.9)&~avoid(p)&JN.free(p)&~(a&UGA[i])&(samp(river,*p.T)<.1);z=np.where(bk,np.maximum(dz[sd][i]-(o-ED[sd][i]-1.5)/RUN,hz[i]-.3)+.03,np.where(a,hz[i]+np.where(kb[i],.12,-.04),samp(ter,*p.T)))
+        ok=(np.where(a,kb[i]|~sv[i],True))&(r.random(n_)<np.clip(.45+samp(noise,*p.T)*.45,.1,1))&~(SPAN[sd][i]);b,bi=BK.query(p);ok&=(b>cent[bi,2]*.9)&~avoid(p)&JN.free(p)&~(a&UGA[i])&(samp(river,*p.T)<.1)&~(city[i]&(r.random(n_)<.93));z=np.where(bk,np.maximum(dz[sd][i]-(o-ED[sd][i]-1.5)/RUN,hz[i]-.3)+.03,np.where(a,hz[i]+np.where(kb[i],.12,-.04),samp(ter,*p.T)))
         for q,h in zip(p[ok],z[ok]):v=r.random();prop('tuft',q,h,v*6.28,.7+v*.6,.35+v*.55,k=k)
     n_=430;i=r.integers(max(5,i0),min(H.n-5,i1),n_);ok=(pl|vgm)[i]&(r.random(n_)<.8);o=b_[i]+.45+(a_[i]-b_[i]-.9)*r.random(n_);p=H.X[i]+H.L[i]*o[:,None]
     for q,h in zip(p[ok],(dz[1]+(dz[-1]-dz[1])*.5)[i][ok]+.14):v=r.random();prop('tuft',q,h,v*6.28,.7+v*.6,.35+v*.55,k=k)
@@ -536,28 +567,32 @@ for k in range(NS):
         mm.append([name,n,len(a),m.shape[1]]);buf.append(B32(m).ravel());n+=m.size
     if 'guard' in INST.get(k,{}):INST[k]['sprig']=[q for q in INST[k]['guard'] if (abs(q[0])*7.7)%1<.7]   # saplings that have come up
     for name,L in sorted(INST.get(k,{}).items()):
-        a=np.array(L);z=SIZE.get(name.rstrip('0123456789'),260);g=np.floor(a[:,[0,2]]/z).astype(int);_,iv=np.unique(g,axis=0,return_inverse=True)
+        a=np.array(L)
+        if JOIN is not None and not AT:a=a[JOIN.query(np.c_[a[:,0],-a[:,2]])[0]>2.4]   # nothing stands on the way to AT Road
+        if not len(a):continue
+        z=SIZE.get(name.rstrip('0123456789'),260);g=np.floor(a[:,[0,2]]/z).astype(int);_,iv=np.unique(g,axis=0,return_inverse=True)
         for v in range(iv.max()+1):put(name,a[iv.ravel()==v])
-    pk=[p for p in PK_ if p[0]==k]
+    pk=[p for p in PK_ if p[0]==k and (AT or JOIN is None or off_way(p))]   # nobody parks where the way to AT Road runs, see join.py
     wires=[]
     for L_ in POLES.values():wires+=[[*map(lambda v:round(float(v),2),a[:3]),*map(lambda v:round(float(v),2),b[:3])] for a,b in zip(L_,L_[1:]) if a and b and a[3]==k]
-    json.dump(dict(mm=mm,park=[[*(round(float(v),2) for v in p[1:5]),p[5],-1 if p[6] is None else p[6]] for p in pk],wires=wires),open(f'{OUT}/s{k:02d}.json','w'),separators=(',',':'))
-    (np.concatenate(buf) if buf else B32([])).tofile(f'{OUT}/s{k:02d}.bin')
+    json.dump(dict(mm=mm,park=[[*(round(float(v),2) for v in p[1:5]),p[5],-1 if p[6] is None else p[6]] for p in pk],wires=wires),open(f'{OUT}/s{k+K0:02d}.json','w'),separators=(',',':'))
+    (np.concatenate(buf) if buf else B32([])).tofile(f'{OUT}/s{k+K0:02d}.bin')
 if PART==0:   # the two routes: middle of the carriageway, deck height, where the three lanes run
-    def lanes(w):t=np.clip((w-10.8)/1.2,0,1);u=np.clip((w-12.7)/.7,0,1);a=np.c_[np.full(len(w),-1.85),np.full(len(w),1.75),np.full(len(w),1.75)];b=np.array([-3.7,-.1,3.5]);c=np.array([-2.6,.9,4.4]);return (a*(1-t)[:,None]+b*t[:,None])*(1-u)[:,None]+c*u[:,None]
+    def lanes(w):t=np.clip((w-10.8)/1.2,0,1);u=np.clip((w-12.7)/.7,0,1);a=np.c_[np.full(len(w),-1.85),np.full(len(w),1.75),np.full(len(w),1.75)];b=np.array([-3.7,-.1,3.5]);c=np.array([-2.6,.9,4.4]);n=np.clip((4.8-w)/.6,0,1)[:,None];return ((a*(1-t)[:,None]+b*t[:,None])*(1-u)[:,None]+c*u[:,None])*(1-n)+np.array([-1.05,.75,.75])*n   # n: the narrow flyover at Athgaon
     def route(sd):
         X=H.X+H.L*(sd*(mi[sd]+W_[sd]/2))[:,None];k=slice(None,None,sd);X=X[k];s=np.r_[0,np.cumsum(np.hypot(*np.diff(X,axis=0).T))];q=np.arange(0,s[-1],SP);ln=lanes(g1(W_[sd],4))[k];g=lambda v:np.interp(q,s,v)
         return np.c_[g(X[:,0]),g(dz[sd][k]),-g(X[:,1]),g(lift[sd][k]),g(ln[:,0]),g(ln[:,1]),g(ln[:,2])],g(sta[k])
-    R={n_:route(sd) for n_,sd in(('south',1),('north',-1))};B32(np.vstack([R['south'][0],R['north'][0]])).tofile(OUT+'/route.bin')
-    B32(np.vstack([np.c_[(H.X+H.L*(sd*SO[sd])[:,None])[:,0],hz-.02,-(H.X+H.L*(sd*SO[sd])[:,None])[:,1],np.asarray(sv,float)*(sta>-49)*(sta<388)] for sd,sv in((1,svL),(-1,svR))])).tofile(OUT+'/service.bin')   # middle of the service roads, for game/service.gd
+    R={n_:route(sd) for n_,sd in(('south',1),('north',-1))};B32(np.vstack([R['south'][0],R['north'][0]])).tofile(OUT+('/route_at.bin' if AT else '/route.bin'))
+    B32(np.vstack([np.c_[(H.X+H.L*(sd*SO[sd])[:,None])[:,0],hz-.02,-(H.X+H.L*(sd*SO[sd])[:,None])[:,1],np.asarray(sv,float)*(sta>-49)*(sta<388)] for sd,sv in((1,svL),(-1,svR))])).tofile(OUT+('/service_at.bin' if AT else '/service.bin'))   # middle of the service roads, for game/service.gd
     cen=[[round(float(v),1) for v in(H.X[i][0],-H.X[i][1])] for i in range(CH//2,H.n,CH)][:NS]
-    json.dump(dict(step=SP,n=dict(south=len(R['south'][0]),north=len(R['north'][0])),sta={k:[round(float(v),2) for v in R[k][1][::10]] for k in R},sections=NS,ch=CH,cen=cen,water=round(zw,2)),open(OUT+'/world.json','w'),separators=(',',':'))
+    json.dump(dict(step=SP,n=dict(south=len(R['south'][0]),north=len(R['north'][0])),sta={k:[round(float(v),2) for v in R[k][1][::10]] for k in R},sections=NS,ch=CH,cen=cen,water=round(zw,2)),open(OUT+('/world_at.json' if AT else '/world.json'),'w'),separators=(',',':'))
 def export(f,obs):
     for o in bpy.data.objects:o.select_set(False)
     for o in obs:o.select_set(True)
     bpy.ops.export_scene.gltf(filepath=f,export_format='GLB',export_yup=True,export_vertex_color='ACTIVE',export_materials='EXPORT',export_tangents=False,use_selection=True)
 for k,obs in FILE.items():   # a: road and everything on it, b: buildings, c: ground and side roads
     if k=='base':export(OUT+'/base.glb',obs);continue
+    k+=K0
     q=lambda o:'b' if o.name.startswith('bld') else 'c' if o.name.startswith(('terrain','side')) else 'a'
     for f in 'abc':
         if any(q(o)==f for o in obs):export(f'{OUT}/s{k:02d}{f}.glb',[o for o in obs if q(o)==f])
