@@ -568,7 +568,7 @@ for k in range(NS):
     if 'guard' in INST.get(k,{}):INST[k]['sprig']=[q for q in INST[k]['guard'] if (abs(q[0])*7.7)%1<.7]   # saplings that have come up
     for name,L in sorted(INST.get(k,{}).items()):
         a=np.array(L)
-        if JOIN is not None and not AT:a=a[JOIN.query(np.c_[a[:,0],-a[:,2]])[0]>2.4]   # nothing stands on the way to AT Road
+        if JOIN is not None and not AT:a=a[JOIN.query(np.c_[a[:,0],-a[:,2]])[0]>(3.6 if name.startswith(('ppl','thela','mat','chana','brolly')) else 2.6)]   # nothing stands on the way to AT Road
         if not len(a):continue
         z=SIZE.get(name.rstrip('0123456789'),260);g=np.floor(a[:,[0,2]]/z).astype(int);_,iv=np.unique(g,axis=0,return_inverse=True)
         for v in range(iv.max()+1):put(name,a[iv.ravel()==v])

@@ -342,7 +342,12 @@ def arms(s):   # the arm to Pandu and the flyover at Bharalumukh
             k0=float(P.s[int(np.hypot(*(P.X-(576,4752)).T).argmin())])
             for n in np.arange(k0,d-3,31.):s.portal('BM',float(n),5.6,cap=LILAC,dep=1.95)
             g.rib(g.H,'rpj','side',g.mi[1]+.02,g.dz[1]-.004,-g.mi[-1]-.02,g.dz[-1]-.004,s['HM'].rng(1110.4,1111.3),(0,1),12.,(1,1,1),1)
-            x=s['HM'].at(1111.15,0)
+            # closed to traffic: a striped concrete barrier from wall to wall, steel barricades and a sign
+            x=s['BM'].at(0,0,k=9.);n=int(round((2*W+.7)/.8));w=(2*W+.7)/n
+            for i in range(n):o=-W-.35+(i+.5)*w;c_=(.90,.66,.06) if i%2 else (.06,.06,.06);s.box(x,o,0,-.1,(w,.55,.45),c_,'wash');s.box(x,o,0,.35,(w,.28,.65),c_,'wash')
+            for o in np.arange(-W+1.2,W-.6,2.35):q=x.p+x.l*o-x.t*2.2;g.prop('steelb',q,x.z-.02,x.yaw+s.r.normal(0,.08),k=x.k)
+            for o in(-1.9,1.9):s.box(x,o,.35,-.1,(.1,.1,3.2),(.45,.47,.46))
+            s.name(x,0,.28,2.1,4.4,'closed')
         for e in(nm+'L',nm+'R'):   # solid ramps where the deck comes down to the ground
             z0=g.J['F'](P.X)-.5
             for u,v in((0. if nm=='B' else None,c),(d,s1)):
