@@ -1,6 +1,6 @@
 extends Control
 # The rear-view mirror at the top of the screen: a small second camera looking back, drawn every other frame and without shadows to keep it cheap.
-var main; var car; var vp: SubViewport; var cam: Camera3D; var pic: TextureRect; var tick := 0
+var main; var car; var vp: SubViewport; var cam: Camera3D; var pic: TextureRect
 const SIZE := Vector2(372, 104); const EDGE := 5.0
 
 func _ready() -> void:
@@ -18,6 +18,6 @@ func _process(_dt: float) -> void:
 	position = Vector2((get_parent().size.x - SIZE.x) / 2, 12)
 	cam.far = [140.0, 170.0, 230.0][main.fx.q]
 	if main.warm: cam.global_transform = car.cam.global_transform; cam.fov = 66; vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS; return
-	tick += 1; cam.fov = 19
-	if visible and tick % (3 if main.fx.q == 0 else 2) == 0: aim(); vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	cam.fov = 19
+	if visible and Engine.get_process_frames() % (3 if main.fx.q == 0 else 2) == 0: aim(); vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	elif not visible or vp.render_target_update_mode != SubViewport.UPDATE_ONCE: vp.render_target_update_mode = SubViewport.UPDATE_DISABLED

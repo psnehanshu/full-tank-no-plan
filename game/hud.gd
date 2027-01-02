@@ -8,7 +8,7 @@ const PLACES := [[-68, "Amingaon", Vector2(12, 2)], [-34, "Saraighat", Vector2(1
 const HORN := 58.0       # radius of the horn button
 var mouse_horn := false
 var picks := {}; var down := Vector2.INF   # labels of the start screen; where a finger or the mouse went down on it
-var veil := ""; var done := 0.0; var back := 0.0; var note := ""; var noted := 0.0; var keyed := false
+var veil := ""; var done := 0.0; var back := 0.0; var note := ""; var noted := 0.0; var word := ""; var heard := 0.0; var keyed := false
 var idle := 0.0; var told := 0.0; var here := ""; var ended := false; var stay := false   # seconds standing still; how long the big text has been up; the place we are in; Khanapara has been announced; its text stays until the player drives on
 const STOPS := [[-72, -62, "আমিনগাঁও", "Amingaon"], [-50, -17, "শৰাইঘাট", "Saraighat bridge"], [1, 14, "জালুকবাৰী", "Jalukbari"], [145, 153, "গড়চুক", "Garchuk"], [171, 187, "আই এছ বি টি", "ISBT"], [227, 237, "লখৰা", "Lokhra"], [306, 314, "গেমছ ভিলেজ", "Games Village"], [342, 350, "বশিষ্ঠ", "Basistha"], [366, 390, "খানাপাৰা", "Khanapara"]]   # from station, to station, names
 const REACH := 110.0    # sideways thumb travel for full steering
@@ -184,7 +184,10 @@ func _input(e: InputEvent) -> void:
 			t.steer = signf(x) * pow(maxf(0, absf(x) - .06) / .94, 1.25)
 	car.touch = t
 
+func say(t: String) -> void: word = t; heard = 4.0
+
 func _go() -> void:
+	main.fx.fresh()
 	car.started = true; start.visible = false; for c in [spd, map, rear]: c.visible = true
 	msg.text = ""; sub.text = ""; msg.modulate.a = 0.0; sub.modulate.a = 0.0; car.engine.play()
 	if OS.has_feature("web"): JavaScriptBridge.eval("document.body.classList.add('driving')")   # the page hides the link to the credits
@@ -204,8 +207,8 @@ func _announce(dt: float) -> void:   # the name of each place on the way, big, f
 func _process(dt: float) -> void:
 	pad.queue_redraw(); map.position = Vector2(root.size.x - map.size.x - 20, 18)
 	spd.text = "%d km/h" % roundi(absf(car.speed) * 3.6)
-	back -= dt; hint.text = "Go back once more to leave the drive" if back > 0 else "The road ends here for now, so you have been turned around" if car.turned > 0 else "Loading the road…" if car.held and car.started else note if noted > 0 else ""
-	noted -= dt; var now: String = main.fx.label() + ("   Autopilot" if car.auto else "")   # G and P: say so for a moment
+	back -= dt; hint.text = "Go back once more to leave the drive" if back > 0 else "The road ends here for now, so you have been turned around" if car.turned > 0 else "Loading the road…" if car.held and car.started else word if heard > 0 else note if noted > 0 else ""
+	noted -= dt; heard -= dt; var now: String = main.fx.label() + ("   Autopilot" if car.auto else "")   # G and P: say so for a moment
 	if now != note: noted = 2.0 if note and keyed and car.started else 0.0; note = now
 	map.queue_redraw()
 	idle = idle + dt if absf(car.speed) < 1 else 0.0

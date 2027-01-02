@@ -6,7 +6,7 @@ uniform sampler2D nrm : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D orm : filter_linear_mipmap, repeat_enable;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform sampler2D refl : source_color, filter_linear, repeat_disable;
-uniform float refl_on = 0.0; uniform vec4 plane = vec4(0, 1, 0, 0); uniform float wet = 1.0; uniform float gain = 1.0; uniform vec3 dust : source_color = vec3(.62, .57, .49); uniform float vdetail = 1.0;
+uniform float refl_on = 0.0; uniform vec4 plane = vec4(0, 1, 0, 0); uniform mat4 refl_vp; uniform float wet = 1.0; uniform float gain = 1.0; uniform vec3 dust : source_color = vec3(.62, .57, .49); uniform float vdetail = 1.0;
 varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz; }
 void fragment() {
@@ -21,8 +21,8 @@ void fragment() {
 	c *= mix(1., .55, max(pud, damp * .85)); float f = .03 + .97 * pow(1. - clamp(dot(n0, VIEW), 0., 1.), 5.);
 	ROUGHNESS = mix(mix(o.g, .72, damp * .6), .06, pud); SPECULAR = mix(.22, .5, pud); AO = mix(1., o.r, .35); ALBEDO = c * gain; NORMAL = n;
 	float ok = refl_on * smoothstep(.45, .12, abs(dot(vec4(wp, 1.), plane)));
-	if (ok > .01) {
-		float k = (pud + damp * .15 * (1. - pud)) * f * ok; vec2 off = (n - n0).xy * .06; vec2 q = vec2(SCREEN_UV.x, 1. - SCREEN_UV.y) + off; float b = mix(.012, .0012, pud);
+	if (ok > .01 && pud + damp > .004) {   // dry road needs no reflection
+		float k = (pud + damp * .15 * (1. - pud)) * f * ok; vec2 off = (n - n0).xy * .06; vec4 h = refl_vp * vec4(wp, 1.); vec2 q = vec2(h.x, -h.y) / h.w * .5 + .5 + off; float b = mix(.012, .0012, pud);
 		vec3 r = texture(refl, q).rgb * .4 + texture(refl, q + vec2(0., b)).rgb * .2 + texture(refl, q - vec2(0., b)).rgb * .2 + texture(refl, q + vec2(b * .5, b * 2.)).rgb * .1 + texture(refl, q + vec2(-b * .5, -b * 2.)).rgb * .1;
 		EMISSION = r * k; ALBEDO *= 1. - k; SPECULAR = mix(SPECULAR, .12, ok * pud);
 	}
