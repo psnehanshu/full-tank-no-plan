@@ -196,7 +196,7 @@ func _go() -> void:
 func _announce(dt: float) -> void:   # the name of each place on the way, big, for a moment
 	var st: float = main.sta_of(car.road, car.s_along); told += dt; for k in lately: lately[k] += dt
 	if car.goal != ended and car.goal:   # Khanapara or Paltan Bazar
-		ended = car.goal; stay = true; here = ended; told = 0.0; lately[here] = 0.0; msg.text = {"Khanapara": "খানাপাৰা!", "Paltan Bazar": "পল্টন বজাৰ!"}[ended]; sub.text = "%d:%02d from Amingaon, %d bumps\nDrive on, or turn around and come back" % [int(car.time) / 60, int(car.time) % 60, car.hits]
+		ended = car.goal; stay = true; here = ended; told = 0.0; lately[here] = 0.0; msg.text = {"Khanapara": "খানাপাৰা", "Paltan Bazar": "পল্টন বজাৰ"}[ended]; sub.text = "%d:%02d from Amingaon, %d bumps\nDrive on, or turn around and come back" % [int(car.time) / 60, int(car.time) % 60, car.hits]
 	elif not car.goal: ended = ""; stay = false
 	if stay and told > 5 and absf(car.speed) > 2: stay = false; told = 99.0
 	if here:

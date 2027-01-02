@@ -6,6 +6,7 @@ from types import SimpleNamespace as NSp
 from scipy.spatial import cKDTree
 IN=25.      # so far into a side road
 CORNER=2.;TURN=5.5   # free round the corner of a mouth, and round the place where two roads cross
+GROWS=('tree','shrub','lamp')   # trees, bushes and lamp posts: not in the middle of a side road
 CARTS=('thela','chana','mat','stall','rick')
 HALF=dict(ppl=(.25,.25),chana=(.8,.5),thela=(1.,.6),mat=(.9,.7),stall=(1.3,1.),rick=(1.2,.55),brolly=(.2,.2))
 SIZE=[(1.75,3.9),(.7,1.9),(1.8,4.4),(1.8,5.),(1.37,2.8),(1.1,2.8),(1.75,4.6),(2.5,8.6),(2.5,10.2),(2.5,8.8),(1.37,2.9),(2.5,9.2),(1.35,2.6),(1.5,3.8)]   # width and length by kind, see main.PARK
@@ -41,7 +42,7 @@ def plan(G):
     for a,b in cKDTree(P).query_pairs(.6):
         if N[a]!=N[b] and abs(T[a]@T[b])<.9 and abs(Z[a]-Z[b])<1.5:J.append((*(P[a]+P[b])/2,(Z[a]+Z[b])/2))
     if J:J=np.array(J);J=J[np.unique(np.round(J[:,:2]/1.5),axis=0,return_index=True)[1]];P=np.vstack([P,J[:,:2]]);Z=np.r_[Z,J[:,2]];R=np.r_[R,np.full(len(J),TURN)];D=np.r_[D,np.full(len(J),1.6)]
-    return NSp(P=P,R=R,Z=Z,D=D,T=cKDTree(P),top=float(R.max()))
+    return NSp(P=P,R=R,Z=Z,D=D,T=cKDTree(P),top=float(R.max()),M=[(m['p'],m['u'],m['w']/2,float(g.hz[m['i']])) for m in g.JN.mouths])
 def hit(C,x,y,z,l,w,an):   # does the footprint (half length, half width, angle of its length) reach into the strips?
     a=np.linspace(-l,l,max(2,int(l*2/.8)+1));b=np.linspace(-w,w,max(2,int(w*2/.8)+1));a,b=(v.ravel() for v in np.meshgrid(a,b));Q=np.c_[x+a*math.cos(an)-b*math.sin(an),y+a*math.sin(an)+b*math.cos(an)]
     for p,J in zip(Q,C.T.query_ball_point(Q,C.top)):
@@ -51,6 +52,8 @@ def hit(C,x,y,z,l,w,an):   # does the footprint (half length, half width, angle 
 def vehicle(C,p):w,l=SIZE[min(int(p[5]),13)];return hit(C,p[1],-p[3],p[2],l/2,w/2,p[4]+math.pi/2)   # an entry of PK_ in world.py
 def sweep(C,I):   # I: what stands in one section, name -> list of (east, height, -north, angle, sizes).  A cart goes together with its umbrella and its customers
     kind=lambda n:n.rstrip('0123456789');gone=[];stay=[];n0=sum(map(len,I.values()));far=lambda q,L:min((math.hypot(q[0]-a[0],q[2]-a[2]) for a in L),default=99.)
+    for n in [n for n in I if n.startswith(GROWS)]:
+        for p,u,w,z in C.M:I[n]=[q for q in I[n] if not(abs(q[0]-p[0])<20 and abs(-q[2]-p[1])<20 and abs(q[1]-z)<3 and -1<(q[0]-p[0])*u[0]+(-q[2]-p[1])*u[1]<12 and abs((-q[2]-p[1])*u[0]-(q[0]-p[0])*u[1])<w)]
     for n in [n for n in I if kind(n) in CARTS]:
         k=[hit(C,q[0],-q[2],q[1],*HALF[kind(n)],q[3]) for q in I[n]];gone+=[q for q,h in zip(I[n],k) if h];I[n]=[q for q,h in zip(I[n],k) if not h];stay+=I[n]
     for n in [n for n in I if kind(n) in('ppl','brolly')]:I[n]=[q for q in I[n] if not(far(q,gone)<2.4 and far(q,gone)<far(q,stay)) and not hit(C,q[0],-q[2],q[1],*HALF[kind(n)],q[3])]

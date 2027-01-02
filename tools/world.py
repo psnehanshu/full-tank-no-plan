@@ -284,8 +284,10 @@ BKD={};openg=within(N.OPENINGS);OG={1:openg,-1:openg|within(N.OPEN_R)}
 ex=lambda m:m|np.r_[False,m[:-1]]|np.r_[m[1:],False];near=~ex(ex(within(N.OWN))) if AT else np.ones(H.n,bool)   # near: where every joint between tarmac, railing, bank and median is closed (the flyovers of AT Road are built in at_scene.py); ex: one point further at both ends
 # ---------- carriageways.  vertex colour: red = standing water, green = clean dark flyover deck (not on the Saraighat bridges: they look like the rest of the road), blue = 1, less where the asphalt is new
 one=np.ones(H.n);wetin=g1(within([(144.6,146.3)]).astype(float),2);C3=lambda r,sd:np.c_[np.clip(r,0,1)*one,deck[sd],one];deck={sd:g1(((lift[sd]>.6)&~BANK[sd]&~SPAN[sd]).astype(float),4) for sd in(1,-1)}
+side_={sd:np.zeros(H.n,bool) for sd in(1,-1)}         # AT Road: no kerb or footpath across the mouth of a side road
+for m in JN.mouths if AT else ():side_[m['sd']]|=(np.abs((H.X-m['p'])@H.T[m['i']])<max(m['w']/2+1.2,2.2))&(np.linalg.norm(H.X-m['p'],axis=1)<30)
 def edge(sd,E,out,R,sides=True):   # everything along one edge of a carriageway; out: +1 when outwards is to the left
-    op=JK['gap'][sd]&(out==sd);hs=lambda w:has(R,w)&~op;o=lambda v:E+out*v;L,z=lift[sd],dz[sd];ow=hs('own');jb=hs('jersey')|(up[sd]&~BANK[sd]&~SPAN[sd]&~op&~ow);kb=hs('kerb')&~jb
+    op=JK['gap'][sd]&(out==sd);hs=lambda w:has(R,w)&~op;o=lambda v:E+out*v;L,z=lift[sd],dz[sd];ow=hs('own');jb=(hs('jersey')|(up[sd]&~BANK[sd]&~SPAN[sd]&~op&~ow))&~((out==sd)&side_[sd]&(L<.6));kb=hs('kerb')&~jb&~((out==sd)&side_[sd])
     wb=hs('wbeam');ok=np.any([m[1:]&m[:-1] for m in(jb,wb,ow,hs('cream'),hs('tall'),hs('rail'),hs('mesh'),hs('hoard'),hs('truss'))],0)   # where one kind of railing ends and the next begins beside a drop: no piece missing between them
     for i in np.flatnonzero(~ok&(L[1:]>.6)&near[1:]&~ex(op)[1:]&(ok[np.minimum(np.arange(H.n-1)+1,H.n-2)]&ok[np.maximum(np.arange(H.n-1)-1,0)])):(jb if jb[i] or jb[i+1] else wb)[i:i+2]=1
     def rb(ob,mt,o1,z1,o2,z2,*k,**q):(rib(H,ob,mt,o1,z1,o2,z2,*k,**q) if out>0 else rib(H,ob,mt,o2,z2,o1,z1,*k,**q))      # outer point first
@@ -330,7 +332,7 @@ for sd in(1,-1):
             A,B_=(E-sd*a*W_[sd],E-sd*b*W_[sd]);A,B_,ua,ub,ca,cb=(A,B_,a,b,ca,cb) if sd>0 else (B_,A,b,a,cb,ca);rib(H,'hw',mt,A,dz[sd],B_,dz[sd],mk,(ua,ub),12.,(C3(ca,sd),C3(cb,sd)),1)
     E=sd*ED[sd];R=N.LEFT if sd>0 else N.RIGHT;S,sv=sd*SO[sd],SV[sd];jb,kb,rb=edge(sd,E,sd,R)
     # verge, service road and its outer edge
-    dst=np.where((sta<-46)[:,None],np.array([[.92,.95,1.]]),np.array([[.92,.84,.72]]));si,so=S-sd*(SW+.25),S+sd*(SW+.25);gnd=hz-.03;flat=~BANK[sd]&~SPAN[sd];vz=np.where(kb,hz+.15,hz-.02);vi=np.where(kb,E+sd*.30,E+sd*.6);dt=has(R,'dirt')|has(R,'wbeam')&~kb&flat;wk=has(R,'walk')|has(R,'own')&AT
+    dst=np.where((sta<-46)[:,None],np.array([[.92,.95,1.]]),np.array([[.92,.84,.72]]));si,so=S-sd*(SW+.25),S+sd*(SW+.25);gnd=hz-.03;flat=~BANK[sd]&~SPAN[sd];vz=np.where(kb,hz+.15,hz-.02);vi=np.where(kb,E+sd*.30,E+sd*.6);dt=has(R,'dirt')|has(R,'wbeam')&~kb&flat;wk=(has(R,'walk')|has(R,'own')&AT)&~(side_[sd]&has(R,'walk'))
     ap_=~(kb|jb|dt|wk)&~up[sd]&flat;ag_=ap_|np.r_[ap_[1:],False]|np.r_[False,ap_[:-1]];UG=(openg|(within([(379.6,382.3)])))&svL&svR;dry=np.array([.47,.49,.31]);mix_=np.where(((sta>185)&kb)[:,None],np.array([.40,.53,.27]),dry)*(1+.10*rng.normal(size=(H.n,1)));mix_=g1(mix_,2,axis=0)
     vend=np.where(sv,si,E+sd*8.);vg_=~ap_&~dt&flat&~UG&~wk;miss=~np.any([m[1:]&m[:-1] for m in(vg_,dt,ag_,wk,UG,~flat)],0)&near[1:];vg_|=np.r_[miss,False]|np.r_[False,miss];rb('vg','ground',vend,vz-.02,vi,vz,vg_,(0,1),4.,(mix_,mix_));rb('vg','path',vend,gnd+.02,E,dz[sd]-.01,dt,(0,1),4.,(dst,dst))
     rb('sv','side',vend,gnd+.02,E,dz[sd],ag_,(.1,.9),12.)                       # paved mouth where the kerb is broken
@@ -515,6 +517,8 @@ def off_way(p):   # is the whole vehicle clear of the lanes?
     q=[[p[1]+a*w/2*math.cos(y)+b*l/2*math.sin(y),-(p[3]-a*w/2*math.sin(y)+b*l/2*math.cos(y))] for a in(-1,0,1) for b in np.linspace(-1,1,7)];return JOIN.query(q)[0].min()>2.95
 FAC=('house','flats','office','shop','tin','slab','plain','glassw','net','brick','fronts');BB={};BX={}
 if AT:import fronts
+if AT:   # small houses of the map whose corner stands in a side road
+    st_=shapely.STRtree([shapely.LineString([m['p'],m['p']+m['u']*14]).buffer(m['w']/2-.3,cap_style='flat') for m in JN.mouths]);n_=len(BL);BL=[w for w in BL if w['ar']>100 or sum(st_.geometries[i].intersection(shapely.Polygon(w['c'])).area for i in st_.query(shapely.Polygon(w['c'])))<1.];print('houses out of side roads',n_-len(BL))
 for w in BL:
     if not mine(w['sec']):continue
     r_=np.random.default_rng(1000+w['seed']);c,pc,fl,near,ty,tc,shop,ar=(w[k] for k in('c','pc','fl','near','ty','tc','shop','ar'));pg=shapely.Polygon(c);mat={'glass':'glassw','show':'glassw','shed':'slab','office':'office'}.get(ty,'flats' if fl>=3 else 'house')

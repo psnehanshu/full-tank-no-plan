@@ -49,6 +49,26 @@ class PSeg(Seg):   # the edge of an arm; positions are metres from its start
 # ---------- helpers
 class S(Kit):
     def __init__(s,G):g=NSp(**G);super().__init__(g,NSp(cone=cone));g.J={'F':g.JK['F']};s.keep=shapely.Polygon();s.r=np.random.default_rng(1971)
+    def cut(s,e,a,b,o):   # the stretches of a..b that do not close the mouth of a side road; they end at points of the road
+        if e not in('GE','GW','GM'):return [(a,b)]
+        q=s[e];a,b=sorted((a,b));k=np.arange(a,b+.01,.01);ok=np.ones(len(k),bool);V=q.key[q.rng(a,b)];i=np.interp(k,q.key,np.arange(q.P.n));o=np.broadcast_to(np.asarray(o,float),(q.P.n,));Y=q.P.X+q.P.L*(q.c+q.dr*o)[:,None];X=np.c_[np.interp(i,np.arange(q.P.n),Y[:,0]),np.interp(i,np.arange(q.P.n),Y[:,1])]
+        for m in s.g.JN.mouths:
+            if a-1<m['sta']<b+1:d=X-m['p'];u=m['u'];f=d@u;ok&=~((f>-4)&(f<16)&(np.abs(d@np.array([-u[1],u[0]]))<m['w']/2+1.))
+        out=[]
+        for i,j in s.g.runs(ok):
+            c,d=k[i],k[j-1];c=a if i==0 else min(V[V>=c-1e-6],default=b);d=b if j==len(k) else max(V[V<=d+1e-6],default=a)
+            if d-c>.06:out.append((float(c),float(d)))
+        return out
+    def clear(s,e,k,o,r=0.):   # is this spot outside the mouths of the side roads?
+        p=s[e].at(0,o,k=k).p;return not any(-4<(p-m['p'])@m['u']<16 and abs((p-m['p'])@np.array([-m['u'][1],m['u'][0]]))<m['w']/2+1+r for m in s.g.JN.mouths if abs(m['sta']-k)<1.)
+    def iron(s,e,a,b,o,*q,**k):
+        for c,d in s.cut(e,a,b,o):super().iron(e,c,d,o,*q,**k)
+    def bar(s,e,a,b,o,*q,**k):
+        for c,d in s.cut(e,a,b,o):super().bar(e,c,d,o,*q,**k)
+    def kerb(s,e,a,b,o,*q,**k):
+        for c,d in s.cut(e,a,b,o):super().kerb(e,c,d,o,*q,**k)
+    def flat(s,e,a,b,o1,o2,*q,**k):
+        for c,d in s.cut(e,a,b,(np.asarray(o1)+np.asarray(o2))/2):super().flat(e,c,d,o1,o2,*q,**k)
     def picture(s,e,a,b,o,h0,h1,mt='mural',row=0,L=16.,face=1,z=None,ob='rpj',rows=8,c=(1,1,1),m=None,u0=0.):   # upright, its length along the road; face 1: seen from the road, -1 from outside
         q=s[e];g=s.g;P=q.P;M=q.rng(a,b) if m is None else m&q.rng(a,b);o=np.broadcast_to(np.asarray(o,float),(P.n,));z=q.z if z is None else z;h0,h1=(np.broadcast_to(np.asarray(h,float),(P.n,)) for h in(h0,h1));v0,v1=1-(row+.97)/rows,1-(row+.03)/rows
         for i,j in g.runs(M):
@@ -68,9 +88,13 @@ class S(Kit):
         super().row(e,*((b,a) if s[e].dr<0 and a<b else (a,b)),*q,**k)
     def run(s,e,a,b,gap,start=0.):return s[e].walk(a,b,gap,start)
     def every(s,e,a,b,gap,o,z,size,c,mt='plain',ob='fc',start=0.,f=0.):   # the same box again and again
-        for k in s.run(e,a,b,gap,start):x=s[e].at(0,o,f,k=k);s.g.boxm(s.g.get(ob,x.k,mt),[*x.p,float(np.interp(k,s[e].key,s[e].z))+z+size[2]/2],size,x.yaw,c)
+        for k in s.run(e,a,b,gap,start):
+            if e[0]=='G' and not s.clear(e,k,o):continue
+            x=s[e].at(0,o,f,k=k);s.g.boxm(s.g.get(ob,x.k,mt),[*x.p,float(np.interp(k,s[e].key,s[e].z))+z+size[2]/2],size,x.yaw,c)
     def kind(s,nm,e,a,b,gap,o,turn=0.,start=0.,f=0.,z=0.):
-        for k in s.run(e,a,b,gap,start):x=s[e].at(0,o,f,k=k);s.g.prop(nm,x.p,(float(np.interp(k,s[e].key,s[e].z)) if s[e].up else x.z)+z,x.yaw+turn,k=x.k)
+        for k in s.run(e,a,b,gap,start):
+            if e[0]=='G' and not s.clear(e,k,o):continue
+            x=s[e].at(0,o,f,k=k);s.g.prop(nm,x.p,(float(np.interp(k,s[e].key,s[e].z)) if s[e].up else x.z)+z,x.yaw+turn,k=x.k)
     def quad(s,ob,mt,k,V,n,c,uv=None):   # flat shape that looks towards n
         V=np.asarray(V,float);m=np.cross(V[1]-V[0],V[2]-V[0]);T=[[0,i,i+1] for i in range(1,len(V)-1)];T=T if m@np.asarray(n,float)>=0 else [t[::-1] for t in T];s.g.get(ob,k,mt).add(V,T,uv,c)
     def extr(s,ob,mt,x,pts,half,c,o=0.,f=0.,turn=0.):   # outline across the road (left, height above the sea), pulled out along it
@@ -305,7 +329,7 @@ def below(s):   # and below: the ground roads, rows of parked vehicles between t
     for f in(-5.6,5.6):s.box(x,0,f,-.4,(1.5,1.5,7.2),(.80,.36,.16),'wash',ob='lm');s.box(x,0,f,6.8,(1.9,1.9,.4),(.93,.78,.34));dome(s,x,0,f,7.2,.85,1.3)
     s.box(x,0,0,6.3,(1.1,12.,1.3),(.80,.36,.16),'wash');s.box(x,0,0,7.6,(1.5,12.4,.25),(.93,.78,.34));h=s.name(x,-.58,0,6.45,7.,'kamgate',turn=-math.pi/2);[dome(s,x,0,f,7.85,.9 if f else 1.25,1.5 if f else 2.1,(.90,.72,.24)) for f in(-3.,0,3.)]
     s.sheet2(s['GE'].at(1072.6,7.6),0,0,3.,3.4,6,posts=(-1.,1.))
-    for k in s.run('GE',1075.6,1077.4,5.5):   # pots
+    for k in (k for k in s.run('GE',1075.6,1077.4,5.5) if s.clear('GE',k,11.,2.3)):   # pots
         x=s['GE'].at(0,8.4,k=k);s.hut(s['GE'].at(0,11.,k=k),0,0,4.6,3.,2.5,(.48,.38,.28),(.36,.38,.44))
         for i in range(16):p=x.p+x.t*s.r.uniform(-2.2,2.2)+x.l*s.r.uniform(-.9,.9);r=s.r.uniform(.13,.26);cone(g.get('dkt',x.k,'plain'),p,[(r*.5,x.z),(r,x.z+r*.9),(r*.55,x.z+r*1.7),(r*.7,x.z+r*1.9)],tuple(np.array([.60,.27,.14])*s.r.uniform(.8,1.1)),8)
 def dome(s,x,o,f,z,r,h,c=(.93,.78,.34)):p=x.p+x.l*o+x.t*f;cone(s.g.get('lm',x.k,'plain'),p,[(r*.8,x.z+z),(r,x.z+z+h*.22),(r*.82,x.z+z+h*.5),(r*.4,x.z+z+h*.78),(.05,x.z+z+h),(.03,x.z+z+h*1.35)],c,12)
@@ -415,13 +439,13 @@ def bharalu(s):   # Bharalumukh: the river, the rainbow bridge, parks and shops
     for sg in(1,-1):s.iron('HM',1113.6,1116.2,sg*(float(g.mi[1][int(np.searchsorted(g.sta,1114.5))])-.55),1.05,True)
     s.row('HM',1113.8,1116.,0.,('bike','bike','auto','hatch'),gap=(1.,8.),p=.6,turn=.5)
     a=N.p('07/5');s.bar('GE',a-.35,a+.45,4.,0,1.3,.24,c=(.80,.24,.16),ob='lm');x=s['GE'].at(a-.55,4.2);[s.box(x,0,f,-.3,(.8,.8,4.6),(.17,.18,.19),'wash',ob='lm') for f in(-2.6,2.6)];s.box(x,0,0,4.1,(.7,6.,1.1),(.20,.21,.22));s.name(x,-.37,0,4.22,5.2,'school',turn=-math.pi/2)
-    for k in s.run('GE',1111.3,1113.9,2.5):x=s['GE'].at(0,4.,k=k);s.box(x,0,0,-.2,(.3,.3,1.9),LILAC,'wash',ob='lm')
+    for k in (k for k in s.run('GE',1111.3,1113.9,2.5) if s.clear('GE',k,4.)):x=s['GE'].at(0,4.,k=k);s.box(x,0,0,-.2,(.3,.3,1.9),LILAC,'wash',ob='lm')
     s.bar('GE',1111.3,1113.9,4.,0,.7,.2,c=WHITE,ob='lm');s.iron('GE',1111.3,1113.9,4.,1.5,False,(.55,.50,.66),h0=.7)
     for k in s.run('GE',1111.4,1116.,14.,3.):s.tree(s['GE'].at(0,8.,k=k),s.r.uniform(0,6),0,s.r.uniform(1.,1.5),'tree%d'%s.r.integers(3))
 def athgaon(s):   # the narrow flyover over the railway: striped parapets with a rusty rail, a steel truss across both lanes
     g=s.g;a,b=1128.6,1140.6;c,d=N.SP2
     for e in('HE','HW'):
-        s.jersey(e,a-.07,b+.07,.34,pipe=True,c=(1,.99,.96));s.every(e,a,b,2.6,.34,.84,(.10,.12,.36),(.38,.18,.11));s.kind('lamp1s',e,a+.4,b,38.,.95,turn=math.pi,start=6.+(e=='HW')*19,z=-.5)
+        s.jersey(e,a+.13,b+.07,.34,pipe=True,c=(1,.99,.96));s.every(e,a+.26,b,2.6,.34,.84,(.10,.12,.36),(.38,.18,.11));s.kind('lamp1s',e,a+.4,b,38.,.95,turn=math.pi,start=6.+(e=='HW')*19,z=-.5)
         for u,v in((1131.,1131.6),(1135.9,1136.6),(1137.2,1137.8)):s.picture(e,u,v,.12,.24,.78,row=3,L=16.,ob='bb')
         s.sheet(e,a,c,.62,g.hz-.5,s[e].z+.02,1,'concrete',(.60,.56,.48));s.sheet(e,d,b,.62,g.hz-.5,s[e].z+.02,1,'concrete',(.60,.56,.48))
     W=g.ED[1]+.66;s.deck(c,N.TR2[0],(-3.,-1.,1.,3.),W,1.15,col=(.60,.57,.50));s.deck(N.TR2[1],d,(-3.,-1.,1.,3.),W,1.15,col=(.60,.57,.50));s.deck(*N.TR2,(),W)
@@ -462,7 +486,7 @@ def town(s):   # the old streets of Athgaon, the bazaar and Paltan Bazar
     for k in s.run('GM',1141.6,1150.8,5.2):x=s['GM'].at(0,s.r.normal(0,.12),k=k);s.r.random()<.55 and g.prop('steelb',x.p,x.z,x.yaw+math.pi/2+s.r.normal(0,.1),1.,k=x.k)   # barricades down the middle
     gant2(s,1140.85);x=s['GE'].at(1144.7,1.6);s.name(x,0,0,3.4,3.,'gate3',both=True);s.box(x,0,.05,-.2,(.1,.1,4.2),(.35,.36,.36),ob='lm')
     banyan(s,s['GW'].at(1145.1,4.4),1.7)
-    for u,v in((1145.9,1149.4),):   # green netting along a building site
+    for u,v in s.cut('GE',1145.9,1149.4,3.):   # green netting along a building site
         for k in s.run('GE',u,v,3.):x=s['GE'].at(0,3.,k=k);s.box(x,0,0,-.2,(.09,.09,3.2),(.40,.36,.30),ob='lm')
         q=s['GE'];g.rib(g.H,'fw','mesh',q.c+3.,g.hz,q.c+3.,g.hz+2.8,q.rng(u,v),(0,3),.8,(.10,.34,.20),1);s.bar('GE',u,v,3.05,0,.5,.12,c=(.5,.5,.46),ob='lm')
     # junction below the ramps to Panbazar, park wall, water barriers, filling station, red lattice front, clothes market

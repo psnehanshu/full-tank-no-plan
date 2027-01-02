@@ -73,7 +73,7 @@ class Kit:
         q=s[e];x=q.c+q.dr*o;z=q.z if z is None else z;m=q.rng(a,b);s.g.rib(q.P,ob,'fence',x,z+h0,x,z+h,m,(0,1),2.4,c,1);s.g.prof(q.P,'fc','steel',x,z+h,[(.03,0),(.03,.05),(-.03,.05),(-.03,0)],m,4.,c,1)
         for i,k in enumerate(q.walk(a,b,2.4)):
             y=q.at(0,o,k=k);zz=float(np.interp(k,q.key,z));s.g.boxm(s.g.get('fc',y.k,'plain'),[*y.p,zz+h/2+.05],(.08,.08,h+.1),y.yaw,c)
-            if gold and i%2==0:
+            if gold and i%2==0 and min(a,b)<=float(np.interp(np.interp(k,q.key,q.P.s)+1.35*q.dr,q.P.s,q.key))<=max(a,b) if q.edge else gold and i%2==0:   # not beyond the last post
                 w=q.at(0,o,1.2,k=k)
                 for u in(.16,-.16):s.g.boxm(s.g.get('fc',y.k,'plain'),[*w.p,zz+h*.52+u],(.05,.22,.22),w.yaw+.0,(.62,.48,.16))
     def pales(s,e,a,b,o,h0,h1,gap=.34,c=WHITE,th=.035,rails=(.25,.75),post=0.):   # single upright bars
