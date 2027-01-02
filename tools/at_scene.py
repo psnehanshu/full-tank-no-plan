@@ -240,7 +240,7 @@ def gant(s,a,cells,sides=(1,-1),z=5.9):   # sign gantry over one or both carriag
         n=len(cells)
         for j,c in enumerate(cells if sd>0 else [7]):s.sheet2(x,(.3-(j+.5)*(w-.2)/n),-.02,z,min((w-.3)/n,8.4),c)
 def rob(s):   # the railway bridge before Maligaon: two roads side by side, painted walls, one steel truss
-    g=s.g;a,b=1025.05,1034.25;mi=g.mi[1];R0,R1=N.ROB;D=(1027.9,1031.4)
+    g=s.g;a,b=1024.93,1034.25;mi=g.mi[1];R0,R1=N.ROB;D=(1027.9,1031.4)
     for e,rows in(('HE',(1,2,3,1,2)),('HW',(3,1,2,3,1))):
         s.kerb(e,a,b,.14);s.bar(e,a,b,.42,0,.76,.18,c=(.70,.68,.62))
         for i,r in enumerate(rows):u=a+(b-a)*i/5;s.picture(e,u,u+(b-a)/5+.02,.325,.18,.75,row=r)
@@ -351,6 +351,10 @@ def arms(s):   # the arm to Pandu and the flyover at Bharalumukh
                 u=s0+(3. if e=='AR' else 15.);s.kerb(e,u,s1-6,.14);s.bar(e,u,s1-6,.46,0,1.02,.20,c=(.62,.60,.55));n=round((s1-u)/50)
                 for i in range(n):w=(s1-6-u)/n;s.picture(e,u+i*w,u+(i+1)*w+1,.352,.16,1.01,row=rows[i%4])
                 g.prof(P,'fc','steel',s[e].c+s[e].dr*.46,P.z+1.34,[(x*1.3,y*1.3) for x,y in g.TUBE],s[e].rng(u,s1-6),c=ORANGE);s.every(e,u,s1-6,2.4,.46,1.,(.10,.16,.34),ORANGE);s.kind('lampo1',e,u,s1-6,31.,.95,start=8.,z=-.5)
+            for e in('AL','AR'):   # its far end: the parapet goes on to the last metre on a side where the ground is lower
+                i=int(np.searchsorted(P.s,s1-3.));y=P.X[i]+P.L[i]*(s[e].c[i]+s[e].dr*2.2);low=float(P.z[i]-g.J['F'](y)[0])
+                if g.PART==3:print('arm',e,'end',np.round(y),'%.2f m above the ground'%low)
+                if low>.3:s.kerb(e,s1-10.5,s1-.2,.14);s.bar(e,s1-10.5,s1-.2,.46,0,1.02,.20,c=(.62,.60,.55))
             # the mouth: the corners between the flyover and its arm, with parapets round them
             import jalukbari as JB;from scipy.spatial import cKDTree;P.K=cKDTree(P.X);over=JB.blend(vars(g),P,1);gp=np.flatnonzero(g.JK['mouth']);J=range(gp[0]-12,gp[-1]+13);road=lambda u,v:shapely.Polygon(np.r_[u,v[::-1]]).buffer(0);both=[road(g.H.X[J]+g.H.L[J]*(g.ED[1][J]-4.)[:,None],g.H.X[J]+g.H.L[J]*g.ED[1][J][:,None]),road((P.X+P.L*W)[:40],(P.X-P.L*W)[:40])]
             for e,u,iw in(('AR',s0+3.,gp[-1]+1),('AL',s0+15.,gp[0]-1)):

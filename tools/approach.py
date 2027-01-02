@@ -97,7 +97,7 @@ def loop(g):
         o0,o1=sd*w,sd*(w+1.1);f=sd*(w+1.1+1.6*np.maximum(v,0));m=(v>.12)&into&upto&~ins
         for A,za,B,zb in((o0,z-.01,o1,z+.02),(o1,z+.02,f,gz-.35)):g.rib(P,'vg','ground',*((B,zb,A,za) if sd>0 else (A,za,B,zb)),m,(0,1),4.,soil,1)
         g.prof(P,'rpjw','jersey',sd*(w+.30)*one,z,g.JB,(P.s>P.s[b]-62)&~mid&upto&~ins,step=1)
-        wb=((P.s<P.s[a]+75)&mid|(P.s>P.s[b]-130)&(P.s<=P.s[b]-60)&~mid)&(v>.35)&into&~ins&(~inner|(P.s<P.s[a]+30));g.prof(P,'rpjw','steel',sd*(w+.55)*one,z,g.WB,wb,c=(.70,.70,.67),step=1)
+        wb=((P.s<P.s[a]+75)&mid|(P.s>P.s[b]-130)&(P.s<=P.s[b]-60)&~mid)&(v>.35)&into&~ins&(~inner|(P.s<P.s[a]+75));g.prof(P,'rpjw','steel',sd*(w+.55)*one,z,g.WB,wb,c=(.70,.70,.67),step=1)
     g.G_['LOOP']=shapely.LineString(P.X).buffer(5.2)
 # ---------- everything else, from the bridge towards Jalukbari
 def build(g,LM):

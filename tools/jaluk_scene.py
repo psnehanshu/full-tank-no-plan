@@ -45,7 +45,9 @@ def edges(g,K):
     K.chain('15',.8,6.,3.7,.86,2.3);K.wbeam('15',.8,3.7,-3.85,(.52,.43,.36),.16)
     # road 09
     K.kerb('09',4.2,15.3,4.);K.kerb('09',1,15.4,-4.);K.flat('09',5.,11.9,4.15,5.5,.10,'dust',(.72,.64,.52));K.compound('09',1.,5.4,-6.4,'ochre');K.iron('09',11.7,15.4,-5.3,1.5);K.jersey('09',9.5,10.7,-4.5,False)
-    for i in range(4):K.flat('09',9.6,11.4,-5.-1.35*i,-6.5-1.35*i,.75+.55*i,'dust',(.66,.58,.48),h2=.75+.55*i);K.sheet('09',9.6,11.4,-5.-1.35*i,K['09'].z+.15+.55*i,K['09'].z+.76+.55*i,1,'slab',(.62,.54,.44))
+    q=K['09'];R=K['15'].P;d,j=R.K.query(q.P.X);lim=d-4.2;up=R.z[j]-q.z;c=PC((.66,.58,.48))   # garden steps, only as far as the guard rail of ramp 15 and no higher than that ramp
+    for i in range(4):
+        o,h=5.+1.35*i,np.minimum(.75+.55*i,up);m=q.rng(9.6,11.4)&(lim>o+.1)&(h>.3+.55*i);x,y=q.c-o*q.dr,q.c-np.minimum(o+1.5,lim)*q.dr;x,y=(x,y) if q.dr>0 else (y,x);g.rib(q.P,'rpj','dust',x,q.z+h,y,q.z+h,m,(0,1),4.,c,1);K.sheet('09',9.6,11.4,-o,q.z+.15+.55*i,q.z+h+.01,1,'slab',(.62,.54,.44),m=m)
     for k in K['09'].walk(5.5,15.,13.):x=K['09'].at(0,4.9,k=k);bollard(g,K,x)
     # raised strip with waiting people between 08 and 09
     Q=K.between('08',10.5,15.1,-3.9,'09',3.95,.20,'dust',(.80,.72,.60),wide=12.);K.kerb('08',10.5,15.1,-4.)

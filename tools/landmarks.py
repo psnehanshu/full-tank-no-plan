@@ -33,16 +33,31 @@ def railways(G):
         for sd in(1,-1):a,b=((sd*3.,gz-.2),(sd*1.6,gz+.34));a,b=(a,b) if sd>0 else (b,a);g.rib(P_,'rb','path',*a,*b,k,(0,1),4.,(.62,.58,.54))
 def girder(g,P,ii,off,gz,c):   # the plate girder bridge across the highway near station 22
     H,sta,hz=g.H,g.sta,g.hz;i=ii[c];q=P.s-P.s[c];kp=np.abs(q)<640;top=hz[i]+6.9;z=np.maximum(top-np.maximum(np.abs(q)-60,0)*.011,gz+.4);z=g.g1(z,5);span=(np.abs(off)<np.where(off>0,g.SL[ii],g.SR_[ii])+g.SW+2)&(np.abs(q)<120);v=z-gz
-    for sd in(1,-1):
-        a,b=((sd*2.6,z-.3),(sd*(2.6+1.6*v),gz-.5));a,b=(b,a) if sd>0 else (a,b);g.rib(P,'rl','ground',*a,*b,~span&kp,(0,1),4.,(.30,.40,.19))
-    g.rib(P,'rl','ground',2.6,z-.3,-2.6,z-.3,~span&kp,(0,1),4.,(.50,.47,.42));g.rib(P,'rl','rail',1.5,z,-1.5,z,kp,(0,1),3.);g.rib(P,'rl','slab',-2.6,z-1.,2.6,z-1.,span,(0,2),4.,(.5,.5,.5))
+    sk=np.flatnonzero(span);W={}
+    for e,bank in((sk[0],kp&(np.arange(P.n)<=sk[0])),(sk[-1],kp&(np.arange(P.n)>=sk[-1]))):   # the bank starts right at the abutment; beside the service roads (they pass at a slant) its foot is cut short by a wall
+        for sd in(1,-1):
+            run=1.6*v
+            for o in np.arange(0,17,.5)[::-1]:
+                j,of,_=g.lat(P.X+P.L*sd*(2.6+o));run=np.where(np.abs(of)<np.where(of>0,g.SL[j],g.SR_[j])+g.SW+1.2,np.minimum(run,np.maximum(o-.5,.9)),run)
+            run=np.where(bank,run,1.6*v);tight=bank&(run<1.1*v);W[e,sd]=run[e]
+            for m_,mt,c_ in((bank&~(tight&(np.r_[tight[1:],True]&np.r_[True,tight[:-1]])),'ground',(.30,.40,.19)),(tight,'slab',CON)):
+                a,b=((sd*2.6,z-.3),(sd*(2.6+run),gz-.5));a,b=(b,a) if sd>0 else (a,b);g.rib(P,'rl',mt,*a,*b,m_,(0,1),4.,c_,1)
+        g.rib(P,'rl','ground',2.6,z-.3,-2.6,z-.3,bank,(0,1),4.,(.50,.47,.42),1)
+        m=g.get('rl',P.sec[e],'slab');X,T,L=P.X[e],P.T[e]*(1 if e==sk[0] else -1),P.L[e];h0,h1=gz[e]-.6,z[e]+.1   # wing walls: the cut through the bank, a little higher than the slope
+        q=np.array([(-2.6-W[e,-1]-.5,h0),(-2.6-W[e,-1]-.5,h0+.9),(-2.9,h1),(2.9,h1),(2.6+W[e,1]+.5,h0+.9),(2.6+W[e,1]+.5,h0)]);R=[np.c_[X+T*d+L*q[:,:1],q[:,1]] for d in(.45,-.45)];F=np.array([[0,k,k+1] for k in range(1,5)]);uv=q*.25
+        flip=np.dot(np.cross(R[0][2]-R[0][0],R[0][1]-R[0][0]),[*T,0])>0
+        m.add(R[0],F[:,::-1] if flip else F,uv,CON);m.add(R[1],F if flip else F[:,::-1],uv,CON)
+        for k in range(5):
+            f=np.array([[0,1,2],[0,2,3]]);V=[R[0][k],R[0][k+1],R[1][k+1],R[1][k]];n_=np.cross(V[1]-V[0],V[2]-V[0]);out=np.array([*(L*(q[k,0]+q[k+1,0])),.5])
+            m.add(V,f if n_@out>0 else f[:,::-1],None,CON)
+        if g.mine(P.sec[e]):print('girder end',e,'v %.1f'%v[e],'runs',{s:round(float(W[e,s]),1) for s in(1,-1)},'at',X.round(1))
+    g.rib(P,'rl','rail',1.5,z,-1.5,z,kp,(0,1),3.);g.rib(P,'rl','slab',-2.6,z-1.,2.6,z-1.,span,(0,2),4.,(.5,.5,.5))
     yaw=lambda k:math.atan2(P.T[k][1],P.T[k][0])-math.pi/2
     for sd in(1,-1):   # plate girders with stiffeners
         g.prof(P,'rl','steel',sd*2.75*np.ones(P.n),z-1.,[(.12,0),(.12,2.5),(-.12,2.5),(-.12,0)],span,vs=5.,c=(.70,.71,.69),step=1)
         for k in np.flatnonzero(span):
             for e in(0,2.5):
                 if k<P.n-1:g.boxm(g.get('rl',P.sec[k],'steel'),[*(P.X[k]+P.T[k]*e+P.L[k]*sd*2.95),z[k]+.25],(.12,.12,2.4),yaw(k),(.60,.61,.60))
-    sk=np.flatnonzero(span)
     for o in(0.,1.,-1.):
         k=sk[np.argmin(np.abs(off[sk]-o*(g.ED[1][i]+1.4)))];h=z[k]-1.-hz[i]
         for c_,e in(((.62,.16,.13),0),((.86,.85,.82),1),((.62,.16,.13),2)):g.boxm(g.get('rl',P.sec[k],'slab'),[*P.X[k],hz[i]+h*(e+.5)/3],(4.6,1.3,h/3),yaw(k),c_)
