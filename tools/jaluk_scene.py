@@ -191,15 +191,17 @@ def rail(g,K):
     for e in(1,-1):
         B((e1+e2)/2,e*(L/2-.15),top-.5,(e1-e2+2.,.3,1.5),(.60,.56,.48))
         for o,w in((e1+5.3,10.),(e2-5.3,10.)):   # sloping wing walls
-            s=1 if o>0 and o>mid else -1;a=x.p+n*((e1+.9) if s>0 else (e2-.9))+t*e*(L/2-.3);b=a+n*s*10.+t*e*2.;m=g.get('lm',k,'slab');d=t*e*.5;V=[[*(p+q),z0+h] for p,hh in((a,top+.6),(b,2.2)) for q in(0,d) for h in(-.5,hh)];m.add(V,[[0,2,3],[0,3,1],[4,7,6],[4,5,7],[0,1,5],[0,5,4],[2,6,7],[2,7,3],[1,3,7],[1,7,5]]+[[0,3,2],[0,1,3],[4,6,7],[4,7,5],[0,5,1],[0,4,5],[2,7,6],[2,3,7],[1,7,3],[1,5,7]],None,CON)
+            s=1 if o>0 and o>mid else -1
+            if s!=e:continue   # at these two corners the bank comes past the block, see railway.py
+            a=x.p+n*((e1+.9) if s>0 else (e2-.9))+t*e*(L/2-.3);b=a+n*s*10.+t*e*2.;m=g.get('lm',k,'slab');d=t*e*.5;V=[[*(p+q),z0+h] for p,hh in((a,top+.6),(b,2.2)) for q in(0,d) for h in(-.5,hh)];m.add(V,[[0,2,3],[0,3,1],[4,7,6],[4,5,7],[0,1,5],[0,5,4],[2,6,7],[2,7,3],[1,3,7],[1,7,5]]+[[0,3,2],[0,1,3],[4,6,7],[4,7,5],[0,5,1],[0,4,5],[2,7,6],[2,3,7],[1,7,3],[1,5,7]],None,CON)
         r=np.random.default_rng(5+e)
-        for o in(e1+2.,e1+4.5,e2-2.5):   # bills pasted on them
+        for o in((e1+2.,e1+4.5) if e>0 else(e2-2.5,e2-4.8)):   # bills pasted on them
             for _ in range(5):p=NSp(p=x.p+n*(o+r.uniform(-1,1))+t*e*(L/2+.45+.2*abs(o-mid)/10*2),l=n*-e,t=t*-e,z=z0,yaw=yaw+(PI if e>0 else 0),k=k);K.board(p,0,-.1,r.uniform(.8,2.2),.7,.9,'plain',[(.86,.85,.80),(.80,.78,.70),(.72,.74,.78),(.88,.80,.55)][r.integers(4)])
         y=NSp(p=x.p+t*e*(L/2+.3),l=n*-e,t=t*-e,z=z0,yaw=yaw+(PI if e>0 else 0),k=k);c=(mid-0.)*-e;K.board(y,c,0,hs+.15,e1-e2-2.,1.75,'plain',(.14,.13,.15),back=('plain',(.1,.1,.1)));r=np.random.default_rng(2)
         for i in range(6):K.shape(y,c,-.01,hs+.15,[(u,v) for u,v in((-7.2+i*2.5,.5),(-7.2+i*2.5+r.uniform(1.,2.),.5),(-7.2+i*2.5+r.uniform(1.,2.),1.15),(-7.2+i*2.5,1.15))],((.86,.84,.80),(.75,.30,.20),(.55,.50,.75))[i%3])
     K.jersey('13',13.75,14.1,2.5,False,(1,1,1));K.spot(K['13'].at(15.,1.),0,0,6,14,'dust',(.47,.43,.38),.063,ob='dkm')
-    for s,n_,o in(('13',13.3,17.),('14',2.6,-26.)):   # empty frames with torn cloth on the slope
-        y=K[s].at(n_,o)
+    for p in((-5031.,3077.),):   # an empty frame with torn cloth beside the bank
+        y=NSp(p=np.array(p),l=n,t=t,z=float(g.J['F'](np.array(p))[0]),yaw=yaw+PI/2+.25,k=int(g.KT.query(p)[1])//g.CH)
         for u in(-5,-1.7,1.7,5):K.box(y,u,0,-.3,(.14,.14,9.3),(.42,.16,.13) if u in(-5,5) else (.5,.5,.48),ob='bb');K.box(y,u,2.,-.3,(.1,.1,6.),(.5,.5,.48),ob='bb')
         for h in(3.,5.,7.,9.):K.box(y,0,0,h,(10.1,.12,.12),(.42,.16,.13) if h in(3.,9.) else (.5,.5,.48),ob='bb')
         K.shape(y,2.2,-.1,5.,[(-1.3,3.8),(.9,3.9),(.5,1.6),(.9,.1),(-.2,-.9),(-.5,1.2)],(.82,.42,.10));K.shape(y,-3.,-.1,5.,[(-1.2,3.8),(1.,3.6),(.1,2.2),(-.6,2.6)],(.82,.42,.10))
@@ -329,7 +331,7 @@ def signs(g,K):
         for k in K[s].walk(a,b,gp):
             x=K[s].at(0,o,k=k);g.prop('lamp1',x.p,x.z,x.yaw+(PI if o>0 else 0),k=x.k)
     for e,n,o in(('HW',3.2,1.1),('HW',6.3,1.1),('HW',9.9,1.1),('GE',8.02,1.1),('HW',12.6,1.1),('HE',1.,1.4)):x=K[e].at(n,o);g.prop('mast',x.p,float(np.interp(n,g.sta,g.dz[x_sd(e)]))-.3 if o<2 else x.z,x.yaw,k=x.k)
-    K.poles('03',.3,7.4,7.5);K.poles('08',5.4,9.,9.);K.poles('06',-5.,7.,9.5);K.poles('17',.2,5.,4.4,26.);K.poles('13',9.,13.,11.2);K.poles('16',1.,7.,7.2,36.)
+    K.poles('03',.3,7.4,7.5);K.poles('08',5.4,9.,9.);K.poles('06',-5.,7.,9.5);K.poles('17',1.,5.,4.4,26.);K.poles('13',9.,13.,11.2);K.poles('16',1.,7.,7.2,36.)
     for s,n,o,h in(('03',8.9,15.,11.),('11',1.9,-9.,12.),('11',1.35,-11.5,12.),('09',13.2,20.,11.),('07',9.,16.,12.),('07',9.5,15.,12.),('08',9.1,12.,11.),('07',5.3,15.,10.),('17',1.35,8.,10.)):K.hframe(K[s].at(n,o),0,0,h)
     x=K['08'].at(14.6,-5.)   # traffic signal
     for i in range(9):K.box(x,0,0,.4*i,(.16,.16,.4),(WHITE,BLACK)[i%2],ob='fc')

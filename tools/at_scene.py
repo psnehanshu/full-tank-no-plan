@@ -539,13 +539,13 @@ def dash(s,a):   # white dash in the middle
     g=s.g;x=s['HM'].at(a,0);V=[[*(x.p+x.l*u+x.t*v),x.z+.02] for u,v in((-.06,-1.5),(.06,-1.5),(.06,1.5),(-.06,1.5))];s.quad('dk','plain',x.k,V,(0,0,1),(.78,.77,.73))
 def double(s,a,b):
     for o in(.17,-.17):g=s.g;g.rib(g.H,'dk','plain',np.full(g.H.n,o+.06),g.dz[1]+.02,np.full(g.H.n,o-.06),g.dz[1]+.02,s['HM'].rng(a,b),(0,1),4.,(.78,.77,.73),1)
-def railways(G):   # the line to the station: below the two railway bridges, then beside the road
-    g=NSp(**G)
-    for X in g.P_['tracks']:
-        P=g.along(X,8,2);d=g.KT.query(P.X)[0];P.own=seam.at(P.X);gz=g.g1(g.samp(g.ter,*P.X.T),4);k=(d<330)&P.own
+def railways(G):   # the yard and the line to the station: below the two railway bridges, then beside the road
+    import railway
+    g=NSp(**G);near=railway.others(g)
+    for n,X in enumerate(g.P_['tracks']):
+        P=g.along(X,6,3);d=g.KT.query(P.X)[0];gz=g.g1(g.samp(g.ter,*P.X.T),4);k=(d<450)&railway.mine(P,1)
         if k.sum()<3:continue
-        i,of,_=g.lat(P.X);k&=(np.abs(of)>g.ED[1][i]+1.)|(g.lift[1][i]>4.);g.rib(P,'rb','rail',1.6,gz+.35,-1.6,gz+.35,k,(0,1),3.)
-        for sd in(1,-1):a,b=((sd*3.,gz-.2),(sd*1.6,gz+.34));a,b=(a,b) if sd>0 else (b,a);g.rib(P,'rb','path',*a,*b,k,(0,1),4.,(.62,.58,.54))
+        i,of,_=g.lat(P.X);k&=(np.abs(of)>g.ED[1][i]+1.)|(g.lift[1][i]>4.);railway.line(g,P,railway.level(g,P,gz),gz,k,near,n,solid='rb')
 # the big trees that close over the road in the photos: from, to, side (M: between the carriageways), metres apart, how far from the edge, size, kinds
 TREES=[(1000.7,1001.5,'L',20,(4,6),(1.2,1.5),(6,)),(1002.4,1004.,'L',30,(3,5),(.9,1.2),(1,0)),(1005.2,1006.2,'L',13,(2.6,4),(1.,1.3),(5,3)),(1009.5,1011.,'L',22,(3,6),(1.1,1.4),(6,5)),(1012.,1017.,'L',15,(2.6,4.5),(1.,1.35),(5,3,6)),(1018.,1022.,'L',17,(2.6,5),(1.,1.35),(5,6,3)),(1023.,1025.,'L',22,(2.6,4),(.9,1.2),(5,0)),
  (1000.,1003.4,'R',15,(2.6,5),(1.,1.4),(5,3,6)),(1003.6,1006.2,'R',14,(2.6,4.5),(1.,1.3),(5,3)),(1007.6,1008.6,'R',16,(2.6,4),(1.,1.3),(3,)),(1012.6,1022.,'R',17,(2.6,4.5),(1.,1.4),(5,3,6,0)),(1022.,1025.,'R',20,(2.6,4.5),(.9,1.3),(5,3)),(1002.5,1024.,'M',58,(0,0),(.62,.85),(0,5)),

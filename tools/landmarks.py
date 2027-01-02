@@ -4,7 +4,7 @@ Shapes were read off street-level photos; names of businesses are left out or in
 import json,os,math,sys,numpy as np,shapely
 from types import SimpleNamespace as NSp
 from nh27 import K,TRUSS,SPAN_L,SPAN_R
-import places,temple,hubs,approach,amingaon,jalukbari
+import places,temple,hubs,approach,amingaon,jalukbari,railway
 box=lambda a,b,o,p:[(a,o),(b,o),(b,p),(a,p)]
 CLEAR=[box(K+24.3,K+30.4,23,128),box(K+30.7,K+35.6,23,78),box(K+34.6,K+36.2,-60,-24),box(4.,6.2,-70,-28)]+places.CLEAR+temple.CLEAR+hubs.CLEAR+approach.CLEAR+amingaon.CLEAR   # no generic buildings or trees here
 NOWALL=[(K+24,K+35.6,1),(K+34.6,K+36,-1),(K+219.5,K+223,1),(K+216,K+223,-1),(309,310.6,-1),(316.4,319,1)]
@@ -18,21 +18,21 @@ def stadium(m,c,yaw,lx,ly,z0,z1,col,grow=0.):   # pier with rounded ends, lx acr
 # ---------- railways
 def railways(G):
     g=NSp(**G);H=g.H
-    for X in g.P_['tracks']:
-        P_=g.along(X,5,3);i,off,dd=g.lat(P_.X);z=None;s=g.sta[i];gz=g.g1(g.samp(g.ter,*P_.X.T),4)
+    near=railway.others(g);J=g.JK['rail'];J.tracks=[]
+    for n,X in enumerate(g.P_['tracks']):
+        P_=g.along(X,5,3);i,off,dd=g.lat(P_.X);s=g.sta[i];gz=g.g1(g.samp(g.ter,*P_.X.T),4);own=railway.mine(P_,0);adb=np.hypot(*(P_.X-J.C).T).min()<30
+        if adb:J.tracks.append(P_)
         br=(s>-47)&(s<-20)&(np.abs(off)<30)
-        if br.sum()>60:   # under the road deck of the old bridge, then down its own embankments
-            lo,hi=np.flatnonzero(br)[[0,-1]];top=g.dz[1][int(np.searchsorted(g.sta,-33))]-6.7;q=np.where(P_.s<P_.s[lo],P_.s[lo]-P_.s,np.where(P_.s>P_.s[hi],P_.s-P_.s[hi],0));z=g.g1(np.maximum(top-np.maximum(q-np.where(s<-40,340,120),0)*.0075,gz+.6),6);keep=(dd<900)&~((s>TRUSS[0]-.1)&(s<TRUSS[1]+.1)&(np.abs(off)<30))
-            for sd in(1,-1):
-                v=z-gz;a,b=((sd*2.8,z-.3),(sd*(2.8+1.6*v),gz-.6));a,b=(b,a) if sd>0 else (a,b);g.rib(P_,'rl','ground',*a,*b,keep,(0,1),4.,(.38,.42,.22))
-            g.rib(P_,'rl','ground',2.8,z-.3,-2.8,z-.3,keep,(0,1),4.,(.50,.47,.42));g.rib(P_,'rb','rail',1.5,z,-1.5,z,keep,(0,1),3.);continue
+        if br.sum()>60:   # under the road deck of the old bridge, then down its own embankments, and up again to the bridge over AT Road
+            lo,hi=np.flatnonzero(br)[[0,-1]];top=g.dz[1][int(np.searchsorted(g.sta,-33))]-6.7;q=np.where(P_.s<P_.s[lo],P_.s[lo]-P_.s,np.where(P_.s>P_.s[hi],P_.s-P_.s[hi],0));z=np.maximum(g.g1(np.maximum(top-np.maximum(q-np.where(s<-40,340,120),0)*.0075,gz+.6),6),railway.level(g,P_,gz));keep=(dd<900)&~((s>TRUSS[0]-.1)&(s<TRUSS[1]+.1)&(np.abs(off)<30))
+            w=g.g1((P_.s<P_.s[hi]+420).astype(float),3);railway.line(g,P_,z,gz,keep&own,near,n,railway.gate(J),h0=2.35+.45*w,sl=1.5+.1*w);continue
         cr=np.flatnonzero((np.diff(np.sign(off))!=0)&(np.abs(s[1:]-22.3)<1.5))
-        if len(cr):girder(g,P_,i,off,gz,int(cr[0]));continue
-        if np.hypot(*(P_.X-g.JK['rail'].C).T).min()<30:over(g,P_,gz);continue
-        k=(dd<450)&(np.abs(off)>24);g.rib(P_,'rb','rail',1.6,gz+.35,-1.6,gz+.35,k,(0,1),3.)
-        for sd in(1,-1):a,b=((sd*3.,gz-.2),(sd*1.6,gz+.34));a,b=(a,b) if sd>0 else (b,a);g.rib(P_,'rb','path',*a,*b,k,(0,1),4.,(.62,.58,.54))
-def girder(g,P,ii,off,gz,c):   # the plate girder bridge across the highway near station 22
-    H,sta,hz=g.H,g.sta,g.hz;i=ii[c];q=P.s-P.s[c];kp=np.abs(q)<640;top=hz[i]+6.9;z=np.maximum(top-np.maximum(np.abs(q)-60,0)*.011,gz+.4);z=g.g1(z,5);span=(np.abs(off)<np.where(off>0,g.SL[ii],g.SR_[ii])+g.SW+2)&(np.abs(q)<120);v=z-gz
+        if len(cr):girder(g,P_,i,off,gz,int(cr[0]),own);continue
+        if adb:railway.line(g,P_,railway.level(g,P_,gz),gz,(dd<900)&own,near,n,railway.gate(J));continue
+        railway.line(g,P_,railway.level(g,P_,gz),gz,(dd<450)&(np.abs(off)>24)&own,near,n,solid='rb')
+    railway.abutment(g,J,J.tracks,None)
+def girder(g,P,ii,off,gz,c,own):   # the plate girder bridge across the highway near station 22
+    H,sta,hz=g.H,g.sta,g.hz;i=ii[c];q=P.s-P.s[c];kp=(q>-640)&own;top=hz[i]+6.9;z=np.maximum(top-np.maximum(np.abs(q)-60,0)*.011,railway.level(g,P,gz));z=g.g1(z,5);span=(np.abs(off)<np.where(off>0,g.SL[ii],g.SR_[ii])+g.SW+2)&(np.abs(q)<120);v=z-gz
     sk=np.flatnonzero(span);W={}
     for e,bank in((sk[0],kp&(np.arange(P.n)<=sk[0])),(sk[-1],kp&(np.arange(P.n)>=sk[-1]))):   # the bank starts right at the abutment; beside the service roads (they pass at a slant) its foot is cut short by a wall
         for sd in(1,-1):
@@ -62,19 +62,6 @@ def girder(g,P,ii,off,gz,c):   # the plate girder bridge across the highway near
         k=sk[np.argmin(np.abs(off[sk]-o*(g.ED[1][i]+1.4)))];h=z[k]-1.-hz[i]
         for c_,e in(((.62,.16,.13),0),((.86,.85,.82),1),((.62,.16,.13),2)):g.boxm(g.get('rl',P.sec[k],'slab'),[*P.X[k],hz[i]+h*(e+.5)/3],(4.6,1.3,h/3),yaw(k),c_)
     for k in(sk[0],sk[-1]):g.boxm(g.get('rl',P.sec[k],'slab'),[*P.X[k],(gz[k]+z[k])/2-.6],(7.5,2.,z[k]-gz[k]+.6),yaw(k),CON)
-def over(g,P,gz):   # the line on its embankment beside the Jalukbari interchange; the underpass itself is in jaluk_scene.py
-    J=g.JK['rail'];j=int(np.hypot(*(P.X-J.C).T).argmin());q=np.abs(P.s-P.s[j]);top=J.z+J.top+.35;z=g.g1(np.maximum(top-np.maximum(q-40,0)*.012,gz+.35),4);z=np.where(q<20,top,z);v=z-gz;kp=q<620;run=1.45*v
-    for k,R in g.JK.items():
-        if k in('R06','R07','R17'):run=np.minimum(run,np.maximum(.5,R.K.query(P.X)[0]-R.w-3.6))
-    bank=kp&(q>12.5);f=os.path.join(os.path.dirname(os.path.abspath(__file__)),'join.json')
-    if os.path.exists(f):
-        from scipy.spatial import cKDTree
-        w=json.load(open(f));X=[]
-        for n in'ew':x=np.array(w[n])[:,:2];t=np.gradient(x,axis=0);t/=np.linalg.norm(t,axis=1)[:,None];X.append(x+np.c_[-t[:,1],t[:,0]]*2.6)   # the left opening, where everybody drives
-        d=cKDTree(np.vstack(X)).query(P.X)[0];run=np.minimum(run,np.maximum(.3,d-4.9));bank&=d>4.6   # the bank stays off the lanes to AT Road
-    for sd in(1,-1):a,b=((sd*2.6,z-.3),(sd*(2.6+run),gz-.6));a,b=(b,a) if sd>0 else (a,b);g.rib(P,'rl','ground',*a,*b,bank,(0,1),4.,(.34,.42,.22),1)
-    g.rib(P,'rl','ground',2.6,z-.3,-2.6,z-.3,bank,(0,1),4.,(.50,.47,.42),1);g.rib(P,'rl','rail',1.5,z,-1.5,z,kp,(0,1),3.,step=1)
-    if J.zr is None:J.zr=np.interp(J.P.s-J.s0,P.s-P.s[j],z)
 # ---------- Saraighat
 def saraighat(g):
     H,sta,CH=g.H,g.sta,g.CH;W=g.W_;oc=g.mi[1]+W[1]/2;OX=H.X+H.L*oc[:,None];js=np.linspace(TRUSS[0],TRUSS[1],TRUSS[2]+1);at=lambda s:np.array([np.interp(s,sta,OX[:,0]),np.interp(s,sta,OX[:,1])])
