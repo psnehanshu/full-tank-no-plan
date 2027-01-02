@@ -52,7 +52,7 @@ func fill(q: Vector2i) -> void:
 			var turn := g.randfn(0, .05) if g.randf() < .65 else g.randf_range(-.34, .34); if kind in [7, 8, 9]: turn = clampf(turn, -.07, .07)
 			if kind == 1 and lined: turn = -PI / 2 + g.randf_range(-.35, .35)   # nose to the kerb is the other way round, see below
 			var wide: float = absf(z.x * cos(turn)) + absf(z.y * sin(turn)); var deep: float = absf(z.y * cos(turn)) + absf(z.x * sin(turn)); var off := spot(k, at, wide, g)
-			if off == INF: continue
+			if off == INF or shut(k, main.sta_of(k, at - deep / 2 - .5), main.sta_of(k, at + deep / 2 + .5)): continue
 			var p: Vector3 = main.at(k, at, off); var h := ray(p + Vector3.UP * .8, p + Vector3.DOWN * .8)
 			if not h or h.normal.y < .97: continue
 			var d: Vector3 = main.dir_at(k, int(at / main.step)); list.append([p.x, h.position.y, p.z, atan2(-d.x, -d.z) + turn + (PI if g.randf() < .12 else 0.0), kind, 0])
@@ -61,6 +61,9 @@ func fill(q: Vector2i) -> void:
 	var n: Node3D = null
 	if not list.is_empty(): n = Node3D.new(); add_child(n); main.parked(n, list, mine)
 	still[k].append_array(mine); cells[q] = {"node": n, "list": mine}
+
+func shut(k: String, a: float, b: float) -> bool:   # a side road or a crossing meets the highway between these stations, see tools/keepclear.py
+	return main.data.keep[k].any(func(g): return maxf(a, b) > g[0] and minf(a, b) < g[1])
 
 func spot(k: String, s: float, wide: float, g: RandomNumberGenerator) -> float:   # offset next to the left edge, INF where there is no room
 	if main.lifts[k][clampi(int(s / main.step), 0, main.lifts[k].size() - 1)] > .8 or k == "south" and absf(s - main.data.marks.south[0]) < 45: return INF

@@ -70,8 +70,8 @@ def edges(g,K):
     K.J=NSp(M=M,M6=M6)
     # left sides
     K.iron('13',-.6,3.6,8.1,1.5);K.kerb('13',-.6,3.6,7.8);K.wbeam('06',-3.,4.3,7.3);K.wbeam('06',5.3,7.4,7.3);K.jersey('06',7.5,8.6,4.9);K.kerb('06',9.4,11.2,4.7)
-    K.wbeam('07',5.5,16.,8.6,(.20,.21,.21));K.kerb('07',4.,8.6,8.35);K.iron('07',.4,3.9,13.5,1.7,False)
-    K.kerb('14',2.,6.2,7.7);K.iron('14',2.,6.2,8.1,1.25,False);K.compound('14',1.9,6.4,11.,'pink')
+    K.wbeam('07',5.5,16.,8.6,(.20,.21,.21));K.kerb('07',4.,8.6,8.35);K.iron('07',.4,1.42,13.5,1.7,False);K.iron('07',2.12,3.9,13.5,1.7,False)   # open where the road to the west leaves
+    [(K.kerb('14',a,b,7.7),K.iron('14',a,b,8.1,1.25,False)) for a,b in((2.,2.24),(2.7,6.2))];[K.compound('14',a,b,11.,'pink') for a,b in((1.9,2.33),(2.8,6.4))]   # and here road 17
     K.iron('14',8.7,9.9,9.6,1.5);K.iron('07',-2.5,.3,9.6,1.5)
     P=g.J['R08'];K.courses(P,-1,(P.v>.5)&(P.s>K['08'].k_(3.2)))
     # road 17 and road 16
@@ -332,7 +332,7 @@ def signs(g,K):
     x=K['08'].at(14.6,-5.)   # traffic signal
     for i in range(9):K.box(x,0,0,.4*i,(.16,.16,.4),(WHITE,BLACK)[i%2],ob='fc')
     K.box(x,0,0,3.6,(.38,.3,1.1),(.07,.07,.07),ob='fc');K.box(x,0,-.17,4.2,(.2,.05,.2),(.75,.12,.10),ob='fc')
-    K.mono(K['07'].at(1.9,16.),0,0,8.,8.,4.5,'plain');K.mono(K['07'].at(1.2,24.),0,0,9.,7.,4.,'dark')
+    K.mono(K['07'].at(2.35,16.),0,0,8.,8.,4.5,'plain');K.mono(K['07'].at(1.2,24.),0,0,9.,7.,4.,'dark')
     x=K['15'].at(2.4,-9.);y=NSp(p=x.p,l=x.t,t=-x.l,z=x.z,yaw=x.yaw-PI/2,k=x.k);board(g,K,y,21.,4.6,3.,(.34,.16,.50),0);[K.board(y,o,-.03,3.1,w,4.4,m) for o,w,m in((-7.,7.,'chilli'),(0,6.6,'legend'),(7.,7.,'bihu'))]   # the long purple hoarding, three ads on it
     x=K['06'].at(10.25,-5.6);K.board(x,0,0,1.6,4.2,2.3,'plain',(.10,.36,.56),back=('plain',(.3,.3,.3)));[K.shape(x,0,-.01,1.6,[(-1.7,v),(1.7-.5*(i%2),v),(1.7-.5*(i%2),v+.2),(-1.7,v+.2)],WHITE) for i,v in enumerate((.3,.7,1.15,1.7))]
     for o in(-1.9,1.9):K.box(x,o,.1,-.2,(.1,.1,3.9),(.4,.4,.4),ob='fc')

@@ -583,9 +583,10 @@ for k in INST:
     for nm in CROWN:
         if nm in INST[k]:INST[k][nm]=[q for q in INST[k][nm] if not pokes(nm,q)]
         if nm in INST[k] and not INST[k][nm]:del INST[k][nm]
+import keepclear;KEEP=keepclear.plan(globals());swept=0
 for k in range(NS):
     if not mine(k):continue
-    buf=[];n=0;mm=[]
+    buf=[];n=0;mm=[];swept+=keepclear.sweep(KEEP,INST.get(k,{}))
     def put(name,a,cols=None):
         global n
         a=np.asarray(a,float);c,s_=np.cos(a[:,3]),np.sin(a[:,3]);o=np.zeros(len(a));m=np.c_[c*a[:,4],o,s_*a[:,4],a[:,0],o,a[:,5],o,a[:,1],-s_*a[:,4],o,c*a[:,4],a[:,2]]
@@ -599,6 +600,7 @@ for k in range(NS):
         z=SIZE.get(name.rstrip('0123456789'),260);g=np.floor(a[:,[0,2]]/z).astype(int);_,iv=np.unique(g,axis=0,return_inverse=True)
         for v in range(iv.max()+1):put(name,a[iv.ravel()==v])
     pk=[p for p in PK_ if p[0]==k and (AT or JOIN is None or off_way(p))]   # nobody parks where the way to AT Road runs, see join.py
+    n_=len(pk);pk=[p for p in pk if not keepclear.vehicle(KEEP,p)];swept+=n_-len(pk)   # nor at a junction
     wires=[]
     for L_ in POLES.values():wires+=[[*map(lambda v:round(float(v),2),a[:3]),*map(lambda v:round(float(v),2),b[:3])] for a,b in zip(L_,L_[1:]) if a and b and a[3]==k]
     json.dump(dict(mm=mm,park=[[*(round(float(v),2) for v in p[1:5]),p[5],-1 if p[6] is None else p[6]] for p in pk],wires=wires),open(f'{OUT}/s{k+K0:02d}.json','w'),separators=(',',':'))
@@ -611,7 +613,7 @@ if PART==0:   # the two routes: middle of the carriageway, deck height, where th
     R={n_:route(sd) for n_,sd in(('south',1),('north',-1))};B32(np.vstack([R['south'][0],R['north'][0]])).tofile(OUT+('/route_at.bin' if AT else '/route.bin'))
     B32(np.vstack([np.c_[(H.X+H.L*(sd*SO[sd])[:,None])[:,0],hz-.02,-(H.X+H.L*(sd*SO[sd])[:,None])[:,1],np.asarray(sv,float)*(sta>-49)*(sta<388)] for sd,sv in((1,svL),(-1,svR))])).tofile(OUT+('/service_at.bin' if AT else '/service.bin'))   # middle of the service roads, for game/service.gd
     cen=[[round(float(v),1) for v in(H.X[i][0],-H.X[i][1])] for i in range(CH//2,H.n,CH)][:NS]
-    json.dump(dict(step=SP,n=dict(south=len(R['south'][0]),north=len(R['north'][0])),sta={k:[round(float(v),2) for v in R[k][1][::10]] for k in R},sections=NS,ch=CH,cen=cen,water=round(zw,2)),open(OUT+('/world_at.json' if AT else '/world.json'),'w'),separators=(',',':'))
+    json.dump(dict(step=SP,n=dict(south=len(R['south'][0]),north=len(R['north'][0])),sta={k:[round(float(v),2) for v in R[k][1][::10]] for k in R},sections=NS,ch=CH,cen=cen,water=round(zw,2),keep=keepclear.stations(globals(),KEEP)),open(OUT+('/world_at.json' if AT else '/world.json'),'w'),separators=(',',':'))
 def export(f,obs):
     for o in bpy.data.objects:o.select_set(False)
     for o in obs:o.select_set(True)
@@ -624,5 +626,5 @@ for k,obs in FILE.items():   # a: road and everything on it, b: buildings, c: gr
         if any(q(o)==f for o in obs):export(f'{OUT}/s{k:02d}{f}.glb',[o for o in obs if q(o)==f])
         elif os.path.exists(f'{OUT}/s{k:02d}{f}.glb'):os.remove(f'{OUT}/s{k:02d}{f}.glb')   # left over from an earlier build
     cut.section(OUT,k)
-print('part',PART,'sections',sum(mine(k) for k in range(NS)),'tris',sum(len(o.data.polygons) for o in bpy.data.objects),'props',sum(len(v) for q in INST.values() for v in q.values()))
+print('part',PART,'sections',sum(mine(k) for k in range(NS)),'tris',sum(len(o.data.polygons) for o in bpy.data.objects),'props',sum(len(v) for q in INST.values() for v in q.values()),'taken out of junctions',swept)
 if PART==0:print('grade max',{sd:round(float(np.abs(np.gradient(dz[sd],SP)).max()),3) for sd in dz},'length',round(H.s[-1]))
