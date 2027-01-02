@@ -4,6 +4,9 @@ var main; var traffic
 var model: Node3D; var cam: Camera3D
 var speed := 0.0            # forward m/s
 var slip := 0.0             # sideways m/s
+const HELD := deg_to_rad(10)   # so far one hold of the steering turns the vehicle; to turn further, let go and hold again
+const FREE := 30 / 3.6   # m/s: up to here it turns as long as the steering is held, for U-turns
+var arc := 0.0; var held_to := 0.0; var spent := false   # by how much this hold has turned it, to which side, and whether that was all
 var vy := 0.0; var yaw := 0.0; var steer := 0.0; var pitch := 0.0; var roll := 0.0
 var grounded := true; var tar := true; var on_tar := true; var lane_now := -2.6
 var started := false; var finished := false; var auto := false; var lane := 0
@@ -263,6 +266,10 @@ func _physics_process(dt: float) -> void:
 		st = clampf(st - touch.steer, -1, 1)
 		hb = Input.is_physical_key_pressed(KEY_SPACE)
 		if gas != 0 or st != 0: auto = false
+		var sd := signf(st) if absf(st) > .1 else 0.0
+		if sd == 0 or sd != held_to or absf(speed) <= FREE: arc = 0.0; spent = false
+		held_to = sd
+		if spent: st = 0.0
 		if auto:
 			var n := nearest(); var LN := [0, 1, 2].map(func(l): return main.lane(n[0], n[1], l)); var AH := [0, 1, 2].map(func(l): return main.lane(n[0], n[1] + 35, l)); var g0: float = traffic.gap_ahead(n[0], n[1], LN[lane], AH[lane])
 			for l in [lane - 1, lane + 1]:   # overtake when held up, drift back to the left when it is free
@@ -294,6 +301,7 @@ func _physics_process(dt: float) -> void:
 	var yr := speed * tan(ang) / (wb * 2)
 	if grounded:
 		if hb and absf(speed) > 6: yr *= 1.7
+		if held_to: arc += absf(yr) * dt; spent = spent or arc + absf(yr * steer) / 9 >= HELD   # what the wheel still turns on its way back counts too
 		yaw = wrapf(yaw + yr * dt, -PI, PI); slip += yr * speed * dt * (.75 if hb else .16)
 		slip = lerpf(slip, 0, 1 - exp(-(1.6 if hb else 3.2 if thrown > 0 else spec.hold) * dt))
 	var f := Vector3(-sin(yaw), 0, -cos(yaw)); var r := Vector3(cos(yaw), 0, -sin(yaw))
@@ -413,7 +421,7 @@ func _process(dt: float) -> void:
 	if rider: far = .76; rider.headless(cam_mode == 2)
 	model.visible = cam_mode != 2 or rider != null
 	if cam_mode == 2 and rider:   # through the rider's eyes, hands and handlebar in view
-		var e: Transform3D = model.get_global_transform_interpolated() * rider.seen(); cam.global_position = e.origin; cam.look_at(e.origin + f0 * 10 + Vector3.UP * (tan(pitch) * 10 - 2.3), Vector3.UP.rotated(-f0, -rider.lean * .55))
+		var e: Transform3D = model.get_global_transform_interpolated() * rider.seen(); cam.global_position = e.origin; cam.look_at(e.origin + f0 * 10 + Vector3.UP * (tan(pitch) * 10 - 2.3))   # the horizon stays level, only the bike leans
 	elif cam_mode == 2: cam.global_position = p + Vector3.UP * (tall - .22) + f0 * (wb * .57); cam.look_at(cam.global_position + f0 * 10 + Vector3.UP * (tan(pitch) * 10 - .3))
 	else:
 		var dd := ((5.6 if cam_mode == 0 else 10.5) + k * 1.2) * far
