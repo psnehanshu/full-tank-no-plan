@@ -11,7 +11,7 @@ var picks := {}; var down := Vector2.INF   # labels of the start screen; where a
 var veil := ""; var done := 0.0; var back := 0.0; var note := ""; var noted := 0.0; var word := ""; var heard := 0.0; var keyed := false
 var idle := 0.0; var told := 0.0; var here := ""; var lately := {}; var ended := ""; var stay := false   # seconds standing still; how long the big text has been up; the place we are in; Khanapara has been announced; its text stays until the player drives on
 const STOPS := [[-72, -62, "আমিনগাঁও", "Amingaon"], [-50, -17, "শৰাইঘাট", "Saraighat bridge"], [1, 14, "জালুকবাৰী", "Jalukbari"], [985, 999, "জালুকবাৰী", "Jalukbari"], [1009, 1018, "আদাবাৰী", "Adabari"], [1037, 1052, "মালিগাঁও", "Maligaon"], [1071, 1080, "কামাখ্যা গেট", "Kamakhya Gate"], [1109, 1119, "ভৰলুমুখ", "Bharalumukh"], [1128, 1138, "আঠগাঁও", "Athgaon"], [1142, 1150, "ফাঁচীবজাৰ", "Fancy Bazar"], [1168, 1177, "পল্টন বজাৰ", "Paltan Bazar"], [145, 153, "গড়চুক", "Garchuk"], [171, 187, "আই এছ বি টি", "ISBT"], [227, 237, "লখৰা", "Lokhra"], [306, 314, "গেমছ ভিলেজ", "Games Village"], [342, 350, "বশিষ্ঠ", "Basistha"], [366, 390, "খানাপাৰা", "Khanapara"]]   # from station, to station, names
-const REACH := 110.0    # sideways thumb travel for full steering
+const TURN := [.655, .845]   # where the arrows for left and right are, across the screen; between them one side ends and the other begins
 
 func lab(sz: int, pos: Vector2, preset: int, al := HORIZONTAL_ALIGNMENT_LEFT, p: Control = null) -> Label:
 	var l := Label.new(); l.add_theme_font_override("font", font); l.add_theme_font_size_override("font_size", sz)
@@ -48,7 +48,7 @@ func pick(d: int) -> void:
 		car.choose(car.kind + d); car.drop = .16
 		main.keep("car", car.spec.id)
 	picks.name.text = car.spec.name; picks.say.text = car.spec.say; start.queue_redraw()
-	picks.help.text = ("Swipe or use the arrows to change the vehicle\nLeft side: top half is race, bottom half is brake.   Right side: slide your thumb to steer" if touchy
+	picks.help.text = ("Swipe or use the arrows to change the vehicle\nLeft side: top half is race, bottom half is brake.   Right side: left half steers left, right half steers right" if touchy
 		else "Left / right arrow: change the vehicle    Enter start\nArrows / WASD drive    Space handbrake    C camera    H horn    R back to road    P autopilot    G graphics")
 
 func gfx_at() -> Rect2: return Rect2(root.size.x - 264, 18, 240, 62) if root.size.x > 1000 else Rect2(root.size.x / 2 - 120, 92, 240, 62)
@@ -73,7 +73,6 @@ func _draw_start() -> void:
 	if veil: start.draw_rect(Rect2(Vector2.ZERO, root.size), Color("0a6b3d")); _veil(); return
 	var z := root.size; var dark := Color(.02, .07, .05, .72); var none := Color(.02, .07, .05, 0)
 	for a in [[0.0, 150.0, dark, none], [z.y - 330, z.y, none, dark]]: start.draw_polygon(PackedVector2Array([Vector2(0, a[0]), Vector2(z.x, a[0]), Vector2(z.x, a[1]), Vector2(0, a[1])]), PackedColorArray([a[2], a[2], a[3], a[3]]))
-	start.draw_line(Vector2(9, 9), Vector2(12, 9), none, 2, true)   # invisible: has the browser build the shader for lines now, not when the steering stick appears
 	for d in [-1.0, 1.0]:
 		var c := Vector2(z.x / 2 + d * minf(z.x * .37, 520), z.y * .42); start.draw_circle(c, 42, Color(0, 0, 0, .38), true, -1, true)
 		start.draw_polyline(PackedVector2Array([c + Vector2(-8 * d, -18), c + Vector2(10 * d, 0), c + Vector2(-8 * d, 18)]), Color(1, 1, 1, .95), 6, true)
@@ -115,23 +114,17 @@ func _draw_horn() -> void:
 	for r in [12.0, 21.0]: pad.draw_arc(u + Vector2(8, 0), r, -.85, .85, 12, ink, 4, true)
 	pad.draw_string(font, c + Vector2(-50, 34), "HORN", HORIZONTAL_ALIGNMENT_CENTER, 100, 18, ink)
 
-func _draw_pad() -> void:   # left half: race above, brake below.  right half: a steering stick that appears under the thumb
+func _draw_pad() -> void:   # left half: race above, brake below.  right half: steer left, steer right
 	if not car.started: return
 	_draw_horn()
 	if again():
 		for a in [[again_at(), "RESTART"], [other_at(), "CHANGE CAR"]]: pad.draw_style_box(_bg(.66), a[0]); pad.draw_string(font, a[0].position + Vector2(0, 35), a[1], HORIZONTAL_ALIGNMENT_CENTER, a[0].size.x, 22, Color(1, 1, 1, .95))
 	if not touchy: return
 	var z := root.size; var h := z.y / 2
-	for a in [[Vector2(z.x * .155, h * .62), car.touch.gas, -1.0], [Vector2(z.x * .155, h * 1.5), car.touch.brake, 1.0]]:   # an arrow up, an arrow down
-		var c: Vector2 = a[0]; var k: float = a[2]; var ink := Color(1, 1, 1, 1.0 if a[1] else .8); var g := 1.2 if a[1] else 1.0
-		pad.draw_colored_polygon(PackedVector2Array([c + Vector2(0, 37 * k * g), c + Vector2(-39 * g, -26 * k * g), c + Vector2(39 * g, -26 * k * g)]), Color(0, 0, 0, .28))
-		pad.draw_colored_polygon(PackedVector2Array([c + Vector2(0, 30 * k * g), c + Vector2(-32 * g, -22 * k * g), c + Vector2(32 * g, -22 * k * g)]), ink)
-	var o := Vector2(z.x * .75, z.y * .70); var x := 0.0; var on := false
-	for f in fingers.values():
-		if f.role == "steer": on = true; o = Vector2(f.o.x, f.o.y); x = f.p.x - f.o.x
-	var i := Color(1, 1, 1, .9 if on else .35); pad.draw_line(o - Vector2(REACH, 0), o + Vector2(REACH, 0), Color(0, 0, 0, .28 if on else .16), 64, true)
-	for s in [-1.0, 1.0]: pad.draw_circle(o + Vector2(REACH * s, 0), 32, Color(0, 0, 0, .28 if on else .16)); pad.draw_colored_polygon(PackedVector2Array([o + Vector2((REACH + 16) * s, 0), o + Vector2((REACH - 6) * s, -15), o + Vector2((REACH - 6) * s, 15)]), i)
-	pad.draw_circle(o + Vector2(x, 0), 40, Color(1, 1, 1, .75 if on else .28))
+	for a in [[Vector2(z.x * .155, h * .62), car.touch.gas, Vector2.UP], [Vector2(z.x * .155, h * 1.5), car.touch.brake, Vector2.DOWN], [Vector2(z.x * TURN[0], h * 1.5), car.touch.steer < 0, Vector2.LEFT], [Vector2(z.x * TURN[1], h * 1.5), car.touch.steer > 0, Vector2.RIGHT]]:
+		var c: Vector2 = a[0]; var d: Vector2 = a[2]; var n := d.orthogonal(); var ink := Color(1, 1, 1, 1.0 if a[1] else .8); var g := 1.2 if a[1] else 1.0
+		pad.draw_colored_polygon(PackedVector2Array([c + d * 37 * g, c - (d * 26 + n * 39) * g, c - (d * 26 - n * 39) * g]), Color(0, 0, 0, .28))
+		pad.draw_colored_polygon(PackedVector2Array([c + d * 30 * g, c - (d * 22 + n * 32) * g, c - (d * 22 - n * 32) * g]), ink)
 
 func mp(p: Vector3) -> Vector2: return (Vector2(p.x, p.z) - pts.lo) * pts.k + Vector2(20, 24)
 
@@ -172,17 +165,15 @@ func _input(e: InputEvent) -> void:
 		elif e.pressed: fingers[e.index] = {"role": "steer" if e.position.x >= root.size.x / 2 else "pedal", "o": e.position, "p": e.position}
 		else: fingers.erase(e.index)
 	elif e is InputEventScreenDrag and fingers.has(e.index):
-		var f: Dictionary = fingers[e.index]; f.p = e.position
-		if f.role == "steer": f.o.x = clampf(f.o.x, f.p.x - REACH, f.p.x + REACH)   # the stick follows the thumb, so turning back responds at once
+		fingers[e.index].p = e.position   # may slide from one button to the other
 	elif not e is InputEventMouseButton: return
 	car.honk = mouse_horn
 	var t := {"gas": false, "brake": false, "steer": 0.0}
 	for f in fingers.values():
 		if f.role == "pedal": t["gas" if f.p.y < root.size.y / 2 else "brake"] = true
 		elif f.role == "horn": car.honk = true
-		else:
-			var x: float = (f.p.x - f.o.x) / REACH
-			t.steer = signf(x) * pow(maxf(0, absf(x) - .06) / .94, 1.25)
+		else: t.steer += -1.0 if f.p.x < root.size.x * (TURN[0] + TURN[1]) / 2 else 1.0
+	t.steer = clampf(t.steer, -1, 1)
 	car.touch = t
 
 func say(t: String) -> void: word = t; heard = 4.0
