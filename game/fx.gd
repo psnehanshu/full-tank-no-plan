@@ -42,7 +42,7 @@ func _ready() -> void:
 	set_q(wish if wish >= 0 else usual())
 
 func set_q(n: int) -> void:
-	q = n; if main.stream: main.stream.span = [[3, 2], [4, 3], [4, 3]][q]
+	q = n; main.herd.tune(q); main.sight(q); if main.stream: main.stream.span = [[3, 2], [4, 3], [4, 3]][q]
 	if q < 2: vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	for k in ROADS: main.mats[k].set_shader_parameter("refl_on", 1.0 if q == 2 else 0.0)
 	post.visible = q > 0; main.env.ssao_enabled = q == 2; main.env.glow_enabled = q > 0; motes.visible = q > 0

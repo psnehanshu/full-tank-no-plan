@@ -146,7 +146,7 @@ func scenery(key: Vector2i, p: Pane) -> bool:
 		for w in e.words:
 			var b := int(e.mask[key.y * e.words + w]); var q: int = w * 20
 			while b:
-				if b & 1: var x: Array = e.parts[q]; p.reach[x[0]] = p.reach.get(x[0], 0) | 1 << x[1]
+				if b & 1 and q < e.parts.size(): var x: Array = e.parts[q]; p.reach[x[0]] = p.reach.get(x[0], 0) | 1 << x[1]
 				b >>= 1; q += 1
 	return ok
 

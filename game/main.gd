@@ -55,6 +55,8 @@ func _ready() -> void:
 	for c in more.get_children(): c.owner = null; more.remove_child(c); models.add_child(c)
 	more.free(); more = load("res://assets/more/street.glb").instantiate()   # lamps, cycle rickshaws and barriers of AT Road, see tools/street.py
 	for c in more.get_children(): c.owner = null; more.remove_child(c); models.add_child(c)
+	more.free(); more = load("res://assets/more/light.glb").instantiate()   # the lightest version of parked vehicles and trees, see tools/light.py
+	for c in more.get_children(): c.owner = null; more.remove_child(c); models.add_child(c)
 	more.free()
 	people = load("res://assets/people.glb").instantiate()
 	for who in ["riders", "bystanders"]:
@@ -239,11 +241,16 @@ func dress(w: Node) -> void:   # materials, collisions, draw distances for a fre
 		if String(c.get_parent().name).left(2) == "xw" or String(c.get_parent().get_parent().name).left(2) == "fc": c.get_parent().collision_layer = 4   # railings stop the body of a car, but its wheels do not climb them
 	for m in w.find_children("*", "MeshInstance3D", true, false):
 		var n := String(m.name); var a := n.left(2)
-		if a == "bl": m.visibility_range_end = 1500 if n.ends_with("f") else 1700
+		if a == "bl": seen_to(m, 1500 if n.ends_with("f") else 1700)
 		elif n.begins_with("side"): m.visibility_range_end = 1000
-		elif a in ["kb", "fc", "fq", "dk"]: m.visibility_range_end = 900
+		elif a in ["kb", "fc", "fq", "dk"]: seen_to(m, 900)
 		if a in ["hw", "rp", "sv", "vg", "dk", "si", "te"]: m.layers = 2   # not drawn in the reflection
 		if a in ["dk", "fa", "te", "wa"]: m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+const SIGHT := [.66, .85, 1.0]   # how much of the view distance is left on each graphics level
+func seen_to(o: GeometryInstance3D, far: float) -> void: o.set_meta("far", far); o.add_to_group("seen"); o.visibility_range_end = far * SIGHT[fx.q if fx else 2]
+func sight(q: int) -> void:
+	for o in get_tree().get_nodes_in_group("seen"): o.visibility_range_end = o.get_meta("far") * SIGHT[q]
 
 func mesh_of(n: String) -> Mesh:
 	if meshes.has(n): return meshes[n]
@@ -291,7 +298,7 @@ func palette() -> void:
 
 func baked(n: String) -> ArrayMesh:   # a whole vehicle as one mesh with few surfaces; paint takes the instance colour
 	if meshes.has("car " + n): return meshes["car " + n]
-	var far := n.ends_with("far"); var liv := n[4] if n.left(5) in ["gogo1", "gogo2"] else ""   # the same GoGo with another band and canopy
+	var far := n.ends_with("far") or n.ends_with("mini"); var liv := n[4] if n.left(5) in ["gogo1", "gogo2"] else ""   # the same GoGo with another band and canopy
 	var by := {}; var root: Node3D = models.get_node("gogo" + n.substr(5) if liv else n); var inv := root.transform.affine_inverse()
 	for c in root.find_children("*", "MeshInstance3D", true, false):
 		var x: Transform3D = c.transform; var q: Node = c.get_parent()
@@ -326,8 +333,13 @@ func parked(to: Node3D, list: Array, still := []) -> void:   # each: x, y, z, ya
 		var t: Color = pal_[int(a[5]) % pal_.size() if a[5] >= 0 else int(absf(a[0] * 3.7 + a[2] * 1.3)) % pal_.size()].srgb_to_linear(); var b := x.basis
 		var q: Dictionary = herd.add(to, lot(k), PackedFloat32Array([b.x.x, b.y.x, b.z.x, x.origin.x, b.x.y, b.y.y, b.z.y, x.origin.y, b.x.z, b.y.z, b.z.z, x.origin.z, t.r, t.g, t.b, 1])); shove.note(c, q, PARK[k][0], z, still[i] if still else null); i += 1
 
-func lot(k: int) -> Dictionary:   # every detail close by; a light one further away, in the mirror and for the shadow
-	return herd.kind("car " + PARK[k][0], true, func(): var far := baked(PARK[k][0] + "far"); return [[baked(PARK[k][0]), 0.0, 60.0, herd.FRONT, herd.off], [far, 60.0, 700.0 if k in [7, 8, 9, 11] else 420.0, herd.FRONT, herd.off], [far, 0.0, 150.0, herd.FRONT, herd.only], [far, 0.0, 240.0, herd.BACK, herd.off]])
+func lot(k: int) -> Dictionary: return herd.kind("car " + PARK[k][0], true, looks.bind(k))
+
+func looks(k: int) -> Array:   # every detail close by, a light one further away, the lightest beyond that; for shadows and mirror only the light ones
+	var far := baked(PARK[k][0] + "far"); var mini_ := baked(PARK[k][0] + "mini"); var F: int = herd.FRONT; var near := [18.0, 36.0, 55.0]; var mid := [75.0, 95.0, 120.0]
+	return [[baked(PARK[k][0]), 0.0, near, F, herd.off], [far, near, mid, F, herd.off], [mini_, mid, 700.0 if k in [7, 8, 9, 11] else [330.0, 420.0, 420.0], F, herd.off],
+		[far, 0.0, 45.0, F, herd.only], [mini_, 45.0, [80.0, 120.0, 150.0], F, herd.only], [far, 0.0, 50.0, herd.BACK, herd.off], [mini_, 50.0, [140.0, 170.0, 230.0], herd.BACK, herd.off]]
+
 const CITY := [Color(.24, .72, .32), Color(.84, .25, .11)]   # the green electric city bus, and the orange ones of the same corporation
 const BUSES := [Color(.93, .93, .90), Color(.88, .70, .16), Color(.10, .35, .62), Color(.92, .92, .92), Color(.75, .12, .10), Color(.10, .45, .30), Color(.90, .55, .12)]
 const LORRY := [Color(.85, .50, .08), Color(.60, .10, .08), Color(.12, .30, .50), Color(.62, .22, .10), Color(.80, .78, .70)]

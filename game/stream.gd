@@ -94,10 +94,9 @@ func props(k: int) -> void:
 func group(n: Node3D, m: Array, b: PackedFloat32Array) -> Variant:   # m: name, first float, count, floats per instance.  Returns what glass.gd needs to find a single one again
 	var nm: String = m[0]; var buf := b.slice(int(m[1]), int(m[1] + m[2] * m[3])); posts(n, nm, buf, int(m[3]))
 	var H = main.herd
-	if nm.begins_with("tree"):
-		return H.add(n, H.kind(nm, false, func(): var hi: Mesh = main.mesh_of(nm); var lo: Mesh = main.mesh_of(nm + "far"); return [[hi, 0.0, 210.0, H.FRONT, H.off], [lo, 210.0, 500.0 if nm == "tree2" else 1300.0, H.FRONT, H.off], [hi, 0.0, 150.0, H.FRONT, H.only], [lo, 0.0, 240.0, H.BACK, H.off]]), buf)
+	if nm.begins_with("tree"): return H.add(n, H.kind(nm, false, wood.bind(nm)), buf)
 	if nm.begins_with("ppl"):   # they can be run into, see walkers.gd
-		var k: Dictionary = H.kind(nm, false, func(): var hi: Mesh = main.mesh_of(nm); var lo: Mesh = main.mesh_of(nm + "far"); return [[hi, 0.0, 35.0, H.FRONT, H.off], [lo, 35.0, 190.0, H.FRONT, H.off], [lo, 0.0, 70.0, H.FRONT, H.only], [lo, 0.0, 120.0, H.BACK, H.off]])
+		var k: Dictionary = H.kind(nm, false, func(): var hi: Mesh = main.mesh_of(nm); var lo: Mesh = main.mesh_of(nm + "far"); return [[hi, 0.0, [22.0, 30.0, 35.0], H.FRONT, H.off], [lo, [22.0, 30.0, 35.0], [140.0, 190.0, 190.0], H.FRONT, H.off], [lo, 0.0, 70.0, H.FRONT, H.only], [lo, 0.0, 120.0, H.BACK, H.off]])
 		var who := []; var mid := Vector3.ZERO
 		for i in range(0, buf.size(), 12): who.append(H.add(n, k, buf.slice(i, i + 12))); mid += who[-1].at / (buf.size() / 12)
 		var q := {"who": who, "mid": mid, "woman": int(nm.substr(3)) > 3}; main.walkers.crowd.append(q); n.tree_exiting.connect(func(): main.walkers.crowd.erase(q)); return who
@@ -105,6 +104,12 @@ func group(n: Node3D, m: Array, b: PackedFloat32Array) -> Variant:   # m: name, 
 	if nm in ["stub", "wpost", "sprig", "shrub", "tuft"]: o.layers = 2
 	if nm in ["stub", "sprig", "tuft", "tstub"]: o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return [o, buf, int(m[3]), {}]
+
+func wood(nm: String) -> Array:   # the looks of a tree, see herd.gd.  tree5 is bare: many thin branches, so it gets simpler earlier.  tree2 is small
+	var H = main.herd; var hi: Mesh = main.mesh_of(nm); var lo: Mesh = main.mesh_of(nm + "far"); var bare := nm == "tree5"; var small := nm == "tree2"; var near := [60.0, 90.0, 120.0] if bare else [110.0, 160.0, 210.0]; var mid := [330.0, 420.0, 450.0]
+	var l := [[hi, 0.0, near, H.FRONT, H.off], [lo, near, mid if small else INF, H.FRONT, H.off], [lo if bare else hi, 0.0, [80.0, 120.0, 150.0], H.FRONT, H.only], [lo, 0.0, [140.0, 170.0, 230.0], H.BACK, H.off]]
+	if not small: l.append([main.mesh_of(nm + "mini"), mid, [1100.0, 1300.0, 1300.0], H.FRONT, H.off, true])
+	return l
 
 const POST := {"lamp": .16, "lamp1": .14, "lamp1s": .12, "mast": .2, "pole": .14, "tree": .2, "palm": .17, "post": .1, "lampo1": .12, "lampo2": .14, "steelb": .5, "waterb": .5}
 func posts(n: Node3D, nm: String, b: PackedFloat32Array, w: int) -> void:   # lamps, poles and trunks beside the road that a car can run into
@@ -121,4 +126,4 @@ func posts(n: Node3D, nm: String, b: PackedFloat32Array, w: int) -> void:   # la
 func multi(n: Node3D, nm: String, buf: PackedFloat32Array, c: int, vis: float, from := 0.0) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = main.mesh_of(nm); mm.instance_count = c; mm.buffer = buf
 	var o := MultiMeshInstance3D.new(); o.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF   # they never move, and otherwise their places are read back from the graphics chip, which makes the game wait for it
-	o.multimesh = mm; o.visibility_range_end = vis; o.visibility_range_begin = from; n.add_child(o); return o
+	o.multimesh = mm; main.seen_to(o, vis); o.visibility_range_begin = from; n.add_child(o); return o

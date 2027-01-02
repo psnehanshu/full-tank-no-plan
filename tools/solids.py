@@ -23,7 +23,7 @@ def tris(k):   # [(material, triangles)]
     for f in sorted(glob.glob(A+'sec/s%02d[abc]*.glb'%k)):
         j,b=glb(f)
         for nd in j['nodes']:
-            if 'mesh' not in nd:continue
+            if 'mesh' not in nd or nd['name'].endswith('-colonly'):continue   # walls that only stop a car are never seen
             off=np.array(nd.get('translation',[0,0,0]),float)
             for q in j['meshes'][nd['mesh']]['primitives']:
                 m=j['materials'][q['material']]['name'] if 'material' in q else '';v=acc(j,b,q['attributes']['POSITION'])+off;out.append((nd['name'],m,v[acc(j,b,q['indices']).ravel().astype(int)].reshape(-1,3,3).astype(float)))

@@ -79,9 +79,21 @@ func choose(i: int) -> void:
 	shape.shape.size = Vector3(box.size.x + .02, tall - low - .10, box.size.z - .16); shape.position = Vector3(0, low + shape.shape.size.y / 2, model.position.z + box.get_center().z)
 	add_child(model); tilt.fill(0.0)
 	if rider: rider.mount(self)
-	_hang()
+	_hang(); shade()
 	if engine: _voice()
 	if is_inside_tree(): model.reset_physics_interpolation()
+
+static var dull := {}   # mesh -> its plain shape
+func shade() -> void:   # one plain shape throws the shadow of each part, instead of every material of it on its own
+	for o: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if o.skin or o.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_ON or o.mesh.get_surface_count() < 2: continue
+		if not dull.has(o.mesh):
+			var v := PackedVector3Array(); var x := PackedInt32Array()
+			for i in o.mesh.get_surface_count():
+				var a: Array = o.mesh.surface_get_arrays(i); var n := v.size(); v.append_array(a[Mesh.ARRAY_VERTEX])
+				for k: int in a[Mesh.ARRAY_INDEX]: x.append(n + k)
+			var l := []; l.resize(Mesh.ARRAY_MAX); l[Mesh.ARRAY_VERTEX] = v; l[Mesh.ARRAY_INDEX] = x; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, l); dull[o.mesh] = m
+		var s := MeshInstance3D.new(); s.name = "shade"; s.mesh = dull[o.mesh]; s.material_override = main.mats.dark; s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; o.add_child(s)
 
 func _voice() -> void:
 	var k: String = spec.get("sound", "engine"); if engine.stream == sounds[k]: return

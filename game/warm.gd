@@ -30,7 +30,7 @@ func run(top := -1, low := 0) -> void:   # the quality levels to prepare, from t
 		if c is MeshInstance3D: var m: Mesh = main.mesh_of(c.name); jobs.append(func(): return one(m, null, true))
 	for k in ["people", "people2"]: jobs.append(func(): var h := Node3D.new(); var p: Node3D = main.people.get_child(0).duplicate(); p.scale = Vector3.ONE * .07; main.skin(p, {"people": main.mats[k]}); h.add_child(p); return h)
 	for p in main.PARK:
-		for far in ["", "far"]: jobs.append(func(): return one(main.baked(p[0] + far), null, true, true))
+		for far in ["", "far", "mini"]: jobs.append(func(): return one(main.baked(p[0] + far), null, true, true))
 	jobs.append(func(): var h := Node3D.new(); main.wires(h, [[-.1, -9, 0, .1, -9, 0]]); return h)
 	for c in [main.fx.dust, main.fx.motes]: jobs.append(func(): var h := Node3D.new(); var p: CPUParticles3D = main.puff(Color(.5, .5, .5, .3), 8, 1, .05, .1); p.preprocess = .5; h.add_child(p); return h)
 	for q in [[main.paan.mm.mesh, "stain"], [main.paan.drops.mesh, "spit"]]: jobs.append(func(): return one(q[0], main.mats[q[1]], true, true))
