@@ -68,9 +68,10 @@ def quad(m,a,b,z0,z1,u=(0,0,1,1),c=(1,1,1)):m.add([[*a,z0],[*b,z0],[*b,z1],[*a,z
 def cell(i):r,q=divmod(i,8);e=.002;return (q/8+e/2,1-(r+1)/4+e,(q+1)/8-e/2,1-r/4-e)
 def strip(i):r,q=divmod(i,4);return (q/4+.001,1-(r+13)/16+.002,(q+1)/4-.001,1-(r+12)/16-.002)
 def draw(G,ch,co,w):   # ch: what one sees, co: plain walls to bump into
-    r=np.random.default_rng(77+w['seed']);c=w['c'];boxm=G['boxm'];fl=w['fl'];kind=w['kind'];F=G['samp'](G['ter'],*c.T);b=float(F.min())-.5;z=float(G['hz'][w['i0']])+.06;A,B,D,E=c;L=math.dist(A,B);t=(B-A)/L;n=np.array([t[1],-t[0]])
+    r=np.random.default_rng(77+w['seed']);c=w['c'];boxm=G['boxm'];fl=w['fl'];kind=w['kind'];F=G['samp'](G['ter'],*c.T);b=float(F.min())-.5;z=float(w['z'] if 'z' in w else G['hz'][w['i0']])+.06;A,B,D,E=c;L=math.dist(A,B);t=(B-A)/L;n=np.array([t[1],-t[0]])
     dep=math.dist(A,E);yaw=math.atan2(t[1],t[0]);fh=3.25;g0=3.55;top=z+g0+(fl-1)*fh;at=lambda u,o:A+t*u*L+n*o
     tc=(OLD if kind=='o' else WALL)[r.integers(5 if kind=='o' else 12)]*r.uniform(.9,1.04);tr=TRIM[r.integers(6)];glass=kind=='m' and r.random()<.6 or kind=='t' and r.random()<.1
+    if w.get('wall'):tc=np.array(w['wall'],float);glass=False
     if kind=='s' and fl==1:tc=np.array([[.62,.60,.56],[.80,.72,.55],[.55,.62,.58],[.70,.52,.42]][r.integers(4)])
     mat='glassw' if glass else 'office' if kind=='m' and r.random()<.5 else 'flats' if fl>=3 else 'house';wc=tuple(GLASS[r.integers(4)]) if glass else tuple(tc)
     # ground floor: one shop beside the other

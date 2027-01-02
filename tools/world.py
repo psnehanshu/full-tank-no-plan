@@ -240,6 +240,7 @@ import junctions;JN=junctions.plan(globals())
 if AT:JK=LM.plan(globals(),JN)
 else:import jalukbari;JK=jalukbari.plan(globals(),JN)
 GARD=[JK['zone']]
+if not AT:import adabari;GARD+=adabari.taken(JK)
 OB={}
 def get(ob,k,mt):return OB.setdefault((ob,k),{}).setdefault(mt,Me()) if mine(k) else Me()
 def sec(P,i):return i//CH if P is H else P.sec[min(i,P.n-1)]   # a ramp or railway belongs to the nearest stretch of road
@@ -516,7 +517,10 @@ def off_way(p):   # is the whole vehicle clear of the lanes?
     w,l={0:(1.75,3.9),1:(.7,1.9),2:(1.8,4.4),3:(1.8,5.),4:(1.37,2.8),5:(1.1,2.8),6:(1.75,4.6),7:(2.5,8.6),8:(2.5,10.2),9:(2.5,8.8),11:(2.5,9.2),12:(1.35,2.6),13:(1.5,3.8)}.get(int(p[5]),(1.4,2.9));y=p[4]
     q=[[p[1]+a*w/2*math.cos(y)+b*l/2*math.sin(y),-(p[3]-a*w/2*math.sin(y)+b*l/2*math.cos(y))] for a in(-1,0,1) for b in np.linspace(-1,1,7)];return JOIN.query(q)[0].min()>2.95
 FAC=('house','flats','office','shop','tin','slab','plain','glassw','net','brick','fronts');BB={};BX={}
-if AT:import fronts
+import fronts
+from types import SimpleNamespace as NSp
+if AT:BL=[w for w in BL if not(w['ty']=='front' and w['kind']=='s' and w['sd']<0 and sta[w['i0']]<1001.9)]   # the wall and the sellers stand here, see adabari.py
+else:BL=adabari.clear(NSp(J=JK),BL)   # see adabari.py
 if AT:   # small houses of the map whose corner stands in a side road
     st_=shapely.STRtree([shapely.LineString([m['p'],m['p']+m['u']*14]).buffer(m['w']/2-.3,cap_style='flat') for m in JN.mouths]);n_=len(BL);BL=[w for w in BL if w['ar']>100 or sum(st_.geometries[i].intersection(shapely.Polygon(w['c'])).area for i in st_.query(shapely.Polygon(w['c'])))<1.];print('houses out of side roads',n_-len(BL))
 for w in BL:

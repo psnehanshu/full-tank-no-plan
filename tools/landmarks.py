@@ -25,12 +25,12 @@ def railways(G):
         br=(s>-47)&(s<-20)&(np.abs(off)<30)
         if br.sum()>60:   # under the road deck of the old bridge, then down its own embankments, and up again to the bridge over AT Road
             lo,hi=np.flatnonzero(br)[[0,-1]];top=g.dz[1][int(np.searchsorted(g.sta,-33))]-6.7;q=np.where(P_.s<P_.s[lo],P_.s[lo]-P_.s,np.where(P_.s>P_.s[hi],P_.s-P_.s[hi],0));z=np.maximum(g.g1(np.maximum(top-np.maximum(q-np.where(s<-40,340,120),0)*.0075,gz+.6),6),railway.level(g,P_,gz));keep=(dd<900)&~((s>TRUSS[0]-.1)&(s<TRUSS[1]+.1)&(np.abs(off)<30))
-            w=g.g1((P_.s<P_.s[hi]+420).astype(float),3);railway.line(g,P_,z,gz,keep&own,near,n,railway.gate(J),h0=2.35+.45*w,sl=1.5+.1*w);continue
+            w=g.g1((P_.s<P_.s[hi]+420).astype(float),3);railway.line(g,P_,z,gz,keep&own,near,n,J,h0=2.35+.45*w,sl=1.5+.1*w);continue
         cr=np.flatnonzero((np.diff(np.sign(off))!=0)&(np.abs(s[1:]-22.3)<1.5))
         if len(cr):girder(g,P_,i,off,gz,int(cr[0]),own);continue
-        if adb:railway.line(g,P_,railway.level(g,P_,gz),gz,(dd<900)&own,near,n,railway.gate(J));continue
+        if adb:railway.line(g,P_,railway.level(g,P_,gz),gz,(dd<900)&own,near,n,J);continue
         railway.line(g,P_,railway.level(g,P_,gz),gz,(dd<450)&(np.abs(off)>24)&own,near,n,solid='rb')
-    railway.abutment(g,J,J.tracks,None)
+    railway.abutment(g,J,J.tracks)
 def girder(g,P,ii,off,gz,c,own):   # the plate girder bridge across the highway near station 22
     H,sta,hz=g.H,g.sta,g.hz;i=ii[c];q=P.s-P.s[c];kp=(q>-640)&own;top=hz[i]+6.9;z=np.maximum(top-np.maximum(np.abs(q)-60,0)*.011,railway.level(g,P,gz));z=g.g1(z,5);span=(np.abs(off)<np.where(off>0,g.SL[ii],g.SR_[ii])+g.SW+2)&(np.abs(q)<120);v=z-gz
     sk=np.flatnonzero(span);W={}

@@ -42,6 +42,9 @@ class Kit:
     def __getitem__(s,n):
         if n not in s.S:s.S[n]=Seg(s.g,n)
         return s.S[n]
+    def way(s,nm,X,sm=1.5):   # a line of its own for kerbs, fences and walls: places on it go from 1 to 2
+        import jalukbari as JB;g=s.g;P=g.Path(JB.dense([tuple(np.asarray(x,float)) for x in X],1.5,sm));P.sec=np.minimum(g.KT.query(P.X)[1]//g.CH,g.NS-1);q=Seg.__new__(Seg)
+        q.g=g;q.n=nm;q.edge=False;q.up=False;q.v=None;q.lim=1.3;q.dr=1;q.P=P;q.key=P.s;q.c=np.zeros(P.n);q.z=g.J['F'](P.X)+.05;q.w=0.;q.N=2;q.u=P.s[[0,-1]].astype(float);P.z=q.z;s.S[nm]=q;return q
     # ---------- along a road; o: metres to the left
     def bar(s,e,a,b,o,h0,h1,th,mt='wash',c=WHITE,ob='rpj',z=None,vs=3.):q=s[e];s.g.prof(q.P,ob,mt,q.c+q.dr*o,q.z if z is None else z,[(th/2,h0),(th/2,h1),(-th/2,h1),(-th/2,h0)],q.rng(a,b),vs,c,1)
     def sheet(s,e,a,b,o,z0,z1,face,mt='wash',c=WHITE,ob='rpj',vs=3.,m=None):   # upright, face: +1 seen from the left, -1 from the right, 0 both (z0, z1: heights above the sea of the map)

@@ -19,9 +19,9 @@ ROAD=dict(
  R07=[(-4847,3063.6),(-4900,3060.5),(-4985.7,3054.6),(-5010,3053.2),(-5125.7,3038.6),(-5183.4,3031.4),(-5279,3031.4),(-5311,3030.8),(-5330,3031),(-5344,3035),(-5356,3047),(-5367,3065.5),(-5382.5,3087),(-5475,3191.5),(-5523.5,3238.5),(-5555,3261.5),(-5624,3299.5),(-5647,3307.5),(-5693,3315.5),(-5721,3318),(-5781,3319.5),(-5817,3315)],
  R09=[H_(13.9,-9.5),H_(13.5,-13),H_(13.,-16.5),(-4975,2860),(-5002,2877),(-5014,2882),(-5031,2885),(-5062,2885),(-5110,2881),(-5159,2877.3),(-5183,2879.4),(-5205.6,2888),(-5222,2901.5),(-5241.5,2920.5),(-5273,2952),(-5314,2998),(-5332,3019),(-5346,3036)],
  R16=[H_(13.3,21.25),H_(13.9,21),H_(14.4,18.5),H_(14.9,13.5),H_(15.3,9.5)],
- R17=[(-4985.7,3058),(-5003,3037),(-5009.5,3018.7),(-5011,2993.5),(-5009,2980),(-5003,2950),(-4996,2932)],
+ R17=[(-4984,3054.7),(-4990,3050.6),(-4996,3044.3),(-5001.3,3036.3),(-5006,3027),(-5009.3,3017),(-5011.2,3006),(-5011.3,2993.5),(-5009.3,2980),(-5003,2950),(-4996,2932)],
  RAT=[(-5345,3035),(-5360,3033),(-5406,3028.5),(-5505.5,3017.2),(-5554,3005.4)])
-HALF=dict(R03=3.3,R05=3.4,R08=3.75,R15=3.4,R06=4.4,R07=4.4,R09=3.7,R16=3.3,R17=2.7,RAT=3.2)           # half width of the asphalt
+HALF=dict(R03=3.3,R05=3.4,R08=3.75,R15=3.4,R06=4.4,R07=4.4,R09=3.7,R16=3.3,R17=3.3,RAT=3.2)           # half width of the asphalt
 RAMPS=('R03','R05','R08','R15')
 # height of a ramp above the ground at (road, photo); 'deck': it leaves or joins the highway at the deck's height there
 RISE=dict(
@@ -143,10 +143,22 @@ def gore(g,P,k,M,bank=None):   # bank: earth slopes down to the ground instead o
             continue
         g.prof(Q,'rp'+k,'jersey',o,h,g.JB,step=1);g.prof(Q,'fc','steel',o,h+1.18,g.TUBE,None,4.,(.58,.54,.48),1);g.rib(Q,'rp'+k,'slab',o-.34,h-1.55,o-.34,h+.03,None,(0,1),3.,(.84,.82,.75),step=1)
         for c in range(1,Q.n-1,4):g.prop('stub',Q.X[c],h[c]+.86,math.atan2(Q.T[c][1],Q.T[c][0])-math.pi/2,k=Q.sec[c])
-def rail_(G,J):   # where the two railway tracks cross the trunk road: middle, level of the rails, how long the underpass is
-    R6,R7=J['R06'],J['R07'];l=shapely.LineString(R6.X);Q=[(X,l.intersection(shapely.LineString(X))) for X in G['P_']['tracks']];Q=[(X,np.array(q.coords[0])) for X,q in Q if q.geom_type=='Point' and abs(q.x+4985)<40]
+def rail_(G,J):   # where the two railway tracks cross the trunk road: middle, level of the rails, how long the underpass is, its slant
+    R6,R7=J['R06'],J['R07'];l=shapely.LineString(R6.X);T=G['P_']['tracks']
+    for a,X in enumerate(T):   # the photos put the bridge a little further east than the mapped tracks
+        q=l.intersection(shapely.LineString(X))
+        if q.geom_type=='Point' and abs(q.x+4985)<40:
+            L=shapely.LineString(X);s=np.unique(np.r_[shapely.line_locate_point(L,shapely.points(X)),np.arange(0,L.length,4.)]);V=shapely.get_coordinates(shapely.line_interpolate_point(L,s));d=np.hypot(*(V-[q.x,q.y]).T);i=int(R6.K.query([q.x,q.y])[1]);T[a]=V+R6.T[i]*(EAST*np.cos(np.minimum(d/80,1)*np.pi/2)**2)[:,None]
+    Q=[(X,l.intersection(shapely.LineString(X))) for X in G['P_']['tracks']];Q=[(X,np.array(q.coords[0])) for X,q in Q if q.geom_type=='Point' and abs(q.x+4985)<40]
     c6=np.mean([q for _,q in Q],0);i=int(R6.K.query(c6)[1]);t,n=R6.T[i],R6.L[i];j=int(R7.K.query(c6)[1]);o7=float((R7.X[j]-c6)@n);C=c6+n*o7*.5-n*o7*.5;c7=np.mean([np.array(shapely.LineString(R7.X).intersection(shapely.LineString(X)).coords[0]) for X,_ in Q],0);sh=float((c7-c6)@t)/2;C=C+t*sh;z=float(R6.F[i])
-    X=max(Q,key=lambda q:q[1]@t)[0];l_=shapely.LineString(X);q=shapely.get_coordinates(shapely.line_interpolate_point(l_,np.linspace(0,l_.length,max(8,int(l_.length/5)))));P=G['Path'](np.c_[G['g1'](q[:,0],3),G['g1'](q[:,1],3)]);s0=float(P.s[cKDTree(P.X).query(C)[1]]);J['rail']=NSp(C=C,t=t,n=n,z=z,o6=0.,o7=o7,top=5.85,half=10.,P=P,s0=s0,zr=None,lines=[id(X) for X,_ in Q])
+    X=max(Q,key=lambda q:q[1]@t)[0];l_=shapely.LineString(X);q=shapely.get_coordinates(shapely.line_interpolate_point(l_,np.linspace(0,l_.length,max(8,int(l_.length/5)))));P=G['Path'](np.c_[G['g1'](q[:,0],3),G['g1'](q[:,1],3)]);s0=float(P.s[cKDTree(P.X).query(C)[1]]);J['rail']=NSp(C=C,t=t,n=n,z=z,o6=0.,o7=o7,top=5.85,P=P,s0=s0)
+    r=J['rail'];U=[]   # the tracks cross at a slant and the bridge is built along them: m(u) is its middle at u metres to the left of the eastbound road
+    for X,_ in Q:v=shapely.get_coordinates(shapely.segmentize(shapely.LineString(X),2.));v=np.c_[(v-C)@n,(v-C)@t];v=v[np.abs(v).max(1)<45];v=v[v[:,0].argsort()];U.append(v)
+    a,b=o7-5.9,5.9;S=np.array([[np.interp(u,v[:,0],v[:,1]) for u in(a,b)] for v in U]);M=S.mean(0);k=float((M[1]-M[0])/(b-a));c=1/math.hypot(1,k);r.k=k;r.m=lambda u:float(M[0]+(u-a)*k);r.hl=float(np.ptp(S[:,0]))/2+2.35/c+.75;r.u=(a,b);r.d=(n+t*k)*c;r.q=(t-n*k)*c;r.cos=c;r.at=lambda u,s:C+n*u+t*s
+    r.wing_=lambda e:(lambda u:((u,r.m(u)+e*r.hl),(u-e*k*c*WING,r.m(u)+e*(r.hl+c*WING))))(a if e<0 else b)   # the wing walls stand square to the tracks: south-west (-1) and north-east (1)
+    w=r.at(a,r.m(a)-r.hl);e=w-r.q*WING;r.wing=e;r.fence=np.array([e-r.q*.4,(-4991.3,3041.3),(-4995.,3038.4),(-4998.2,3033.6),(-5001.2,3027.4),(-5004.2,3019.3)]);r.apron=shapely.Polygon([r.at(-8,r.m(-8)-r.hl+1),w,e,*r.fence[1:5],(-5006,3027),(-4996,3050)]).buffer(0)
+    if G['PART']==0:print('railway bridge: middle',C.round(1),'slant %.0f deg'%math.degrees(math.atan(-k)),'length along the road %.1f'%(2*r.hl),'corner',w.round(1),'end of the wing wall',e.round(1))
+EAST=3.5;WING=9.2   # metres
 # ---------- shapes
 def drape(g,pg,mt,h,c=(1,1,1),ob='rpg',cell=8.,uv='road'):   # a polygon laid over the ground, cut into squares
     if pg.is_empty:return
@@ -226,6 +238,7 @@ def ground(g,K):
         for a,b in g.runs(P.v<.06):L.append(shapely.LineString(P.X[a:b]).buffer(P.w,cap_style='flat' if k in RAMPS else 'round'))
     for s,a,b,o1,o2 in APRON:q=[K[s].at(0,0,k=k) for k in K[s].walk(a,b,4.)];L.append(shapely.Polygon([x.p+x.l*o1 for x in q]+[x.p+x.l*o2 for x in q[::-1]]).buffer(0))
     L.append(shapely.LineString([(-5212.,3077.),(-5207.5,3062.),(-5203.,3046.)]).buffer(3.7,cap_style='flat'))   # the western service road comes out at the crossing
+    L.append(J['rail'].apron)   # the wide mouth of road 17 beside the railway bridge
     A=shapely.union_all(L).buffer(3).buffer(-3);H=g.H;ed=shapely.Polygon([*[H.X[i]+H.L[i]*(g.ED[1][i]-.3) for i in range(H.n) if 8.1<g.sta[i]<17],*[H.X[i]-H.L[i]*(g.ED[-1][i]-.3) for i in range(H.n-1,0,-1) if 8.1<g.sta[i]<17]]).buffer(0);A=A.difference(ed);J['asph']=A
     sv=[]   # the service roads are drawn with the highway
     for sd in(1,-1):

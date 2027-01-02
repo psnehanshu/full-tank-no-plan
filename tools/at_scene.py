@@ -4,7 +4,7 @@ Bharalu at Bharalumukh, the narrow flyover at Athgaon, the bazaar and the statio
 Shapes, colours and places were read off street-level photos; pictures, signs and shop names are drawn or invented here."""
 import json,math,os,numpy as np,shapely
 from types import SimpleNamespace as NSp
-import seam,atroad as N,landmarks as L0,fronts
+import seam,atroad as N,landmarks as L0,fronts,adabari
 from jaluk_kit import Kit,Seg,two,PC
 HERE=os.path.dirname(os.path.abspath(__file__))
 cone=L0.cone;CLEAR=[];NOWALL=[];places=NSp(FLATS=[]);approach=NSp(NOBUILD=[]);amingaon=NSp(NOBUILD=[])
@@ -196,14 +196,14 @@ def japi(s,e,a,b,o,h=1.25):   # black railing with golden japi hats in the middl
             V=[[*(c+x.l*sg*.07),z]]+[[*(c+x.l*sg*.03+x.t*.30*math.cos(t)),z+.30*math.sin(t)] for t in np.arange(n)*math.tau/n]
             for j in range(n):s.quad('fc','gold',x.k,[V[0],V[1+j],V[1+(j+1)%n]],[*(x.l*sg),0],(1,1,1))
 def first(s):   # Jalukbari to Adabari and the railway bridge: a dusty divided road
-    F=[(1000.4,1008.),(1008.5,1012.5),(1013.3,1017.),(1017.4,1024.6)]
-    for a,b in F:japi(s,'HM',a,b,0.)
+    F=[(1000.,1008.),(1008.5,1012.5),(1013.3,1017.),(1017.4,1024.6)]
     for a,b in F:
+        for o in(.76,-.76):adabari.railing(s,'HM',a,b,o)   # a fence on either side of the plants
+    for a,b in((1000.4,1008.),*F[1:]):
         for k in s.run('HM',a+.2,b-.2,23.,s.r.uniform(3,12)):x=s['HM'].at(0,0,k=k);s.g.prop('tree%d'%s.r.integers(3),x.p,x.z-.1,s.r.uniform(0,6),s.r.uniform(.42,.62),k=x.k)
-    for a,b in F:s.kind('lampo2','HM',a+.25,b-.1,34.,0.,start=14.)
+    for a,b in((1000.4,1008.),*F[1:]):s.kind('lampo2','HM',a+.25,b-.1,34.,0.,start=14.)
     for a,o in((1005.,1),(1019.,-1)):pass
     x=s['GM'].at(1000.9,0);s.sheet2(s['GE'].at(1000.7,2.2),0,0,3.6,5.6,2,posts=(-2.,2.));s.sheet2(s['GW'].at(1001.,2.2),0,0,3.6,5.6,7,posts=(-2.,2.))
-    for i in range(9):s.hut(s['GW'].at(1000.55+i*.085,8.2),0,0,3.6,3.2,2.6,[(.52,.44,.34),(.30,.42,.50),(.55,.52,.46)][i%3],[(.35,.40,.52),(.50,.33,.26),(.58,.58,.56)][i%3],None if i%3 else (.30,.34,.38))   # market stalls
     for i in range(6):s.sell('GW',1000.55+i*.14,4.6)
     s.folk('GW',1000.5,1001.4,3.2,6.,26)
     # a shopping centre, two filling stations
@@ -570,7 +570,7 @@ def green(s):
     g.PART==0 and print('roadside trees',n)
 def build(G):
     s=S(G)
-    for f in(first,rob,maligaon,below,arms,riverside,bharalu,athgaon,town,green,fronts.roofs):f(s)
+    for f in(first,rob,maligaon,below,arms,riverside,bharalu,athgaon,town,green,fronts.roofs,adabari.onward):f(s)
 def keep_clear(G):
     u=shapely.union_all([shapely.LineString(PANDU).buffer(8),shapely.LineString(GOSW).buffer(8),shapely.LineString(G['P_']['bharalu']).buffer(15)]+[shapely.Polygon(q).buffer(2) for q in plots(G)]);shapely.prepare(u);sta,KT=G['sta'],G['KT']
     return lambda p:shapely.contains_xy(u,*np.atleast_2d(p).T)

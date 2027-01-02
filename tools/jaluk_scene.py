@@ -3,6 +3,7 @@ Places: (road, photo number, metres to the left of the direction the photos were
 station, GE/GW: the ground beside it.  Tools in jaluk_kit.py, roads and heights in jalukbari.py."""
 import json,os,math,numpy as np,shapely
 from types import SimpleNamespace as NSp
+import nh27 as NH,adabari
 from jaluk_kit import CREAM,OCHRE,WHITE,BLACK,RUST,MUD,PC,two
 TEAL=(.16,.52,.50);BROWN=(.50,.34,.22);RED=(.66,.17,.13);PI=math.pi
 def slip(g,K):   # tarmac from the highway's left lane down to the service road: the way to AT Road begins here, see join.py
@@ -14,7 +15,7 @@ def slip(g,K):   # tarmac from the highway's left lane down to the service road:
 def build(g,K):
     from jalukbari import PLOTS,LAKES
     R7=g.J['R07'];R6=g.J['R06'];K.keep=shapely.union_all([shapely.Polygon(q).buffer(1.) for q in PLOTS]+[shapely.Polygon(q).buffer(-1) for q,_ in LAKES.values()]+[shapely.Polygon(b['c']).buffer(1.5) for b in g.P_['blds'] if -5750<np.mean(b['c'],0)[0]<-4800])
-    for f in(slip,paint,edges,deck,junction,rail,memorial,park,houses,east,west,signs,rubbish,traffic,people,green):f(g,K)
+    for f in(slip,paint,edges,deck,junction,rail,memorial,park,houses,east,west,signs,rubbish,traffic,people,green,adabari.build):f(g,K)
 # ---------- white lines
 def paint(g,K):
     J=g.J;W=(.80,.80,.76)
@@ -22,12 +23,12 @@ def paint(g,K):
         if not hasattr(P,'K'):continue
         up=P.v>.06;F=J['F'];lift=.088
         for sd in(1,-1):
-            a,b=sd*(P.w-.30),sd*(P.w-.42);a,b=(a,b) if a>b else (b,a);X=lambda o:P.X+P.L*o;za,zb=(np.where(up,P.z+.02,F(X(o))+lift) for o in(a,b));m=~P.on&(P.K.query(P.X)[0]<1)
+            e_=.42*((P.X[:,0]>adabari.X0-4)&(sd<0)) if k in('R06','R07') else 0.;a,b=sd*(P.w-.30-e_),sd*(P.w-.42-e_);a,b=(a,b) if np.mean(a)>np.mean(b) else (b,a);X=lambda o:P.X+P.L*np.reshape(np.broadcast_to(o,(P.n,)),(-1,1));za,zb=(np.where(up,P.z+.02,F(X(o))+lift) for o in(a,b));m=~P.on&(P.K.query(P.X)[0]<1)
             for q,Q in J.items():   # not across another road
                 if Q is not P and hasattr(Q,'K'):d,n=Q.K.query(X(a));m&=(d>Q.w+.3)|(np.abs(Q.z[n]-P.z)>2)
             if k not in('RAT','R17') or sd>0:g.rib(P,'dkp','plain',a,za,b,zb,m,(0,1),4.,W,1)
         if k in('R06','R07','R09','R17','RAT','R16','R05','R03'):
-            for s0 in np.arange(4.,P.s[-1]-5,9.):
+            for s0 in np.arange(22. if k=='R17' else 4.,P.s[-1]-5,9.):
                 i=int(np.searchsorted(P.s,s0))
                 if up[min(i,P.n-1)] or P.on[min(i,P.n-1)]:continue
                 V=[]
@@ -73,11 +74,11 @@ def edges(g,K):
     # left sides
     K.iron('13',-.6,3.6,8.1,1.5);K.kerb('13',-.6,3.6,7.8);K.wbeam('06',-3.,4.3,7.3);K.wbeam('06',5.3,7.4,7.3);K.jersey('06',7.5,8.6,4.9);K.kerb('06',9.4,11.2,4.7)
     K.wbeam('07',5.5,16.,8.6,(.20,.21,.21));K.kerb('07',4.,8.6,8.35);K.iron('07',.4,1.42,13.5,1.7,False);K.iron('07',2.12,3.9,13.5,1.7,False)   # open where the road to the west leaves
-    [(K.kerb('14',a,b,7.7),K.iron('14',a,b,8.1,1.25,False)) for a,b in((2.,2.24),(2.7,6.2))];[K.compound('14',a,b,11.,'pink') for a,b in((1.9,2.33),(2.8,6.4))]   # and here road 17
+    [(K.kerb('14',a,b,7.7),K.iron('14',a,b,8.1,1.25,False)) for a,b in((3.,6.2),)];K.compound('14',3.2,6.4,11.,'pink')   # from the corner of road 17 on
     K.iron('14',8.7,9.9,9.6,1.5);K.iron('07',-2.5,.3,9.6,1.5)
     P=g.J['R08'];K.courses(P,-1,(P.v>.5)&(P.s>K['08'].k_(3.2)))
     # road 17 and road 16
-    K.kerb('17',1.1,4.6,-3.);K.compound('17',1.1,4.4,-4.5,'pink');K.iron('17',1.,1.6,3.5,1.1);K.compound('16',1.5,4.75,5.3,'pink');K.kerb('17',1.4,4.,3.)
+    K.kerb('17',1.5,4.6,-3.6);K.compound('17',2.,4.4,-4.9,'pink');K.compound('16',1.5,4.75,5.3,'pink');K.kerb('17',2.4,4.,3.6);mouth(g,K)
     K.bar('GE',8.08,9.3,1.5,-.1,.75,.2,'slab',(.90,.89,.85));K.pales('GE',8.08,9.3,1.5,.75,2.,.30,BLACK,.03,(.1,.85),3.)
     # 08 from where it is at ground level
     K.iron('08',9.4,13.2,7.5,1.6,False);K.kerb('08',10.4,15.3,7.1);K.iron('08',13.3,15.3,9.,1.7,False)
@@ -180,31 +181,66 @@ def board(g,K,x,w,h,zb,c,turn):   # large hoarding on a frame of pipes: an ad, o
     for i in range(7):
         a=r.uniform(-.44,.1)*w;l=r.uniform(.12,.4)*w;v=(.1+.12*i)*h;K.shape(x,0,-.0,zb,[(a,v),(min(a+l,w*.46),v),(min(a+l,w*.46),v+.07*h),(a,v+.07*h)],(.92,.92,.90) if i%3 else (.95,.78,.20),0,.02)
 # ---------- the railway: embankment (landmarks.py), underpass with four openings
-def rail(g,K):
-    J=g.J['rail'];C,t,n,z0,top=J.C,J.t,J.n,J.z,J.top;k=int(g.KT.query(C)[1])//g.CH;yaw=math.atan2(t[1],t[0])-PI/2;x=NSp(p=C,l=n,t=t,z=z0,yaw=yaw,k=k);CON=(.68,.63,.54);o6,o7=J.o6,J.o7;e1,e2=o6+4.9,o7-4.9;mid=(o6+o7)/2;L=J.half*2;hs=4.75;B=lambda o,f,z,s,c,mt='slab',ob='lm':K.box(x,o,f,z,s,c,mt,ob)
+def rail(g,K):   # the bridge under the two tracks: a slanted block with four openings, an ad across each face, posters all over the walls
+    J=g.J['rail'];C,t,n,z0,top=J.C,J.t,J.n,J.z,J.top;k=int(g.KT.query(C)[1])//g.CH;yaw=math.atan2(t[1],t[0])-PI/2;x=NSp(p=C,l=n,t=t,z=z0,yaw=yaw,k=k);CON=(.68,.63,.54);o6,o7=J.o6,J.o7;e1,e2=o6+4.9,o7-4.9;mid=(o6+o7)/2;L=J.hl*2;hs=4.75;B=lambda o,f,z,s,c,mt='slab',ob='lm':K.box(x,o,f+J.m(o),z,s,c,mt,ob)
     for o,w in((e1+.5,1.),(o6,.55),(mid,.9),(o7,.55),(e2-.5,1.)):B(o,0,-.5,(w,L,hs+.5),CON);B(o,0,-.5,(w+.03,L+.03,1.3),(.50,.44,.37))
-    B((e1+e2)/2,0,hs,(e1-e2+2.,L,top-hs-.45),CON)
+    V=np.array([[*J.at(u,J.m(u)+e*(J.hl-.1)),z0+h] for h in(hs,top-.45) for u,e in((e2-1.,-1),(e2-1.,1),(e1+1.,1),(e1+1.,-1))]);F=[[0,1,2],[0,2,3],[4,6,5],[4,7,6]]+[f for i in range(4) for f in([i,i+4,(i+1)%4],[(i+1)%4,i+4,(i+1)%4+4])];two(g.get('lm',k,'slab'),V,F,None,CON)
     for o in(e1,o6+.27,o6-.27,mid+.45,mid-.45,o7+.27,o7-.27,e2):   # haunches: the openings look arched
-        s=1 if o in(o6+.27,mid+.45,o7+.27,e2) else -1;a=x.p+n*o;V=[]
-        for f in(-L/2,L/2):V+=[[*(a+t*f),z0+hs-.9],[*(a+t*f+n*s*1.1),z0+hs+.01],[*(a+t*f),z0+hs+.01]]
+        s=1 if o in(o6+.27,mid+.45,o7+.27,e2) else -1;V=[]
+        for f in(-1,1):V+=[[*J.at(o,J.m(o)+f*J.hl),z0+hs-.9],[*J.at(o+s*1.1,J.m(o+s*1.1)+f*J.hl),z0+hs+.01],[*J.at(o,J.m(o)+f*J.hl),z0+hs+.01]]
         g.get('lm',k,'slab').add(V,[[0,1,2],[3,5,4],[0,4,1],[0,3,4],[0,1,4],[0,4,3]],None,tuple(.94*np.array(CON)))
-    for e in(1,-1):
-        B((e1+e2)/2,e*(L/2-.15),top-.5,(e1-e2+2.,.3,1.5),(.60,.56,.48))
-        for o,w in((e1+5.3,10.),(e2-5.3,10.)):   # sloping wing walls
-            s=1 if o>0 and o>mid else -1
-            if s!=e:continue   # at these two corners the bank comes past the block, see railway.py
-            a=x.p+n*((e1+.9) if s>0 else (e2-.9))+t*e*(L/2-.3);b=a+n*s*10.+t*e*2.;m=g.get('lm',k,'slab');d=t*e*.5;V=[[*(p+q),z0+h] for p,hh in((a,top+.6),(b,2.2)) for q in(0,d) for h in(-.5,hh)];m.add(V,[[0,2,3],[0,3,1],[4,7,6],[4,5,7],[0,1,5],[0,5,4],[2,6,7],[2,7,3],[1,3,7],[1,7,5]]+[[0,3,2],[0,1,3],[4,6,7],[4,7,5],[0,5,1],[0,4,5],[2,7,6],[2,3,7],[1,7,3],[1,5,7]],None,CON)
-        r=np.random.default_rng(5+e)
-        for o in((e1+2.,e1+4.5) if e>0 else(e2-2.5,e2-4.8)):   # bills pasted on them
-            for _ in range(5):p=NSp(p=x.p+n*(o+r.uniform(-1,1))+t*e*(L/2+.45+.2*abs(o-mid)/10*2),l=n*-e,t=t*-e,z=z0,yaw=yaw+(PI if e>0 else 0),k=k);K.board(p,0,-.1,r.uniform(.8,2.2),.7,.9,'plain',[(.86,.85,.80),(.80,.78,.70),(.72,.74,.78),(.88,.80,.55)][r.integers(4)])
-        y=NSp(p=x.p+t*e*(L/2+.3),l=n*-e,t=t*-e,z=z0,yaw=yaw+(PI if e>0 else 0),k=k);c=(mid-0.)*-e;K.board(y,c,0,hs+.15,e1-e2-2.,1.75,'plain',(.14,.13,.15),back=('plain',(.1,.1,.1)));r=np.random.default_rng(2)
-        for i in range(6):K.shape(y,c,-.01,hs+.15,[(u,v) for u,v in((-7.2+i*2.5,.5),(-7.2+i*2.5+r.uniform(1.,2.),.5),(-7.2+i*2.5+r.uniform(1.,2.),1.15),(-7.2+i*2.5,1.15))],((.86,.84,.80),(.75,.30,.20),(.55,.50,.75))[i%3])
+    w=(e1-e2+2.)/J.cos;rd=lambda p,d,h=0.:NSp(p=p,t=d,l=np.array([-d[1],d[0]]),z=z0+h,yaw=math.atan2(d[1],d[0])-PI/2,k=k)   # d: the way the reader looks
+    for e,ad in((-1,'coaching'),(1,'chips')):
+        y=rd(J.at(mid,J.m(mid)+e*(J.hl-.15)),-e*J.q);K.box(y,0,0,top-.5,(w,.32,1.5),(.60,.56,.48),'slab');fw,fh=19.4,1.94
+        K.box(y,0,-.30,hs+.06,(fw+.3,.22,fh+.3),(.07,.07,.08),ob='bb');K.board(y,0,-.42,hs+.21,fw,fh,ad)
+        for u in np.arange(-8,8.1,4.):K.box(y,u,-.75,hs+.21+fh+.22,(.05,.75,.05),(.12,.12,.13),ob='bb');K.box(y,u,-1.12,hs+.21+fh+.10,(.34,.16,.12),(.16,.16,.17),ob='bb')   # lamps on brackets
+    # posters: along a wall from a to b (metres left and forward), rows of them, some torn off, some askew
+    r=np.random.default_rng(11);FILM=[q for q in NH.ADS if q.startswith('film')];NOTE=[q for q in NH.ADS if q.startswith('note')]
+    def paste(a,b,see,rows,kinds,gap=(0.,.5),miss=.15,off=.02,end=None):   # see: where the wall is seen from; end: height of the top of the wall at b
+        A,E=J.at(*a),J.at(*b);d=(E-A)/math.dist(A,E);N=np.array([-d[1],d[0]]);N=N if N@(J.at(*see)-A)>0 else -N;R=np.array([-N[1],N[0]]);l=math.dist(A,E)
+        for z,h in rows:
+            s=r.uniform(.2,.9)
+            while s<l-.6:
+                nm=kinds[r.integers(len(kinds))];mt,uv=NH.ad(nm);hh=h*r.uniform(.92,1.06);ww=hh*NH.ADS[nm][5]
+                if r.uniform()>miss and s+ww<l-.2 and(end is None or z+hh<top+(end-top)*(s+ww)/l-.1):
+                    an=r.normal(0,.035);c_=A+d*(s+ww/2)+N*(off+r.uniform(0,.012));zc=z0+z+hh/2+r.normal(0,.05);co,si=math.cos(an),math.sin(an);V=[[*(c_+R*(u*co-v*si)),zc+u*si+v*co] for u,v in((-ww/2,-hh/2),(ww/2,-hh/2),(ww/2,hh/2),(-ww/2,hh/2))];f_=r.uniform(.78,1.);g.get('bb',k,mt).add(V,[[0,1,2],[0,2,3]],[[uv[0],uv[1]],[uv[2],uv[1]],[uv[2],uv[3]],[uv[0],uv[3]]],(f_,f_*.985,f_*.95))
+                s+=ww+r.uniform(*gap)*(4 if r.uniform()<.12 else 1)
+    f=lambda u,e:(u,J.m(u)+e*(J.hl-.3))
+    for e in(-1,1):   # the slanted wing walls and the walls beside the road
+        a,b=J.wing_(e);paste(a,b,(mid,J.m(mid)+e*40),((.5,1.0),(1.45,.95),(2.3,.8)),NOTE+FILM,(0.,.3),.22,.02,1.)
+        u=e1+.5 if e<0 else e2-.5;s0=J.m(u)+e*J.hl;paste((u,s0+e*.1),(u,s0+e*8.5),(mid,s0+e*4),((.7,.95),(1.7,.8)),NOTE+FILM,(.1,1.2),.35,.03,1.2)
+    for u,s_ in((e1,-1),(e2,1)):paste(f(u,-1),f(u,1),(u+s_*2,J.m(u)),((.95,1.25),(2.25,.85)),FILM,(0.,.12),.12,.02)
+    for u,s_ in((mid+.45,1),(mid-.45,-1),(o6+.28,1),(o7-.28,-1)):paste(f(u,-1),f(u,1),(u+s_*2,J.m(u)),((1.,1.1),),FILM+NOTE,(.1,1.5),.45,.02)
+    for u in(o6,mid,o7):   # one above the other on the fronts of the piers
+        for e in(-1,1):
+            w_=.5 if u!=mid else .8;s0=J.m(u)+e*J.hl
+            for z in(.9,1.55,2.2):
+                if r.uniform()<.8:paste((u-.62,s0),(u+.62,s0),(u,s0+e*5),((z,.55),),NOTE,(9,9),0.,.02)
     K.jersey('13',13.75,14.1,2.5,False,(1,1,1));K.spot(K['13'].at(15.,1.),0,0,6,14,'dust',(.47,.43,.38),.063,ob='dkm')
     for p in((-5031.,3077.),):   # an empty frame with torn cloth beside the bank
         y=NSp(p=np.array(p),l=n,t=t,z=float(g.J['F'](np.array(p))[0]),yaw=yaw+PI/2+.25,k=int(g.KT.query(p)[1])//g.CH)
         for u in(-5,-1.7,1.7,5):K.box(y,u,0,-.3,(.14,.14,9.3),(.42,.16,.13) if u in(-5,5) else (.5,.5,.48),ob='bb');K.box(y,u,2.,-.3,(.1,.1,6.),(.5,.5,.48),ob='bb')
         for h in(3.,5.,7.,9.):K.box(y,0,0,h,(10.1,.12,.12),(.42,.16,.13) if h in(3.,9.) else (.5,.5,.48),ob='bb')
         K.shape(y,2.2,-.1,5.,[(-1.3,3.8),(.9,3.9),(.5,1.6),(.9,.1),(-.2,-.9),(-.5,1.2)],(.82,.42,.10));K.shape(y,-3.,-.1,5.,[(-1.2,3.8),(1.,3.6),(.1,2.2),(-.6,2.6)],(.82,.42,.10))
+def mouth(g,K):   # where road 17 leaves the trunk road beside the railway bridge: wide open, an iron fence along the swamp, a big tree, bamboo
+    J=g.J['rail'];F=g.J['F'];k_=lambda p:int(g.KT.query(p)[1])//g.CH;at=lambda p,t:(lambda p,t:NSp(p=p,t=t,l=np.array([-t[1],t[0]]),z=float(F(p)[0]),yaw=math.atan2(t[1],t[0])-PI/2,k=k_(p)))(np.array(p,float),np.array(t,float)/np.hypot(*t))
+    a,b,c=(K[s].at(n,o).p for s,n,o in(('14',3.,7.7),('17',1.5,-3.6),('17',2.,-4.9)));K.way('17k',[a,a+(3.6,-1.3),b+(-.9,2.9),b]);K.kerb('17k',1,2,0.)   # the corner of the garden
+    K.way('17w',[K['14'].at(3.2,11.).p,(-5010.2,3038.2),c]);K.compound('17w',1,2,0.,'pink');K.way('17f',J.fence);K.kerb('17f',1,2,-.38);K.iron('17f',1,2,0.,1.25)
+    r=np.random.default_rng(3);BAM=((.66,.56,.34),(.58,.50,.32),(.72,.64,.42));q=K['17f'];L=q.P.s[-1]
+    for i,d in enumerate(np.arange(9.,L-3,1.15)):   # bamboo tied to the fence and lying against it
+        u=q.at(1,-.10-.1*(i%2),d);w=q.at(1,-.55-.35*r.uniform(),min(L-.3,d+r.uniform(1.6,3.2)));v=q.at(1,.12,min(L-.3,d+r.uniform(2.6,3.6)))
+        g.beam(g.get('fc',u.k,'plain'),[*w.p,w.z+.05],[*u.p,u.z+r.uniform(1.25,1.75)],.06,.06,BAM[i%3]);i%2==0 and g.beam(g.get('fc',u.k,'plain'),[*u.p,u.z+r.uniform(.5,1.3)],[*v.p,v.z+r.uniform(.6,1.4)],.055,.055,BAM[(i+1)%3])
+    x=q.at(1,2.1,7.);B=lambda o,f,z,s,c,**w:K.box(x,o,f,z,s,c,**w)   # a stall frame under the tree with a black sheet round its top
+    for o in(-1.1,1.1):
+        for f in(-2.6,0.,2.6):B(o,f,-.2,(.07,.07,3.9),(.16,.15,.15),ob='bb')
+    B(0,0,3.62,(2.4,5.5,.05),(.07,.07,.075),ob='bb');B(-1.16,0,2.45,(.05,5.5,1.2),(.06,.06,.065),ob='bb');B(-1.1,0,1.,(.05,5.4,.05),(.30,.14,.12),ob='bb')
+    y=at(x.p-x.l*1.2+x.t*.9,x.l);K.board(y,0,0,2.55,1.15,1.,'note1')
+    for p,nm,s in(((-4990.6,3036.2),'tree5',1.55),((-4996.3,3025.5),'tree6',.9),((-4999.5,3017.5),'tree0',.9)):g.prop(nm,np.array(p),float(F(p)[0])-.2,1.1,s,s*1.05,k_(p))
+    y=at(J.at(*J.wing_(-1)[0])*.45+J.at(*J.wing_(-1)[1])*.55-J.d*3.6,(.93,-.37));z0=g.J['F'](J.at(*J.wing_(-1)[1]))[0]-y.z   # a hoarding on the bank behind the wing wall
+    for o in(-2.1,0,2.1):K.box(y,o,.35,-.4,(.16,.16,z0+10.),(.34,.33,.32),ob='bb');K.box(y,o,1.5,-.4,(.10,.10,z0+6.4),(.34,.33,.32),ob='bb')
+    K.box(y,0,.12,z0+4.1,(5.0,.18,6.1),(.10,.10,.10),ob='bb');K.board(y,0,0,z0+4.28,4.6,5.75,'tyre')
+    for o in(-1.6,0,1.6):K.box(y,o,-.55,z0+10.35,(.05,1.2,.05),(.12,.12,.12),ob='bb');K.box(y,o,-1.1,z0+10.2,(.4,.2,.12),(.15,.15,.15),ob='bb')
+    A,E=(J.at(*v) for v in J.wing_(-1));d=(E-A)/math.dist(A,E);K.car('17',1,0,'green',None,0.,None,0.,at(A+d*6.2+J.d*1.9,-d));K.car('17f',1.03,-1.7,'van',None,0.)   # an auto and a white van wait there
 # ---------- the white spire, its garden wall, the golden dome, the bus stop park
 def memorial(g,K):
     p=np.array([-5313.,2924.]);k=int(g.KT.query(p)[1])//g.CH;z=float(g.J['F'](p)[0]);m=g.get('lm',k,'slab');W=(.96,.95,.92);C=K.LM.cone;c=lambda pr,col=W,n=36,rib=0.,mt='wash',ob='lm':C(g.get(ob,k,mt),p,[(r,z+h) for r,h in pr],col,n,rib)
@@ -332,7 +368,7 @@ def signs(g,K):
             x=K[s].at(0,o,k=k);g.prop('lamp1',x.p,x.z,x.yaw+(PI if o>0 else 0),k=x.k)
     for e,n,o in(('HW',3.2,1.1),('HW',6.3,1.1),('HW',9.9,1.1),('GE',8.02,1.1),('HW',12.6,1.1),('HE',1.,1.4)):x=K[e].at(n,o);g.prop('mast',x.p,float(np.interp(n,g.sta,g.dz[x_sd(e)]))-.3 if o<2 else x.z,x.yaw,k=x.k)
     K.poles('03',.3,7.4,7.5);K.poles('08',5.4,9.,9.);K.poles('06',-5.,7.,9.5);K.poles('17',1.,5.,4.4,26.);K.poles('13',9.,13.,11.2);K.poles('16',1.,7.,7.2,36.)
-    for s,n,o,h in(('03',8.9,15.,11.),('11',1.9,-9.,12.),('11',1.35,-11.5,12.),('09',13.2,20.,11.),('07',9.,16.,12.),('07',9.5,15.,12.),('08',9.1,12.,11.),('07',5.3,15.,10.),('17',1.35,8.,10.)):K.hframe(K[s].at(n,o),0,0,h)
+    for s,n,o,h in(('03',8.9,15.,11.),('11',1.9,-9.,12.),('11',1.35,-11.5,12.),('09',13.2,20.,11.),('07',9.,16.,12.),('07',9.5,15.,12.),('08',9.1,12.,11.),('07',5.3,15.,10.),('17',2.95,9.,10.)):K.hframe(K[s].at(n,o),0,0,h)
     x=K['08'].at(14.6,-5.)   # traffic signal
     for i in range(9):K.box(x,0,0,.4*i,(.16,.16,.4),(WHITE,BLACK)[i%2],ob='fc')
     K.box(x,0,0,3.6,(.38,.3,1.1),(.07,.07,.07),ob='fc');K.box(x,0,-.17,4.2,(.2,.05,.2),(.75,.12,.10),ob='fc')
@@ -425,7 +461,7 @@ def traffic(g,K):
     C('14',6.9,5.8,'city',None,0,0);C('13',4.45,8.8,'hatch',None,.3)
     # 16: a long row of white vans along the painted wall, cars further on
     R('16',1.,3.1,-5.6,['van'],(.5,2.),None,0.,0);R('16',5.3,7.4,-4.9,['hatch','sedan','van','hatch'],(1.5,6.),None,.15);C('16',1.15,6.5,'van',None,.3,0);C('16',2.3,4.1,'van',None,0.,0);C('16',6.35,7.5,'pickup',None,.1);C('16',6.6,10.,'pickup',None,.6)
-    C('17',2.75,-1.8,'auto');R('17',1.,1.25,-3.6+.3,['bike'],(.2,.5))
+    C('17',2.75,-1.8,'auto');R('14',3.1,3.4,6.9,['bike'],(.2,.5))
     for a,o,k,t in((3.6,-9.,'truck',.3),(4.3,-9.5,'pickup',0),(5.3,-9.,'auto',0),(5.5,-9.3,'auto',.1),(5.7,-9.1,'auto',0),(5.9,-9.,'erick',0),(6.1,-9.3,'auto',0)):C('GW',a,o,k,None,t)
 # ---------- people
 def people(g,K):
@@ -446,7 +482,7 @@ def people(g,K):
     F('14',6.3,8.2,7.,14.,28);F('14',2.2,5.5,6.,7.4,14);F('14',3.6,4.4,8.3,9.6,8);S('14',6.,8.6,'thela0');S('14',6.9,9.,'thela1');S('14',7.5,8.6,'chana')
     F('16',1.,5.,-2.9,-3.8,13);F('16',5.,7.2,-4.,4.,8);S('16',1.2,5.6,'chana')
     for n in(6.1,6.35,6.6,6.85):S('16',n,6.2,None)
-    F('17',1.,4.,1.6,3.,6);F('17',.7,1.2,-3.1,-3.6,3)
+    F('17',1.8,4.,2.4,3.3,6);F('14',3.05,3.35,8.7,10.2,3)
 # ---------- what grows there
 def green(g,K):
     r=np.random.default_rng(99);from jalukbari import BOX,at_;F=g.J['F'];put=lambda nm,p,s,sy=None,dz=-.1:g.prop(nm,p,float(F(p)[0])+dz,r.uniform(0,6.3),s,sy,int(g.KT.query(p)[1])//g.CH);lawn=g.J['lawn'];P=np.vstack([[at_(s,n) for n in np.arange(1,N+.1,.5)] for s,N in(('03',11),('05',7),('18',5),('08',11),('15',6),('10',4),('09',12),('17',3),('11',10),('06',10),('07',12))]);T=K.J
