@@ -12,6 +12,7 @@ BOX=(-5700,-4868,2770,3352)                     # the roads inside are all drawn
 H_=lambda a,o:('H',a,o)
 ROAD=dict(
  R03=[(-5480,3207),(-5459,3200),(-5438,3193.5),(-5408,3190),(-5388,3192),(-5365,3203),(-5352,3219),(-5340,3245),(-5334,3271),(-5331,3296),H_(.95,-18),H_(.5,-12.5),H_(.1,-9)],
+ R04=[H_(-3.1,8.6),H_(-2.6,9.6),H_(-2.1,12.3),H_(-1.6,15.6),H_(-1.2,17.8),H_(-.8,18.7),H_(-.3,18.85),H_(.5,18.9),H_(1.3,19.2),H_(2.,20.2),H_(2.6,21.1),H_(3.1,21.25)],   # down to the road to Maligaon and Paltan Bazar
  R05=[H_(5.75,-8.5),H_(5.3,-11),H_(4.85,-16),(-5250,3160),(-5264,3171),(-5275,3177),(-5287,3180),(-5300,3180),(-5313,3177),(-5327,3170),(-5339,3157),(-5348,3141),(-5351,3124),(-5350,3106),(-5345,3088),(-5337,3073),(-5329,3064),(-5317,3056),(-5300,3049),(-5280,3045)],
  R08=[H_(8.2,8.),H_(8.5,8.5),H_(9.,10.8),H_(9.45,14.8),H_(9.9,20.5),(-5036,2961),(-5026,2957.5),(-5005,2955.6),(-4986,2955.6),(-4974.5,2953),(-4963,2949),(-4953,2942.5),(-4943,2932.6),(-4937,2922),(-4933,2909.7),(-4931.5,2899),(-4932,2887.8),(-4935,2872.4),(-4944,2857),(-4956.4,2846),(-4968.3,2839.5),(-4982,2836.3),(-4998,2835.6),(-5059.5,2839.5),(-5086,2842.5),(-5107,2844.5),(-5138,2847),(-5160,2850),(-5179.4,2853),(-5195,2859),(-5211,2867.7),(-5232,2884),(-5257,2913.5),(-5279,2941),(-5313,2981),(-5343,3016),(-5353,3030)],
  R15=[(-5175,3036),(-5190,3029),(-5205,3023),(-5221.6,3014),(-5233,3003.5),(-5240,2990),(-5243.5,2977),(-5244,2959),(-5239,2941.6),(-5230,2926),(-5217,2910),(-5204,2899),(-5192,2892.4),(-5180,2889),(-5166.5,2887.5),(-5153,2888.5),(-5140,2892.8),(-5129,2900),(-5120,2909),(-5114,2920),(-5110,2932),(-5108,2945),(-5108,2956),(-5110.5,2968),H_(8.75,-15.8),H_(8.4,-12.5),H_(8.,-9.5)],
@@ -21,11 +22,12 @@ ROAD=dict(
  R16=[H_(13.3,21.25),H_(13.9,21),H_(14.4,18.5),H_(14.9,13.5),H_(15.3,9.5)],
  R17=[(-4984,3054.7),(-4990,3050.6),(-4996,3044.3),(-5001.3,3036.3),(-5006,3027),(-5009.3,3017),(-5011.2,3006),(-5011.3,2993.5),(-5009.3,2980),(-5003,2950),(-4996,2932)],
  RAT=[(-5345,3035),(-5360,3033),(-5406,3028.5),(-5505.5,3017.2),(-5554,3005.4)])
-HALF=dict(R03=3.3,R05=3.4,R08=3.75,R15=3.4,R06=4.4,R07=4.4,R09=3.7,R16=3.3,R17=3.3,RAT=3.2)           # half width of the asphalt
-RAMPS=('R03','R05','R08','R15')
+HALF=dict(R03=3.3,R04=3.6,R05=3.4,R08=3.75,R15=3.4,R06=4.4,R07=4.4,R09=3.7,R16=3.3,R17=3.3,RAT=3.2)           # half width of the asphalt
+RAMPS=('R03','R04','R05','R08','R15')
 # height of a ramp above the ground at (road, photo); 'deck': it leaves or joins the highway at the deck's height there
 RISE=dict(
  R03=[('03',2.2,0),('03',2.8,.8),('03',3.5,1.),('03',5,2.7),('03',6,3.8),('03',7,5.1),('03',8,6.1),'deck'],
+ R04=['deck',('04',1,5.0),('04',2,4.3),('04',3,3.3),('04',4,2.1),('04',5,1.2),('04',6,.35),('04',6.5,0)],
  R05=['deck',('05',1,6.9),('05',2,5.7),('05',3,4.4),('05',4,2.5),('05',5,1.3),('05',5.9,.1),('05',6.6,0)],
  R08=['deck',('18',4,6.5),('18',5,6.9),(-4953,2942,7.3),(-4931,2899,7.6),(-4944,2857,7.4),(-4982,2836,7.2),('08',1,7.0),('08',2,6.6),('08',3,5.9),('08',4,5.),('08',5,4.3),('08',6,3.2),('08',7,2.3),('08',8,1.2),('08',9,.6),('08',10,.05),('08',10.6,0)],
  R15=[('15',3,0),('15',3.6,.15),('15',4,.6),('15',5,2.2),('15',6,3.5),(-5153,2888.5,4.9),('10',1,6.2),('10',2,6.9),('10',3,6.9),'deck'])
@@ -51,6 +53,7 @@ def prep(G):
     k=np.clip((9-dr)/5,0,1)[...,None]*w[...,None];col[:]=col*(1-.75*k)+np.array([.50,.46,.33])*.75*k
     P_['ramps']=[L[k] for k in RAMPS];keep=[]
     for X_,ok,q,wd,c in P_['roads']:
+        if c=='trunk_link' and shapely.LineString(L['R04']).distance(shapely.Point(X_.mean(0)))<20:continue   # the map's own line of that ramp
         inn=box_(G,*X_.T)
         if c in('trunk_link','primary','tertiary') and inn.any():
             ok=ok&~inn&~((X_[:,0]>-5830)&(X_[:,0]<BOX[0]+1)&(X_[:,1]>3250))
@@ -69,7 +72,7 @@ def restyle(G,BL):   # storeys and colours seen in the photos
 def plan(G,JN):
     Path,g1,lat,pick,sta,samp,ter=(G[k] for k in('Path','g1','lat','pick','sta','samp','ter'));J={};H=G['H']
     for k in ROAD:
-        P=Path(line(G,k));P.sec=np.minimum(G['KT'].query(P.X)[1]//G['CH'],G['NS']-1);P.w=HALF[k];P.F=g1(samp(ter,*P.X.T)+.2,2);P.v=np.zeros(P.n);P.K=cKDTree(P.X);P.z=P.F+.05;P.on=np.zeros(P.n,bool);J[k]=P
+        P=Path(line(G,k));P.sec=np.minimum(G['KT'].query(P.X)[1]//G['CH'],G['NS']-1);P.w=HALF[k];P.F=g1(samp(ter,*P.X.T)+.2,2)-(.055 if k=='R04' else 0);P.v=np.zeros(P.n);P.K=cKDTree(P.X);P.z=P.F+.05;P.on=np.zeros(P.n,bool);J[k]=P
         if k not in RISE:continue
         i,off,dd=lat(P.X);e=np.abs(off)-pick(G['ED'],i,off);q=[];R=RISE[k];hi=pick(G['dz'],i,off)
         for j,r in enumerate(R):
@@ -87,7 +90,7 @@ def plan(G,JN):
         for v in np.unique(ii[m]):gap[int(np.sign(o[m].mean()))][max(0,v-1):v+2]=1
     J['gap']=gap;J['F']=lambda p:samp(ter,*np.atleast_2d(p).T)+.2
     rail_(G,J)
-    low=[shapely.LineString(P.X[~P.on&(P.v<5.)]).buffer(P.w+2.6) for k,P in J.items() if k in ROAD and (~P.on&(P.v<5.)).sum()>1];u=shapely.union_all(low+[shapely.Polygon(q) for q,_ in LAKES.values()]+[shapely.Polygon(q) for q in PLOTS]);shapely.prepare(u);J['body']=u;J['zone']=shapely.union_all([shapely.LineString(v).buffer(46) for v in PT.values()])
+    low=[shapely.LineString(P.X[~P.on&(P.v<5.)]).buffer(P.w+2.6) for k,P in J.items() if k in ROAD and (~P.on&(P.v<5.)).sum()>1]+[shapely.LineString(J['R04'].X).buffer(J['R04'].w+1.)];u=shapely.union_all(low+[shapely.Polygon(q) for q,_ in LAKES.values()]+[shapely.Polygon(q) for q in PLOTS]);shapely.prepare(u);J['body']=u;J['zone']=shapely.union_all([shapely.LineString(v).buffer(46) for v in PT.values()])
     f0=JN.free;JN.free=lambda p:f0(p)&~shapely.contains_xy(u,*np.atleast_2d(p).T)
     at=lambda sd:shapely.contains_xy(u,*(H.X+H.L*(sd*G['SO'][sd])[:,None]).T)
     for sd in(1,-1):JN.gap[sd]=JN.gap[sd]|at(sd)
@@ -102,7 +105,7 @@ def blend(G,P,sd):   # between the highway (side sd) and the road P
         dh=np.maximum(0,sd*of-at(ED[sd],x));dr=np.maximum(0,np.abs(((p-P.X[m])*P.L[m]).sum(1))-P.w);zh,zr=at(dz[sd],x),at(P.z,y);return dh,dr,np.where(dh+dr<1e-3,zh,(zh*dr+zr*dh)/np.maximum(dh+dr,1e-3)),x,y
     return over
 def merge(G,P,k,gap,part=True):   # part: which end of a road that meets the highway twice
-    H,lat,pick,ED,dz=G['H'],G['lat'],G['pick'],G['ED'],G['dz'];i,off,_=lat(P.X);on=P.on&part;sd=1 if np.median(off[on])>0 else -1;ed=pick(ED,i,off);near=((np.abs(off)-P.w-ed<6.5)&(np.abs(P.z-pick(dz,i,off))<1.3)|on)&part
+    H,lat,pick,ED,dz=G['H'],G['lat'],G['pick'],G['ED'],G['dz'];i,off,_=lat(P.X);on=P.on&part;sd=1 if np.median(off[on])>0 else -1;ed=pick(ED,i,off);near=((np.abs(off)-P.w-ed<6.5)&(np.abs(P.z-pick(dz,i,off))<(.3 if k=='R04' else 1.3))|on)&part
     a=b=int(np.flatnonzero(on).mean())
     while a>0 and near[a-1]:a-=1
     while b<P.n-1 and near[b+1]:b+=1
@@ -191,7 +194,7 @@ def rim(g,pg,mt,w,h,u=(0,.15),c=(1,1,1),ob='rpg'):   # dusty edge just inside a 
                 if not g.mine(k):continue
                 v=[[*q[i],za[i]],[*q[j],za[j]],[*e[j],zb[j]],[*e[i],zb[i]]];f=[[0,1,2],[0,2,3]] if (q[j]-q[i])[0]*(e[i]-q[i])[1]-(q[j]-q[i])[1]*(e[i]-q[i])[0]>0 else [[0,2,1],[0,3,2]];g.get(ob,k,mt).add(v,f,[[u[0],s[i]/12],[u[0],s[i+1]/12],[u[1],s[i+1]/12],[u[1],s[i]/12]],c)
 def carry(g,P,k,BR,side,jer):   # a ramp: asphalt, and what holds it up.  BR: the stretches on piers; side: wall, grass bank or stone-pitched bank; jer: where it has a concrete barrier
-    z,w=P.z,P.w;up=P.v>.3;br=up&BR;o=w+.62;P.bank={};I,off,_=g.lat(P.X);M=g.J['merge'][k[:3]];gore(g,P,k,M)
+    z,w=P.z,P.w;up=P.v>.3;br=up&BR;o=w+.62;P.bank={};I,off,_=g.lat(P.X);M=g.J['merge'][k[:3]];gore(g,P,k,M,'jersey' if k=='R04' else None)
     low=lambda e:(lambda t:np.where(M.zone&(t[0]+t[1]<1e-3),np.minimum(z,t[2]-.03),z))(M.over(P.X+P.L*e*w));g.rib(P,'rp'+k,'side',w,low(1),-w,low(-1),P.v>.02,(.10,.90),12.,step=1)   # under the highway where both overlap
     for sd in(1,-1):
         ins=M.ins[sd];jer[sd]=jer[sd]|M.zone;rb=lambda ob,mt,o1,z1,o2,z2,*a,**q:g.rib(P,ob,mt,o1,z1,o2,z2,*a,**q) if sd>0 else g.rib(P,ob,mt,o2,z2,o1,z1,*a,**q)
@@ -200,6 +203,8 @@ def carry(g,P,k,BR,side,jer):   # a ramp: asphalt, and what holds it up.  BR: th
         for knd,m in side[sd].items():
             m=m&out;q=m&~BR;m&=q|np.r_[False,q[:-1]]|np.r_[q[1:],False]   # up to the end wall of the bridge
             if knd=='wall':wl|=m;continue
+            if knd=='fill':   # paved up to the wall of the highway
+                f=np.maximum(np.abs(off)-g.pick(g.ED,I,off)-.64,w);rb('rp'+k,'dust',sd*f,z+.01,sd*w,z-.008,m|np.r_[False,m[:-1]]|np.r_[m[1:],False],(0,1),4.,(.86,.80,.70),step=1);continue
             lim=room(g,P,k,sd,o);sl=4. if knd=='pitch' else 1.5;run=np.clip(np.minimum(P.v*sl+.3,lim-(1.6 if knd=='pitch' else .3)),.2,None);run=g.g1(run,2);toe=o+run;zt=g.J['F'](P.X+P.L*(sd*toe)[:,None])-.35;one=np.ones((P.n,1));r=np.random.default_rng(7)
             c=np.array([.60,.55,.45])*one*(1+.10*r.normal(size=(P.n,1))) if knd=='pitch' else np.array([.33,.40,.19])*one*(1+.12*g.g1(r.normal(size=P.n),2)[:,None]);rb('rp'+k,'wash' if knd=='pitch' else 'ground',sd*toe,zt,sd*o,z+.02,m,(0,1),4.,(c*.9,c),step=1);P.bank[sd]=(o,z,toe,zt+.35,m)
             for q in(j for a,b in g.runs(m) for j in(a,b-1)):   # the open end of a bank: a wing wall
@@ -234,7 +239,7 @@ APRON=[('16',.9,5.2,-6.6,-2.9),('07',.2,8.6,3.,8.3),('13',1.,13.2,3.,7.6),('13',
 def ground(g,K):
     J=g.J;L=[]
     for k,P in J.items():
-        if k not in ROAD:continue
+        if k not in ROAD or k=='R04':continue
         for a,b in g.runs(P.v<.06):L.append(shapely.LineString(P.X[a:b]).buffer(P.w,cap_style='flat' if k in RAMPS else 'round'))
     for s,a,b,o1,o2 in APRON:q=[K[s].at(0,0,k=k) for k in K[s].walk(a,b,4.)];L.append(shapely.Polygon([x.p+x.l*o1 for x in q]+[x.p+x.l*o2 for x in q[::-1]]).buffer(0))
     L.append(shapely.LineString([(-5212.,3077.),(-5207.5,3062.),(-5203.,3046.)]).buffer(3.7,cap_style='flat'))   # the western service road comes out at the crossing
@@ -245,9 +250,9 @@ def ground(g,K):
         for a,b in g.runs(g.SV[sd]&(g.sta>-3)&(g.sta<17)):I=np.arange(a,b);sv.append(shapely.Polygon(np.r_[H.X[I]+H.L[I]*(sd*(g.SO[sd]-g.SW-.2))[I,None],(H.X[I]+H.L[I]*(sd*(g.SO[sd]+g.SW+.2))[I,None])[::-1]]).buffer(0))
     drape(g,A.buffer(2.6).difference(A.buffer(-.5)).difference(ed).difference(shapely.union_all(sv+[shapely.LineString(J[k].X[J[k].v>=.03]).buffer(J[k].w+.2,cap_style='flat') for k in RAMPS])),'dust',.035,(.88,.88,.90));drape(g,A,'side',.055);rim(g,A,'side',1.3,.067)
 # what holds the ramps up and what stands on their edges, by photo: (road, from, to)
-BRIDGE=dict(R03=[('03',2.7,3.4),('03',7.6,99)],R05=[('05',-1,2.6)],R08=[('18',3.25,5),None,('08',1,3.3)],R15=[('10',2.6,99)])
-SIDES=dict(R03={1:dict(bank=[]),-1:dict(bank=[])},R05={1:dict(bank=[]),-1:dict(bank=[])},R08={1:dict(wall=[('18',-1,3.3)],bank=[('08',3.2,11)]),-1:dict(wall=[('18',-1,3.3)],pitch=[('08',3.2,11)])},R15={1:dict(bank=[]),-1:dict(wall=[])})
-JERSEY=dict(R03={1:[('03',2.5,3.6),('03',7.7,11)],-1:[('03',2.6,3.7),('03',7.5,11)]},R05={1:[('05',-1,2.7)],-1:[('05',-1,3.0)]},R08={1:[('18',1,5),None,('08',1,10.4)],-1:[('18',1,5),None,('08',1,10.6)]},R15={1:[('15',.8,6),None,('10',1,4)],-1:[('15',3.7,6),None,('10',1,4)]})
+BRIDGE=dict(R03=[('03',2.7,3.4),('03',7.6,99)],R04=[],R05=[('05',-1,2.6)],R08=[('18',3.25,5),None,('08',1,3.3)],R15=[('10',2.6,99)])
+SIDES=dict(R03={1:dict(bank=[]),-1:dict(bank=[])},R04={1:dict(bank=[('04',-1,.3)],wall=[('04',.3,2.7)]),-1:dict(fill=[])},R05={1:dict(bank=[]),-1:dict(bank=[])},R08={1:dict(wall=[('18',-1,3.3)],bank=[('08',3.2,11)]),-1:dict(wall=[('18',-1,3.3)],pitch=[('08',3.2,11)])},R15={1:dict(bank=[]),-1:dict(wall=[])})
+JERSEY=dict(R03={1:[('03',2.5,3.6),('03',7.7,11)],-1:[('03',2.6,3.7),('03',7.5,11)]},R04={1:[('04',-1,2.7)],-1:[]},R05={1:[('05',-1,2.7)],-1:[('05',-1,3.0)]},R08={1:[('18',1,5),None,('08',1,10.4)],-1:[('18',1,5),None,('08',1,10.6)]},R15={1:[('15',.8,6),None,('10',1,4)],-1:[('15',3.7,6),None,('10',1,4)]})
 def span(g,P,L):   # photo ranges -> samples; None between two: also what lies between them
     m=np.zeros(P.n,bool);I=[]
     for r in L:

@@ -6,7 +6,7 @@ func _init() -> void:
 		var k := PCKPacker.new(); k.pck_start("%s/w%d.pck" % [out, p]); var c := 0
 		for i in range(n).filter(func(q): return st.pack_of(q) == p):
 			var b := "res://assets/sec/s%02d" % i
-			for e in [".json", ".bin", "r.bin", "v.bin"]: k.add_file(b + e, b + e); c += 1
+			for e in [".json", ".bin", "r.bin", "v.bin", "h.bin", "t.bin"]: k.add_file(b + e, b + e); c += 1
 			for w in 90:   # a, a1, a2 ... b, b1 ... c
 				var f := "%s%s%s.glb.import" % [b, "abc"[w / 30], str(w % 30) if w % 30 else ""]
 				if not FileAccess.file_exists(f): continue

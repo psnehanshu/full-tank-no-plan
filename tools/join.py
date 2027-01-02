@@ -18,9 +18,8 @@ def smooth(X,sm=1.5):
 H_=lambda s,o:(lambda X,L,st:(lambda j:X[j]+L[j]*o)(int(np.argmin(abs(st-s)))))(*(lambda X:(X,(lambda T:np.c_[-T[:,1],T[:,0]]/np.linalg.norm(T,axis=1,keepdims=True))(np.gradient(X,axis=0)),sta(WN,'south',len(NS_))))(P2(NS_)+0))
 def paths():
     R=JB.ROAD;PT=JB.PT['04'];r6=np.array([p for p in R['R06'] if p[0]>-5010]);r7=np.array([p for p in R['R07'] if p[0]>-5430]);r3=np.array([p for p in R['R03'] if p[0]!='H' and p[0]>-5412]);ss=sta(WN,'north',len(NN))
-    side=[H_(v,o) for v,o in((.2,15.),(1.,14.6),(3.,14.7),(4.5,15.1),(5.8,15.2))]
-    # past the buses at the stop, in the right lane
-    e=np.vstack([lane(NS_,WN,'south',-3.3,-2.75),[H_(-2.35,6.9),H_(-2.,10.1),H_(-1.6,12.6),H_(-1.2,14.),H_(-.8,14.8),H_(-.4,15.)],side,[(-5159.5,3088),(-5150,3070),(-5144,3059.5),(-5136,3052.5),(-5122,3050.),(-5100,3052.4),(-5085,3054.2),(-5062,3057.)],r6]);m=np.argmin(np.hypot(*(P2(AW)-r7[0]).T))
+    side=[H_(v,o-.55-np.interp(v,[-4,-.5],[10.4,13.5])/2) for v,o in(p[1:] for p in R['R04'][1:])]+[H_(4.5,15.1),H_(5.8,15.2)]   # down the ramp, then along the road beside the flyover
+    e=np.vstack([lane(NS_,WN,'south',-3.9,-3.3),side,[(-5159.5,3088),(-5150,3070),(-5144,3059.5),(-5136,3052.5),(-5122,3050.),(-5100,3052.4),(-5085,3054.2),(-5062,3057.)],r6]);m=np.argmin(np.hypot(*(P2(AW)-r7[0]).T))
     w=np.vstack([r7,[(-5441,3152.5),(-5452,3167),(-5460.5,3178),(-5466.5,3186.5),(-5469,3193.5),(-5466.5,3200),(-5459.5,3202.5),(-5450,3200.5),(-5437,3196.3),(-5424,3192.6)],r3[:],[H_(.98,-28.),H_(.72,-24.2),H_(.5,-20.9),H_(.3,-18.9)],lane(NN,WN,'north',.1,-.7)]);return smooth(e),smooth(w)
 if len(sys.argv)>2 and sys.argv[2]=='measure':
     GD,GAME=sys.argv[3:5];e,w=paths();L={};D=tempfile.mkdtemp()

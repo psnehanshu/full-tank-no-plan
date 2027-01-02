@@ -591,10 +591,10 @@ for k in INST:
     for nm in CROWN:
         if nm in INST[k]:INST[k][nm]=[q for q in INST[k][nm] if not pokes(nm,q)]
         if nm in INST[k] and not INST[k][nm]:del INST[k][nm]
-import keepclear;KEEP=keepclear.plan(globals());swept=0
+import keepclear;KEEP=keepclear.plan(globals());swept=0;keepclear.wires(KEEP,POLES.values())
 for k in range(NS):
     if not mine(k):continue
-    buf=[];n=0;mm=[];swept+=keepclear.sweep(KEEP,INST.get(k,{}))
+    buf=[];n=0;mm=[];keepclear.posts(KEEP,INST.get(k,{}),keepclear.tarmac(OB,k));swept+=keepclear.sweep(KEEP,INST.get(k,{}))
     def put(name,a,cols=None):
         global n
         a=np.asarray(a,float);c,s_=np.cos(a[:,3]),np.sin(a[:,3]);o=np.zeros(len(a));m=np.c_[c*a[:,4],o,s_*a[:,4],a[:,0],o,a[:,5],o,a[:,1],-s_*a[:,4],o,c*a[:,4],a[:,2]]

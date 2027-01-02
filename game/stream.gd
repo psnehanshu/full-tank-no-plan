@@ -7,8 +7,10 @@ var want := []           # sections to keep, most urgent first
 var packs := {}; var web := OS.has_feature("web"); var tick := 0; var here := 0; var waiting := false; var span := [4, 3]   # sections kept ahead and behind
 var slow := ""; var prof := false        # debug: ?prof in the address prints slow loading steps
 
+var spot := PlaneMesh.new()             # the quad below every pothole, 1 m x 1 m
+
 func _ready() -> void:
-	process_priority = -5; prof = "--prof" in OS.get_cmdline_user_args() or web and bool(JavaScriptBridge.eval("location.search=='?prof'")); aim(car.global_position); mount()
+	spot.size = Vector2.ONE; process_priority = -5; prof = "--prof" in OS.get_cmdline_user_args() or web and bool(JavaScriptBridge.eval("location.search=='?prof'")); aim(car.global_position); mount()
 
 static func pack_of(k: int) -> int: return k / PER_PACK if k < TOWN else 6 + (k - TOWN) / PER_TOWN
 func have(k: int) -> bool: return not web or packs.has(pack_of(k))
@@ -74,7 +76,7 @@ func _process(dt: float) -> void:
 
 func open(k: int) -> void:
 	var n := Node3D.new(); n.name = "sec%d" % k; add_child(n); var e := {"node": n, "todo": [], "solid": false, "mm": []}; live[k] = e
-	e.todo = steps(k, "c") + steps(k, "a") + [func edges(): e.way = main.way.open(k), func(): e.solid = true, props.bind(k)] + steps(k, "b")
+	e.todo = steps(k, "c") + steps(k, "a") + [func edges(): e.way = main.way.open(k), func(): e.solid = true, props.bind(k), holes.bind(k), litter.bind(k)] + steps(k, "b")
 
 func steps(k: int, w: String) -> Array:   # one kind of file in small bites: read, build, dress, hand over. Big ones come in several parts, see tools/cut.py
 	var l := []; var i := 0
@@ -90,6 +92,37 @@ func props(k: int) -> void:
 	jobs.append(func wires(): main.wires(e.node, j.wires))
 	for i in range(0, j.park.size(), 30): jobs.append(func parked(): main.parked(e.node, j.park.slice(i, i + 30)))
 	e.todo.append_array(jobs)
+
+func holes(k: int) -> void:   # potholes, cracks and repair patches, see tools/potholes.py
+	strew(k, unpack("res://assets/sec/s%02dh.bin" % k), spot, "holes", true)
+
+func litter(k: int) -> void:   # scraps along the edges of the roads and small dumps, from the same tool
+	var b := unpack("res://assets/sec/s%02dt.bin" % k)
+	if b.size() > 1: var n := 1 + int(b[0]) * 16; strew(k, b.slice(1, n), spot, "scrap", true); strew(k, b.slice(n), handful(), "plain", false)
+
+func unpack(f: String) -> PackedFloat32Array:
+	var b := FileAccess.get_file_as_bytes(f); return b.slice(4).decompress(b.decode_u32(0), FileAccess.COMPRESSION_DEFLATE).to_float32_array() if b.size() > 4 else PackedFloat32Array()
+
+func strew(k: int, b: PackedFloat32Array, m: Mesh, mat: String, tint: bool) -> void:
+	if b.is_empty(): return
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = tint; mm.mesh = m; mm.instance_count = b.size() / (16 if tint else 12); mm.buffer = b
+	var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.material_override = main.mats[mat]; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; o.layers = 2; o.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; live[k].node.add_child(o)
+
+var grab: ArrayMesh
+func handful() -> ArrayMesh:   # bags, wrappers, bottles and paper within an arm's length: one small mesh, used for all of them
+	if grab: return grab
+	var g := RandomNumberGenerator.new(); g.seed = 5; var s := SurfaceTool.new(); s.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cols := [Color(.90, .90, .88), Color(.90, .90, .88), Color(.62, .74, .86), Color(.70, .68, .64), Color(.12, .12, .13), Color(.45, .34, .24), Color(.35, .52, .36), Color(.80, .72, .52), Color(.25, .38, .66), Color(.78, .20, .18), Color(.93, .80, .30)]
+	for i in 26:
+		var bag := i < 4; var a := g.randf() * TAU; var r := g.randf() ** .7 * .62; var c := Vector3(cos(a) * r, .015, sin(a) * r); var t := g.randf() * TAU; var l := g.randf_range(.07, .13) if bag else g.randf_range(.025, .08); var e := Vector3(cos(t), 0, sin(t)) * l; var f := Vector3(-e.z, 0, e.x) * g.randf_range(.5, .9)
+		s.set_color(cols[mini(int(g.randf() ** 1.5 * 11), 10)] * g.randf_range(.6, 1.0)); var q := [c - e - f, c + e - f, c + e + f, c - e + f]
+		if bag:
+			var top := c + Vector3.UP * l * g.randf_range(.8, 1.3)
+			for n in 4: for v in [q[n], q[(n + 1) % 4], top]: s.add_vertex(v)
+		else:
+			q[1].y += g.randf() * .6 * l; q[2].y += g.randf() * .6 * l
+			for n in [0, 1, 2, 0, 2, 3]: s.add_vertex(q[n])
+	s.generate_normals(); grab = s.commit(); return grab
 
 func group(n: Node3D, m: Array, b: PackedFloat32Array) -> Variant:   # m: name, first float, count, floats per instance.  Returns what glass.gd needs to find a single one again
 	var nm: String = m[0]; var buf := b.slice(int(m[1]), int(m[1] + m[2] * m[3])); posts(n, nm, buf, int(m[3]))

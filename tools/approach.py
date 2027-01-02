@@ -85,8 +85,8 @@ def track(g):   # its path and height; the joints with both carriageways are mad
     X=g.P_['loop'];P=along(X,3.,2);i,off,_=g.lat(P.X)
     if off[0]>0:P=along(X[::-1],3.,2);i,off,_=g.lat(P.X)
     w=P.w=3.5;n=P.n;e=np.where(off>0,g.ED[1][i],g.ED[-1][i])+w+.2;out=np.flatnonzero(np.abs(off)>e);a,b=out[0],out[-1];gz=np.maximum(g.samp(g.ter,*(P.X+P.L*w).T),g.samp(g.ter,*(P.X-P.L*w).T));gz=g.g1(np.maximum(gz,g.samp(g.ter,*P.X.T))+.10,3)
-    sm=lambda t:(lambda t:t*t*(3-2*t))(np.clip(t,0,1));D=np.where(off>0,g.dz[1][i],g.dz[-1][i])-.03;ka=1-sm((P.s-P.s[a])/80);kb=1-sm((P.s[b]-P.s)/85);mid=P.s<(P.s[a]+P.s[b])/2;k=np.where(mid,ka,kb);z=np.maximum(g.g1(gz*(1-k)+D*k,2),gz);q=np.arange(n);P.on=(q<=a)|(q>=b);P.z=np.where(P.on,D,z);P.v=P.z-gz;P.gz=gz;P.K=cKDTree(P.X);P.a,P.b,P.e,P.mid,P.off=a,b,e,mid,off;P.half={-1:mid,1:~mid}
-    if g.PART==0:print('U-turn loop %.0f m, leaves at station %.2f, joins at %.2f, highest above the ground %.1f'%(P.s[-1],g.sta[i[a]],g.sta[i[b]],P.v.max()))
+    sm=lambda t:(lambda t:t*t*(3-2*t))(np.clip(t,0,1));D=np.where(off>0,g.dz[1][i],g.dz[-1][i])-.03;ka=1-sm((P.s-P.s[a])/130);kb=1-sm((P.s[b]-P.s)/140);mid=P.s<(P.s[a]+P.s[b])/2;k=np.where(mid,ka,kb);z=np.maximum(g.g1(gz*(1-k)+D*k,2),gz);q=np.arange(n);P.on=(q<=a)|(q>=b);P.z=np.where(P.on,D,z);P.v=P.z-gz;P.gz=gz;P.K=cKDTree(P.X);P.a,P.b,P.e,P.mid,P.off=a,b,e,mid,off;P.half={-1:mid,1:~mid}
+    if g.PART==0:print('U-turn loop %.0f m, leaves at station %.2f, joins at %.2f, highest above the ground %.1f, steepest %.1f%%'%(P.s[-1],g.sta[i[a]],g.sta[i[b]],P.v.max(),100*np.abs(np.gradient(P.z,P.s)).max()))
     return P
 def loop(g):
     import jalukbari as JB
@@ -97,7 +97,7 @@ def loop(g):
         o0,o1=sd*w,sd*(w+1.1);f=sd*(w+1.1+1.6*np.maximum(v,0));m=(v>.12)&into&upto&~ins
         for A,za,B,zb in((o0,z-.01,o1,z+.02),(o1,z+.02,f,gz-.35)):g.rib(P,'vg','ground',*((B,zb,A,za) if sd>0 else (A,za,B,zb)),m,(0,1),4.,soil,1)
         g.prof(P,'rpjw','jersey',sd*(w+.30)*one,z,g.JB,(P.s>P.s[b]-62)&~mid&upto&~ins,step=1)
-        wb=((P.s<P.s[a]+75)&mid|(P.s>P.s[b]-130)&(P.s<=P.s[b]-60)&~mid)&(v>.35)&into&~ins&(~inner|(P.s<P.s[a]+75));g.prof(P,'rpjw','steel',sd*(w+.55)*one,z,g.WB,wb,c=(.70,.70,.67),step=1)
+        wb=((P.s<P.s[a]+125)&mid|(P.s>P.s[b]-145)&(P.s<=P.s[b]-60)&~mid)&(v>.35)&into&~ins&(~inner|(P.s<P.s[a]+125));g.prof(P,'rpjw','steel',sd*(w+.55)*one,z,g.WB,wb,c=(.70,.70,.67),step=1)
     g.G_['LOOP']=shapely.LineString(P.X).buffer(5.2)
 # ---------- everything else, from the bridge towards Jalukbari
 def build(g,LM):

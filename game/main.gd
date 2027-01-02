@@ -193,7 +193,7 @@ func _materials() -> void:
 	}
 	mats.clear = mat(Color(.45, .52, .54, .24), .05); mats.clear.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; mats.clear.cull_mode = BaseMaterial3D.CULL_DISABLED; mats.clear.metallic_specular = .8   # windscreens one can see the driver through
 	mats.veh.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA   # lettering
-	mats.stain = shd("stain", {"alb": tex("paan")}); mats.spit = mat(Color(.36, .055, .018), .25)
+	mats.scrap = shd("scrap", {"alb": tex("litter")}); mats.holes = shd("holes", {"alb": tex("holes"), "asph": tex("side"), "gain": .80}); mats.stain = shd("stain", {"alb": tex("paan")}); mats.spit = mat(Color(.36, .055, .018), .25)
 	var ocean := GOGO[0].srgb_to_linear(); var royal := Color(.03, .58, .76).srgb_to_linear()
 	mats.merge({"gtrim": car_paint(ocean), "gtrim1": car_paint(royal), "gtrim2": mat(Color(.80, .42, .005), .35), "gtop": mat(royal * Color(.9, .9, .9), .62), "gtop1": mat(royal * Color(.9, .9, .9), .62), "gtop2": mat(Color(.016, .016, .018), .62), "gin": mat(Color(.085, .11, .13), .7), "gblue": mat(Color(.006, .10, .42), .4), "gcap": mat(Color(.44, .43, .38), .42, "", false, .25)})
 	mats.glass.metallic_specular = .9; mats.bark.normal_enabled = true; mats.bark.normal_texture = tex("bark_n"); mats.steel.cull_mode = BaseMaterial3D.CULL_DISABLED; mats.adwall.cull_mode = BaseMaterial3D.CULL_DISABLED

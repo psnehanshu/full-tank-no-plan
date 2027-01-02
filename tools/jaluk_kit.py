@@ -19,6 +19,8 @@ class Seg:   # one surveyed road
         if n in SIDE or n in DECK:
             sd,s.dr=(SIDE if n in SIDE else DECK)[n];s.P=g.H;s.sd=sd;s.key=g.sta;s.c=sd*(g.SO[sd] if n in SIDE else g.mi[sd]+g.W_[sd]/2);s.z=g.hz-.03 if n in SIDE else g.dz[sd];s.w=g.SW+.25 if n in SIDE else 6.75;s.u=g.sta[g.lat(X)[0]].astype(float);s.up=n in DECK
         else:P=s.P=g.J[ROADS[n]];s.dr=1;s.key=P.s;s.c=np.zeros(P.n);s.z=P.z;s.w=P.w;s.u=P.s[P.K.query(X)[1]].astype(float);s.v=P.v;s.up=False
+        if n=='04':   # its first part is the ramp that comes down from the highway
+            Q=g.J['R04'];i,of,_=g.lat(Q.X);m=~Q.on&(Q.v>0);a=g.sta[i][m];o=np.argsort(a);f=lambda y:np.interp(g.sta,a[o],np.asarray(y)[m][o]);t=(g.sta>=a.min())&(g.sta<=a.max());s.c=np.where(t,f(of),s.c);s.z=np.where(t,f(Q.z),s.z);s.v=np.where(t,f(Q.v),0.);s.w=Q.w
         s.u=np.maximum.accumulate(s.u) if s.dr>0 else np.minimum.accumulate(s.u)
     def k_(s,n):   # photo number -> position along the road, also a little before the first and after the last one
         if s.edge:return float(n)

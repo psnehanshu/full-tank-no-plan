@@ -6,16 +6,10 @@ from types import SimpleNamespace as NSp
 import nh27 as NH,adabari
 from jaluk_kit import CREAM,OCHRE,WHITE,BLACK,RUST,MUD,PC,two
 TEAL=(.16,.52,.50);BROWN=(.50,.34,.22);RED=(.66,.17,.13);PI=math.pi
-def slip(g,K):   # tarmac from the highway's left lane down to the service road: the way to AT Road begins here, see join.py
-    f=os.path.join(os.path.dirname(os.path.abspath(__file__)),'join.json')
-    if not os.path.exists(f):return
-    e=np.array(json.load(open(f))['e'])[9:30,:2];P=g.Path(e);P.sec=np.minimum(g.KT.query(P.X)[1]//g.CH,10**6);i=np.linspace(9,29,P.n);z=np.interp(i,[9,11,13,16.5,22,28,29],[-.60,-.595,-.43,-.33,-.50,-.625,-.63]);l=np.interp(i,[9,13,22,29],[3.,3.4,4.,3.6]);r=np.interp(i,[9,14,17,22,29],[2.,2.2,2.,3.4,3.3])
-    g.rib(P,'sv','side',l,z,-r,z,None,(.1,.9),12.,step=1)
-    for a,b,y,w in((l+1.6,l,z-.45,z),(-r,-r-1.3,z,z-.45)):g.rib(P,'sv','path',a,y,b,w,None,(0,1),4.,(.86,.80,.70),1)
 def build(g,K):
     from jalukbari import PLOTS,LAKES
     R7=g.J['R07'];R6=g.J['R06'];K.keep=shapely.union_all([shapely.Polygon(q).buffer(1.) for q in PLOTS]+[shapely.Polygon(q).buffer(-1) for q,_ in LAKES.values()]+[shapely.Polygon(b['c']).buffer(1.5) for b in g.P_['blds'] if -5750<np.mean(b['c'],0)[0]<-4800])
-    for f in(slip,paint,edges,deck,junction,rail,memorial,park,houses,east,west,signs,rubbish,traffic,people,green,adabari.build):f(g,K)
+    for f in(paint,edges,deck,junction,rail,memorial,park,houses,east,west,signs,rubbish,traffic,people,green,adabari.build):f(g,K)
 # ---------- white lines
 def paint(g,K):
     J=g.J;W=(.80,.80,.76)
@@ -27,13 +21,13 @@ def paint(g,K):
             for q,Q in J.items():   # not across another road
                 if Q is not P and hasattr(Q,'K'):d,n=Q.K.query(X(a));m&=(d>Q.w+.3)|(np.abs(Q.z[n]-P.z)>2)
             if k not in('RAT','R17') or sd>0:g.rib(P,'dkp','plain',a,za,b,zb,m,(0,1),4.,W,1)
-        if k in('R06','R07','R09','R17','RAT','R16','R05','R03'):
+        if k in('R06','R07','R09','R17','RAT','R16','R05','R03','R04'):
             for s0 in np.arange(22. if k=='R17' else 4.,P.s[-1]-5,9.):
                 i=int(np.searchsorted(P.s,s0))
-                if up[min(i,P.n-1)] or P.on[min(i,P.n-1)]:continue
+                if (up[min(i,P.n-1)] or P.on[min(i,P.n-1)]) and k!='R04' or P.on[min(i+4,P.n-1)]:continue
                 V=[]
                 for s_ in(s0,s0+3.):c=np.array([np.interp(s_,P.s,P.X[:,q]) for q in(0,1)]);V+=[c+P.L[i]*.06,c-P.L[i]*.06]
-                V=np.array(V);g.get('dkp',P.sec[i],'plain').add(np.c_[V,F(V)+lift],[[0,1,3],[0,3,2]],None,W)
+                V=np.array(V);h=np.interp(np.repeat([s0,s0+3.],2),P.s,P.z)+.02 if up[min(i,P.n-1)] else F(V)+lift;g.get('dkp',P.sec[i],'plain').add(np.c_[V,h],[[0,1,3],[0,3,2]],None,W)
 # ---------- railings, medians, fences
 def edges(g,K):
     for a,b,o in((2.5,3.6,3.6),(7.7,10.6,3.6),(2.6,3.7,-3.6),(7.5,10.6,-3.6)):K.pipe('03',a,b,o)
@@ -70,7 +64,7 @@ def edges(g,K):
             if i%8==4 and not low:g.prop('lamp',x.p,x.z,x.yaw,k=x.k)
             if low:continue
             if i<30 and i%2==0:g.prop(('tree2','tree4','shrub')[(i//2)%3],x.p+x.l*.7,x.z-.1,i*1.3,.5 if (i//2)%3==0 else .7,.55,x.k)
-    K.J=NSp(M=M,M6=M6)
+    K.J=NSp(M=M,M6=M6);g.J['med']=np.array([(*x.p,max(x.w/2+.6,2.3)) for x in [*Q,*M,*M6]])   # raised strips between the lanes: lamps and trees may stand there
     # left sides
     K.iron('13',-.6,3.6,8.1,1.5);K.kerb('13',-.6,3.6,7.8);K.wbeam('06',-3.,4.3,7.3);K.wbeam('06',5.3,7.4,7.3);K.jersey('06',7.5,8.6,4.9);K.kerb('06',9.4,11.2,4.7)
     K.wbeam('07',5.5,16.,8.6,(.20,.21,.21));K.kerb('07',4.,8.6,8.35);K.iron('07',.4,1.42,13.5,1.7,False);K.iron('07',2.12,3.9,13.5,1.7,False)   # open where the road to the west leaves
@@ -105,7 +99,7 @@ def deck(g,K):
         g.rib(H,'rpd','slab',*((y,z1,x,za[0]) if sd>0 else (x,za[0],y,z1)),m,(0,1),4.,tuple(.9*np.array(c)),1);return K.wallmap(e,a,b,o,z0*np.ones(H.n),z1,1)
     C2=(.90,.84,.66)
     W=skin('HE',-1.,1.34,'wall',C2);spots(g,K,W,11);W=skin('HE',1.34,3.3,'wall',(.74,.66,.47));K.stones(W,(.93,.86,.64));band(g,K,'HE',1.34,3.3)
-    W=skin('HW',.0,.2,'wall',C2);W=skin('HW',.98,3.3,'wall',(.66,.60,.48));K.stones(W,(.88,.83,.68));band(g,K,'HW',.98,3.3)
+    W=skin('HW',.98,3.3,'wall',(.66,.60,.48));K.stones(W,(.88,.83,.68));band(g,K,'HW',.98,3.3)
     skin('HE',3.3,5.3,1.55,C2);skin('HW',3.3,5.45,1.55,C2)
     for e,a,b in(('HE',5.3,7.1),('HE',7.88,8.06),('HW',5.45,6.85),('HW',7.62,8.05)):W=skin(e,a,b,1.55,TEAL);K.swirls(W,2.4,int(a*10))
     for e,a,b in(('HE',7.1,7.88),('HW',6.85,7.62)):   # the steel span: brown, with the road builders' motto
@@ -308,7 +302,8 @@ def shops(g,K,s,a,b,o,d=3.6,p=1.,h=2.7,gap=(.1,.6),seed=0):   # a row of low sho
         u+=w+r.uniform(*gap)
 # ---------- the road along the east side: shops, footpath, tin and pales under the deck
 def east(g,K):
-    K.jersey('04',.4,2.6,4.3,False);K.flat('04',2.7,8.2,3.95,7.2,.10,'dust',(.70,.56,.48));K.kerb('04',2.7,8.2,7.1);K.bar('04',2.8,6.1,6.9,.98,1.04,.05,'plain',(.85,.85,.82),'fc');K.bar('04',2.8,6.1,6.9,.55,.60,.05,'plain',(.12,.12,.12),'fc')
+    q=K['04'];K.sheet('04',2.7,6.6,7.25,g.hz-.5,q.z+.12,1,'slab',(.86,.84,.77));x=q.at(2.7,5.75);h=float(x.z-g.hz[x.i]);h>.3 and g.boxm(g.get('rpj',x.k,'slab'),[*x.p,x.z-h/2-.1],(3.2,.3,h+.4),x.yaw,(.86,.84,.77))   # what holds up the footpath beside the ramp
+    K.flat('04',2.7,8.2,3.95,7.2,.10,'dust',(.70,.56,.48));K.kerb('04',2.7,8.2,7.1);K.bar('04',2.8,6.1,6.9,.98,1.04,.05,'plain',(.85,.85,.82),'fc');K.bar('04',2.8,6.1,6.9,.55,.60,.05,'plain',(.12,.12,.12),'fc')
     for i,k in enumerate(K['04'].walk(2.8,6.1,2.2)):x=K['04'].at(0,6.9,k=k);g.boxm(g.get('fc',x.k,'plain'),[*x.p,x.z+.55],(.07,.07,1.1),x.yaw,(WHITE,BLACK)[i%2])
     shops(g,K,'04',5.4,9.4,10.6,seed=1);shops(g,K,'04',9.5,13.2,9.6,3.2,.9,seed=2);shops(g,K,'04',1.2,2.4,9.,3.2,.8,2.4,seed=3)
     K.flat('04',8.2,12.4,3.9,8.,.075,'dust',(.44,.38,.31),'dkm')   # churned mud
@@ -395,19 +390,49 @@ def nose(g,K):   # where 18 leaves: hatching, and the yellow and black hazard ma
 # ---------- rubbish, mud, wrecks
 def rubbish(g,K):
     H,sta=g.H,g.sta;r=np.random.default_rng(12);D=lambda s,n,o,a,b,h,c,t=0.:K.dump(K[s].at(n,o),0,0,a,b,h,c,t)
-    def slope(a,b,n):   # waste lying on the bank above road 11
+    bk,b0=g.BKD[-1]
+    def on(s_,u):   # a place on the bank above road 11: u=0 at its top, 1 at its foot
+        i=int(np.searchsorted(sta,s_));h=float(g.dz[-1][i]-g.hz[i]);d=float(b0[i]+g.RUN*h*u);f=(s_-sta[i])*50
+        return NSp(i=i,k=i//g.CH,ok=bool(bk[i]) and h>1.2,h=h,l=H.L[i],t=H.T[i],p=H.X[i]-H.L[i]*(g.ED[-1][i]+d)+H.T[i]*f,z=float(g.dz[-1][i])+.05-h*u)
+    def slides(a,b,n,m,c,seed):   # waste tipped over the edge: dark streaks down the bank with bags, paper and plastic in them, and loose scraps between
+        r=np.random.default_rng(seed);C=[(r.uniform(a,b),r.uniform(1.6,4.2),r.uniform(0,.3)) for _ in range(n)]
+        for s_,w,u0 in C:
+            N_=18;V=[];U=np.linspace(u0,1.06,N_);e=np.cumsum(r.normal(0,.10,(N_,2)),0)+r.normal(0,.10,(N_,2));e-=e.mean(0)
+            for q,u in enumerate(U):
+                o=w*(.35+.65*math.sin(math.pi*min(1,.12+.8*q/(N_-1))))*(.8+.5*u)
+                for g_,v in((-1,0),(1,1)):x=on(s_+(g_*o*max(.15,1+e[q][v]))/50,u);V.append([*x.p,x.z+.055])
+            x=on(s_,.5)
+            if x.ok:F=[[2*q+a_,2*q+b_,2*q+c_] for q in range(N_-1) for a_,b_,c_ in((0,1,3),(0,3,2))];V=np.array(V);F=F if np.cross(V[1]-V[0],V[3]-V[0])[2]>0 else [[a_,c_,b_] for a_,b_,c_ in F];g.get('dkp',x.k,'dust').add(V,F,V[:,:2]/4,PC((.40,.35,.28) if r.random()<.4 else (.50,.42,.32)))
+        for _ in range(m):
+            if r.random()<.72:s_,w,u0=C[r.integers(n)];s_+=r.normal(0,w*.42)/50;u=u0+(1-u0)*r.beta(1.9,1.)
+            else:s_=r.uniform(a,b);u=r.beta(2.2,1.)
+            x=on(s_,min(u,1.));
+            if not x.ok:continue
+            q=np.array(K.BITS[(0,1,2,0,1,10,4,5,7,8,3,11,6,9)[min(13,int(r.exponential(4.2)))]])*r.uniform(.55,1.);l=(.04+.11*r.random()**1.6)*c;t=r.uniform(0,6.3);D=np.array([*(-x.l*g.RUN),-1.])/math.hypot(g.RUN,1);T=np.array([*x.t,0.]);nn=np.array([*(-x.l),g.RUN])/math.hypot(g.RUN,1);e=(D*math.cos(t)+T*math.sin(t))*l;y=(T*math.cos(t)-D*math.sin(t))*l*r.uniform(.4,.9);P=np.array([*x.p,x.z])+nn*.07;up=nn*r.uniform(0,.5)*l
+            if r.random()<.22:g.get('dkt',x.k,'plain').add([P-e-y,P+e-y,P+e+y,P-e+y,P+nn*l*r.uniform(.5,.9)],[[0,1,4],[1,2,4],[2,3,4],[3,0,4]] if np.cross(e,y)@nn>0 else [[1,0,4],[2,1,4],[3,2,4],[0,3,4]],None,q)
+            else:two(g.get('dkt',x.k,'plain'),[P-e-y,P+e-y+up,P+e+y+up*.5,P-e+y],[[0,1,2],[0,2,3]],None,q)
+        for _ in range(m//14):   # and the small stuff as flat pictures
+            s_,w,u0=C[r.integers(n)];x=on(s_+r.normal(0,w*.4)/50,u0+(1-u0)*r.beta(1.7,1.1))
+            if not x.ok:continue
+            D=np.array([*(-x.l*g.RUN),-1.])/math.hypot(g.RUN,1);T=np.array([*x.t,0.]);nn=np.array([*(-x.l),g.RUN])/math.hypot(g.RUN,1);t=r.uniform(0,6.3);l=r.uniform(1.2,2.);e=(D*math.cos(t)+T*math.sin(t))*l;y=np.cross(nn,e);P=np.array([*x.p,x.z])+nn*.09;u,v=r.integers(2)*.5,r.integers(2)*.5;c_=r.uniform(.7,.95)
+            g.get('lt',x.k,'litter').add([P-e-y,P+e-y,P+e+y,P-e+y],[[0,1,2],[0,2,3]],[[u,v],[u+.5,v],[u+.5,v+.5],[u,v+.5]],(c_,c_*.97,c_*.92))
+    slides(-1.6,.22,15,2300,1.,12);slides(-5.5,-1.6,13,1000,1.,13)
+    for a,b,n in((-5.5,-1.5,120),(-1.5,.2,110)):   # dry scrub and bushes
         for _ in range(n):
-            s_=r.uniform(a,b);i=int(np.searchsorted(sta,s_));u=r.beta(1.6,1.1);o0,o1=g.ED[-1][i]+.8,g.SO[-1][i]-g.SW-1.;o=o0+(o1-o0)*u;p=H.X[i]-H.L[i]*o+H.T[i]*r.uniform(-2,2);z=g.dz[-1][i]-.05+(g.hz[i]-.25-g.dz[-1][i])*(o-o0)/(o1-o0)+.05;k=i//g.CH
-            c=np.array(K.BITS[r.integers(12)])*r.uniform(.6,1.);l=r.uniform(.06,.24);t=r.uniform(0,6.3);e=np.array([math.cos(t),math.sin(t)])*l;q=np.array([-e[1],e[0]])*.6;y=r.uniform(0,.5)*l;two(g.get('dkt',k,'plain'),[[*(p-e-q),z],[*(p+e-q),z+y],[*(p+e+q),z+y*.5],[*(p-e+q),z]],[[0,1,2],[0,2,3]],None,c)
-    slope(-1.5,.25,2300)
-    for _ in range(90):
-        s_=r.uniform(-1.5,.2);i=int(np.searchsorted(sta,s_));u=r.uniform(.05,.8);o0,o1=g.ED[-1][i]+.8,g.SO[-1][i]-g.SW-1.;o=o0+(o1-o0)*u;p=H.X[i]-H.L[i]*o;g.prop(('tuft','tuft','shrub')[r.integers(3)],p,float(g.dz[-1][i]-.1+(g.hz[i]-.3-g.dz[-1][i])*u),r.uniform(0,6),r.uniform(.5,1.),None,i//g.CH)
+            x=on(r.uniform(a,b),r.beta(1.3,1.1));q=r.integers(5)
+            if x.ok:g.prop('shrub' if q>2 else 'tuft',x.p,x.z-.12,r.uniform(0,6),r.uniform(.5,1.25) if q>2 else r.uniform(.7,1.3),None,x.k)
+    for s_,u,z in((-1.05,.45,.55),(-1.9,.6,.7),(-2.5,.35,.5),(-3.6,.55,.65),(-4.7,.5,.6)):
+        x=on(s_,u)
+        if x.ok:g.prop('tree0',x.p,x.z-.3,s_*7,z,None,x.k)
+    for a,b,n in((-9.,-1.2,260),(-1.2,1.5,90)):   # scraps swept to the edge of the carriageway above
+        for _ in range(n):
+            s_=r.uniform(a,b);i=int(np.searchsorted(sta,s_));o=float(g.ED[-1][i])-abs(r.normal(0,.35))-.15;bit(g,K,NSp(p=H.X[i]-H.L[i]*o+H.T[i]*(s_-sta[i])*50,z=float(g.dz[-1][i])-.01,k=i//g.CH),r)
     # west side: long heaps beside the road, in the passage, by the ponds
     for n,o,a,b,h,c in((5.6,-6.2,3.4,11,.7,170),(6.1,-6.6,3.8,13,.9,230),(6.6,-6.3,3.2,10,.7,170),(7.9,-6.,2.6,8,.55,110),(8.3,-5.6,2.,7,.4,70),(1.3,5.2,2.6,9,.6,120),(2.1,5.,2.2,10,.5,100),(1.2,-8.6,4.,9,.7,130),(-.2,-6.8,4.4,12,.9,200),(.4,-6.2,3.6,10,.7,150),(3.1,-5.4,2.2,8,.4,60),(10.1,-6.2,2.2,5,.4,60),(12.4,6.4,2.,6,.35,60)):D('11',n,o,a,b,h,c)
     for s,n,o,a,b,h,c in(('17',2.6,6.5,6.,9,1.1,210),('17',3.3,6.,5.,8,1.,150),('17',1.9,5.8,3.4,5,.6,80),('06',7.5,8.6,2.,6,.35,60),('07',9.,9.8,1.8,7,.4,70),('07',11.5,9.9,1.8,6,.35,50),('09',3.6,6.4,4.,8,.5,80),('04',9.,9.,1.6,3,.4,40),('04',12.,8.4,1.6,3,.35,40),('13',12.6,10.,2.,4,.4,60),('13',9.5,10.,1.6,3,.3,30),('GE',6.,6.,2.,4,.4,50),('03',8.1,6.5,3.,8,.5,80),('15',1.6,-6.2,2.2,12,.35,90),('15',2.8,-6.,2.2,10,.35,80),('16',6.2,8.,3.,5,.5,70)):D(s,n,o,a,b,h,c)
     for n,o,a,b,h,t in((2.7,9.5,7.,5.,1.8,.3),(3.4,9.,6.,4.5,1.5,1.),(2.1,10.,5.,4.,1.3,2.)):K.mound(K['17'].at(n,o),0,0,a,b,h,(.42,.36,.28),t,'dust',7,.12,'rpj')   # dug mud
     # loose scraps along kerbs and under the deck
-    for s,a,b,o,w,n in(('04',8,14,5.,3.,230),('11',4,13,4.6,2.4,260),('11',4,13,-4.6,1.8,300),('08',10.5,15,-5.,1.6,150),('08',10.5,15,6.3,1.,90),('09',13,15.3,3.6,.7,90),('07',1,8.4,7.6,1.4,200),('06',1,10,6.4,1.,120),('03',2,10,3.2,.5,90),('13',6,13,7.,1.6,210),('14',2,8,7.,1.2,160),('18',1,5,3.4,.5,70),('15',1,6,-3.5,.5,110),('16',1,7,4.5,.8,90),('16',1,7,-4.6,.8,80),('17',.6,3.6,3.3,1.,110),('GE',3.4,6.4,-4.,5.,200),('GW',3.4,6.4,-3.,5.,260),('HW',5.,8.4,-.8,.6,80),('HE',1.,8.,-.8,.5,70),('09',1.2,5.,4.6,1.2,80),('12',12.6,14.4,-5.,1.2,90)):
+    for s,a,b,o,w,n in(('04',8,14,5.,3.,230),('04',1.4,8,-3.2,.35,150),('04',2.8,8,3.5,.5,110),('11',4,13,4.6,2.4,260),('11',4,13,-4.6,1.8,300),('08',10.5,15,-5.,1.6,150),('08',10.5,15,6.3,1.,90),('09',13,15.3,3.6,.7,90),('07',1,8.4,7.6,1.4,200),('06',1,10,6.4,1.,120),('03',2,10,3.2,.5,90),('13',6,13,7.,1.6,210),('14',2,8,7.,1.2,160),('18',1,5,3.4,.5,70),('15',1,6,-3.5,.5,110),('16',1,7,4.5,.8,90),('16',1,7,-4.6,.8,80),('17',.6,3.6,3.3,1.,110),('GE',3.4,6.4,-4.,5.,200),('GW',3.4,6.4,-3.,5.,260),('HW',5.,8.4,-.8,.6,80),('HE',1.,8.,-.8,.5,70),('09',1.2,5.,4.6,1.2,80),('12',12.6,14.4,-5.,1.2,90)):
         q=K[s]
         for _ in range(n):x=q.at(r.uniform(a,b),o+r.normal(0,w*.5));bit(g,K,x,r)
     for s,a,b,o,w,n in(('04',8,14,6,3,16),('11',1,13,5,3,30),('11',1,13,-5.5,2,26),('08',11,15,-5,1.5,14),('07',1,8,7.5,1.5,18),('13',6,13,8,3,24),('14',5,8.4,9,4,18),('GE',3.4,6.5,-7,6,24),('GW',3.4,6.5,-5,6,24),('17',1,3.5,4.5,2,12)):
